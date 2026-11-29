@@ -106,6 +106,17 @@
       <p id="teacherDashboardStatus" class="teacher-status" role="status"></p>
     </section>
 
+    <section class="teacher-card" id="teacher-today" aria-labelledby="teacherTimetableHeading">
+      <div class="teacher-actions">
+        <h2 id="teacherTimetableHeading">Teaching timetable</h2>
+        <label for="teacherTimetableDate">Class date</label>
+        <input id="teacherTimetableDate" type="date">
+      </div>
+      <div id="teacherTimetableList" class="teacher-request-list" aria-live="polite">
+        <p>Loading timetable…</p>
+      </div>
+    </section>
+
     <section class="teacher-grid">
       <div class="teacher-card" id="teacher-results">
         <div class="teacher-actions teacher-gradebook-heading">

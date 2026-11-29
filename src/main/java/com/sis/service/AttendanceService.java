@@ -28,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -124,6 +125,8 @@ public class AttendanceService {
             boolean newRecord = attendance == null;
             boolean previouslyPresent = attendance != null && attendance.isPresent();
             boolean previouslyLate = attendance != null && attendance.isLate();
+            String previousStatus = attendance == null ? "UNRECORDED" : attendanceStatus(attendance);
+            String previousRemarks = attendance == null ? null : attendance.getRemarks();
             if (attendance == null) {
                 attendance = new Attendance(student, course, request.getDate(),
                         Boolean.TRUE.equals(mark.getPresent()));
@@ -132,6 +135,16 @@ public class AttendanceService {
             attendance.setRemarks(mark.getRemarks());
             attendance.setLate(mark.isLate());
             Attendance saved = attendanceRepository.save(attendance);
+            String updatedStatus = attendanceStatus(saved);
+            if (!previousStatus.equals(updatedStatus) || !Objects.equals(previousRemarks, saved.getRemarks())) {
+                String action = newRecord ? "TEACHER_ATTENDANCE_RECORDED" : "TEACHER_ATTENDANCE_UPDATED";
+                auditLogs.save(new AuditLog(user.getId(), action,
+                        "courseId=" + course.getId()
+                                + ", studentId=" + student.getId()
+                                + ", date=" + request.getDate()
+                                + ", status=" + previousStatus + "->" + updatedStatus
+                                + ", remarksChanged=" + !Objects.equals(previousRemarks, saved.getRemarks())));
+            }
             boolean newlyAbsent = !saved.isPresent() && previouslyPresent;
             boolean newlyLate = saved.isPresent() && saved.isLate() && !previouslyLate;
             boolean newlyRecordedAbsent = newRecord && !saved.isPresent();
@@ -142,6 +155,10 @@ public class AttendanceService {
         });
         return attendanceRepository.findByCourseIdAndDateWithStudentAndCourse(course.getId(), request.getDate());
         }
+
+    private String attendanceStatus(Attendance attendance) {
+        return attendance.isLate() ? "LATE" : attendance.isPresent() ? "PRESENT" : "ABSENT";
+    }
 
     private void notifyStudentOfAttendanceStatus(Attendance attendance) {
         Student student = attendance.getStudent();

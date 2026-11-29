@@ -9,12 +9,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (!requireRole(['TEACHER', 'ADMIN'], 'admin-login.html')) return;
   setupTeacherWorkspaceNavigation();
   setupTeacherHeaderControls();
-  const today = new Date();
-  document.getElementById('attendanceDate').value = [
-    today.getFullYear(),
-    String(today.getMonth() + 1).padStart(2, '0'),
-    String(today.getDate()).padStart(2, '0'),
-  ].join('-');
+  document.getElementById('teacherTimetableDate').addEventListener('change', loadTeacherTimetable);
+  getCampusTimeZone().then(timeZone => {
+    const today = getCampusDateInput(timeZone);
+    document.getElementById('attendanceDate').value = today;
+    document.getElementById('teacherTimetableDate').value = today;
+    return Promise.all([loadTeacherTimetable(), loadAttendanceRoster()]);
+  }).catch(error => {
+    setStatus('attendanceStatus', error.message || 'Campus time zone could not be loaded.', 'error');
+    const timetable = document.getElementById('teacherTimetableList');
+    if (timetable) timetable.textContent = 'Campus timetable date is unavailable.';
+  });
   document.getElementById('rosterCourseSelect').addEventListener('change', () => {
     populateTeacherCourseUnitOptions();
     loadRoster();
@@ -34,7 +39,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('assignmentForm').addEventListener('submit', submitAssignment);
   document.getElementById('teacherRequestForm').addEventListener('submit', submitTeacherRequest);
   document.getElementById('teacherLeaveForm').addEventListener('submit', submitTeacherLeaveRequest);
-  await Promise.all([loadTeacherProfile(), loadTeacherDashboard(), loadCourses()]);
+  await Promise.all([loadTeacherProfile(), loadTeacherDashboard(), loadCourses(), loadTeacherTimetable()]);
   await loadTeacherMaterials();
   await loadTeacherAssignments();
   await loadTeacherNotifications();
@@ -44,6 +49,29 @@ document.addEventListener('DOMContentLoaded', async () => {
   await loadTeacherPublicationStatuses();
   await loadTeacherGradeAppeals();
 });
+
+async function loadTeacherTimetable() {
+  const list = document.getElementById('teacherTimetableList');
+  const dateInput = document.getElementById('teacherTimetableDate');
+  if (!list || !dateInput?.value) return;
+  list.textContent = 'Loading timetable…';
+  try {
+    const entries = await apiGet('/academic/teacher/timetable');
+    if (!Array.isArray(entries)) throw new Error('The timetable response has an invalid format.');
+    const selectedDay = getCampusWeekday(dateInput.value);
+    const todaysEntries = entries
+      .filter(entry => String(entry.dayOfWeek || '').toUpperCase() === selectedDay)
+      .sort((left, right) => String(left.startsAt).localeCompare(String(right.startsAt)));
+    list.innerHTML = todaysEntries.length ? todaysEntries.map(entry => `
+      <article class="teacher-request-item">
+        <strong>${escapeHtml(window._teacherCourses?.find(course => Number(course.id) === Number(entry.courseId))?.courseCode || `Course #${entry.courseId}`)}</strong>
+        <span>${escapeHtml(formatCampusTime(entry.startsAt))}–${escapeHtml(formatCampusTime(entry.endsAt))} · ${escapeHtml(entry.timeZone || 'Campus time')}</span>
+        <p>${escapeHtml(entry.venue)}</p>
+      </article>`).join('') : '<p>No classes scheduled for this date.</p>';
+  } catch (error) {
+    list.innerHTML = `<p role="alert">${escapeHtml(error.message || 'Unable to load today’s timetable.')}</p>`;
+  }
+}
 
 async function loadTeacherGradeAppeals() {
   const list = document.getElementById('teacherGradeAppealList');
@@ -971,6 +999,9 @@ async function approveClassAttendance() {
   if (rows.some(row => !row.querySelector('input:checked'))) {
     return setStatus('attendanceStatus', 'Select Present, Late, or Absent for every student before approval.', 'error');
   }
+  if (!confirm(`Review and approve ${rows.length} attendance record${rows.length === 1 ? '' : 's'} for ${date}? You can correct them later, and changes will be audited.`)) {
+    return;
+  }
   try {
     const response = await apiFetch('/teacher/attendance/approve', {
       method: 'POST',
@@ -1014,12 +1045,11 @@ async function loadTeacherAssignments() {
   const list = document.getElementById('teacherAssignmentList');
   if (!list) return;
   try {
-    const assignments = requireResponseArray(
-      await apiGet('/portal/teacher/assignments'), 'published assignments');
+    const assignments = requireResponseArray(await apiGet('/portal/teacher/assignments'), 'published assignments');
     list.innerHTML = assignments.length ? assignments.map(assignment => `
       <article class="teacher-request-item">
         <strong>${escapeHtml(assignment.title)}</strong>
-        <span>Course #${escapeHtml(assignment.courseId)} · Due ${escapeHtml((assignment.dueAt || '').replace('T', ' '))}</span>
+        <span>Course #${escapeHtml(assignment.courseId)} · Due ${escapeHtml(formatCampusDateTime(assignment.dueAt, assignment.timeZone))}</span>
         ${assignment.description ? `<p>${escapeHtml(assignment.description)}</p>` : ''}
         <button type="button" class="btn-secondary" data-assignment-submissions="${Number(assignment.id)}">View submissions</button>
       </article>`).join('') : '<p>No assignments published yet.</p>';

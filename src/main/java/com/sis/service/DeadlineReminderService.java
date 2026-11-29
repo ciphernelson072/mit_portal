@@ -1,21 +1,27 @@
 package com.sis.service;
 
 import com.sis.entity.AcademicTerm;
+import com.sis.entity.Assignment;
 import com.sis.entity.Course;
 import com.sis.entity.CourseSection;
 import com.sis.entity.GradeStatus;
 import com.sis.entity.NotificationCategory;
 import com.sis.entity.RegistrationStatus;
+import com.sis.entity.Student;
 import com.sis.entity.Teacher;
 import com.sis.entity.User;
 import com.sis.repository.AcademicTermRepository;
+import com.sis.repository.AssignmentRepository;
+import com.sis.repository.AssignmentSubmissionRepository;
 import com.sis.repository.CourseRegistrationRepository;
 import com.sis.repository.CourseSectionRepository;
+import com.sis.repository.StudentRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
@@ -29,6 +35,9 @@ public class DeadlineReminderService {
     private final AcademicTermRepository academicTerms;
     private final CourseSectionRepository sections;
     private final CourseRegistrationRepository registrations;
+    private final AssignmentRepository assignments;
+    private final AssignmentSubmissionRepository submissions;
+    private final StudentRepository students;
     private final NotificationService notifications;
 
     private final String timeZone;
@@ -38,12 +47,18 @@ public class DeadlineReminderService {
             AcademicTermRepository academicTerms,
             CourseSectionRepository sections,
             CourseRegistrationRepository registrations,
+            AssignmentRepository assignments,
+            AssignmentSubmissionRepository submissions,
+            StudentRepository students,
             NotificationService notifications,
             @Value("${app.automation.time-zone:Africa/Nairobi}") String timeZone) {
         this.fees = fees;
         this.academicTerms = academicTerms;
         this.sections = sections;
         this.registrations = registrations;
+        this.assignments = assignments;
+        this.submissions = submissions;
+        this.students = students;
         this.notifications = notifications;
         this.timeZone = timeZone;
     }
@@ -53,6 +68,7 @@ public class DeadlineReminderService {
         LocalDate today = LocalDate.now(ZoneId.of(timeZone));
         remindAboutFees(today);
         remindAboutGrades(today);
+        remindAboutAssignments(today, LocalDateTime.now(ZoneId.of(timeZone)));
     }
 
     private void remindAboutFees(LocalDate today) {
@@ -102,6 +118,41 @@ public class DeadlineReminderService {
                         "Approved grades are still missing for " + course.getCourseCode() + " in "
                                 + term.getName() + ". The submission deadline is " + deadline + ".",
                         NotificationCategory.GRADE);
+            }
+        }
+    }
+
+    private void remindAboutAssignments(LocalDate today, LocalDateTime now) {
+        LocalDateTime start = today.atStartOfDay();
+        LocalDateTime endExclusive = today.plusDays(8).atStartOfDay();
+        for (Assignment assignment : assignments.findByDueAtGreaterThanEqualAndDueAtLessThanOrderByDueAtAsc(
+                start, endExclusive)) {
+            LocalDate dueDate = assignment.getDueAt().toLocalDate();
+            long daysUntilDue = ChronoUnit.DAYS.between(today, dueDate);
+            if (daysUntilDue == 0 && !assignment.getDueAt().isAfter(now)) {
+                continue;
+            }
+            String period = reminderPeriod(dueDate, today);
+            if (period == null) continue;
+
+            for (Student student : students.findByCourseIdIncludingRegistrations(assignment.getCourseId())) {
+                User user = student.getUser();
+                if (user == null || user.getId() == null) {
+                    throw new IllegalStateException("Student account is unavailable for assignment reminders.");
+                }
+                if (!Boolean.TRUE.equals(user.getIsActive())
+                        || submissions.existsByAssignmentIdAndStudentId(assignment.getId(), student.getId())) {
+                    continue;
+                }
+                notifications.createAutomated(
+                        "assignment:" + assignment.getId() + ":" + student.getId()
+                                + ":" + assignment.getDueAt() + ":" + period,
+                        user.getId(),
+                        "Assignment deadline reminder",
+                        "The assignment \"" + assignment.getTitle() + "\" is due on "
+                                + assignment.getDueAt() + " (" + timeZone + " time). "
+                                + "Submit it before the deadline.",
+                        NotificationCategory.ASSIGNMENT);
             }
         }
     }

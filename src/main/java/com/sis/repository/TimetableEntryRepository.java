@@ -23,4 +23,13 @@ public interface TimetableEntryRepository extends JpaRepository<TimetableEntry, 
             @Param("studentId") Long studentId,
             @Param("status") RegistrationStatus status,
             @Param("asOfDate") LocalDate asOfDate);
+    @Query("select entry from TimetableEntry entry "
+            + "where exists (select course.id from Course course "
+            + "where course.id = entry.courseId and course.teacher.user.username = :username) "
+            + "and (entry.academicTermId is null or exists (select term.id from AcademicTerm term "
+            + "where term.id = entry.academicTermId and term.academicYear.active = true "
+            + "and term.startDate <= :asOfDate and term.endDate >= :asOfDate))")
+    List<TimetableEntry> findCurrentTeacherEntries(
+            @Param("username") String username,
+            @Param("asOfDate") LocalDate asOfDate);
 }

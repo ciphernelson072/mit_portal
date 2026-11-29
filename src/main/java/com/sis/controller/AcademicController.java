@@ -3,6 +3,7 @@ package com.sis.controller;
 import java.util.List;
 import java.util.LinkedHashSet;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Locale;
 
 import org.springframework.http.HttpHeaders;
@@ -28,6 +29,7 @@ import com.sis.entity.Student;
 import com.sis.entity.TimetableEntry;
 import com.sis.dto.CreateExamResultRequest;
 import com.sis.dto.CreateTimetableRequest;
+import com.sis.dto.TimetableEntryDto;
 import java.time.LocalDateTime;
 import jakarta.validation.Valid;
 import com.sis.repository.ExamRepository;
@@ -39,10 +41,14 @@ import com.sis.service.SchoolService;
 import com.sis.service.ExamPermitService;
 import com.sis.service.NotificationService;
 import com.sis.service.AcademicReportService;
+import org.springframework.beans.factory.annotation.Value;
 
 @RestController
 @RequestMapping("/api/academic")
 public class AcademicController {
+    @Value("${app.automation.time-zone:Africa/Nairobi}")
+    private String timeZone;
+
     private final SchoolService schoolService;
     private final TimetableEntryRepository timetable;
     private final AcademicTermRepository academicTerms;
@@ -71,7 +77,7 @@ public class AcademicController {
 
     @GetMapping("/student/timetable")
     @PreAuthorize("hasAuthority('STUDENT')")
-    public ResponseEntity<List<TimetableEntry>> studentTimetable() {
+    public ResponseEntity<List<TimetableEntryDto>> studentTimetable() {
         Student student = currentStudent();
         if (student == null) {
             return ResponseEntity.notFound().build();
@@ -83,8 +89,20 @@ public class AcademicController {
             entries.addAll(timetable.findByCourseIdInAndAcademicTermIdIsNull(List.copyOf(legacyCourseIds)));
         }
         entries.addAll(timetable.findCurrentRegisteredEntries(
-                student.getId(), RegistrationStatus.REGISTERED, LocalDate.now()));
-        return ResponseEntity.ok(entries);
+                student.getId(), RegistrationStatus.REGISTERED, LocalDate.now(ZoneId.of(timeZone))));
+        return ResponseEntity.ok(entries.stream()
+                .map(entry -> TimetableEntryDto.from(entry, timeZone))
+                .toList());
+    }
+
+    @GetMapping("/teacher/timetable")
+    @PreAuthorize("hasAnyAuthority('TEACHER', 'ADMIN')")
+    public ResponseEntity<List<TimetableEntryDto>> teacherTimetable() {
+        String username = SecurityContextHolder.getContext().getAuthentication().getName();
+        return ResponseEntity.ok(timetable.findCurrentTeacherEntries(
+                username, LocalDate.now(ZoneId.of(timeZone))).stream()
+                .map(entry -> TimetableEntryDto.from(entry, timeZone))
+                .toList());
     }
 
     @PostMapping("/timetable")

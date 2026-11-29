@@ -9,5 +9,7 @@ public interface AssignmentRepository extends JpaRepository<Assignment, Long> {
 	List<Assignment> findByCourseIdIn(List<Long> courseIds);
 	List<Assignment> findByCourseIdInOrderByDueAtAsc(List<Long> courseIds);
 	List<Assignment> findByTeacherIdOrderByDueAtAsc(Long teacherId);
+	List<Assignment> findByDueAtGreaterThanEqualAndDueAtLessThanOrderByDueAtAsc(
+			LocalDateTime startInclusive, LocalDateTime endExclusive);
 	long countByCourseIdInAndDueAtAfter(List<Long> courseIds, LocalDateTime dueAt);
 }

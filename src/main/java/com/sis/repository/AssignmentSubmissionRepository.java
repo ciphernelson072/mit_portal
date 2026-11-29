@@ -7,4 +7,5 @@ public interface AssignmentSubmissionRepository extends JpaRepository<Assignment
     List<AssignmentSubmission> findByStudentId(Long studentId);
     List<AssignmentSubmission> findByAssignmentIdOrderBySubmittedAtAsc(Long assignmentId);
     Optional<AssignmentSubmission> findByAssignmentIdAndStudentId(Long assignmentId, Long studentId);
+    boolean existsByAssignmentIdAndStudentId(Long assignmentId, Long studentId);
 }

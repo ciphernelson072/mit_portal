@@ -24,6 +24,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
@@ -48,8 +50,9 @@ class AcademicControllerFetchTest {
         student.setCourses(Set.of(course));
         when(schoolService.getStudentWithCoursesByUsername("academic-student"))
                 .thenReturn(Optional.of(student));
+        LocalDate todayInCampus = LocalDate.now(ZoneId.of("Africa/Nairobi"));
         when(timetable.findCurrentRegisteredEntries(
-                7L, RegistrationStatus.REGISTERED, LocalDate.now()))
+                7L, RegistrationStatus.REGISTERED, todayInCampus))
                 .thenReturn(List.of(new TimetableEntry()));
         when(timetable.findByCourseIdInAndAcademicTermIdIsNull(List.of(19L)))
                 .thenReturn(List.of(new TimetableEntry()));
@@ -61,12 +64,33 @@ class AcademicControllerFetchTest {
                 mock(ExamResultRepository.class), mock(AcademicTermRepository.class), mock(ExamRepository.class),
                 mock(PdfDocumentService.class), mock(ExamPermitService.class), mock(NotificationService.class),
                 mock(com.sis.service.AcademicReportService.class));
+        ReflectionTestUtils.setField(controller, "timeZone", "Africa/Nairobi");
 
         assertEquals(2, controller.studentTimetable().getBody().size());
         verify(schoolService).getStudentWithCoursesByUsername("academic-student");
         verify(timetable).findByCourseIdInAndAcademicTermIdIsNull(List.of(19L));
         verify(timetable).findCurrentRegisteredEntries(
-                7L, RegistrationStatus.REGISTERED, LocalDate.now());
+                7L, RegistrationStatus.REGISTERED, todayInCampus);
+    }
+
+    @Test
+    void teacherTimetableIsScopedToCurrentTeacherAndCampusDate() {
+        TimetableEntryRepository timetable = mock(TimetableEntryRepository.class);
+        LocalDate todayInCampus = LocalDate.now(ZoneId.of("Africa/Nairobi"));
+        when(timetable.findCurrentTeacherEntries("academic-teacher", todayInCampus))
+                .thenReturn(List.of(new TimetableEntry()));
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("academic-teacher", "n/a",
+                        List.of(new SimpleGrantedAuthority("TEACHER"))));
+        AcademicController controller = new AcademicController(
+                mock(SchoolService.class), timetable,
+                mock(ExamResultRepository.class), mock(AcademicTermRepository.class), mock(ExamRepository.class),
+                mock(PdfDocumentService.class), mock(ExamPermitService.class), mock(NotificationService.class),
+                mock(com.sis.service.AcademicReportService.class));
+        ReflectionTestUtils.setField(controller, "timeZone", "Africa/Nairobi");
+
+        assertEquals(1, controller.teacherTimetable().getBody().size());
+        verify(timetable).findCurrentTeacherEntries("academic-teacher", todayInCampus);
     }
 
     @Test

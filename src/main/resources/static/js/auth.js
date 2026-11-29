@@ -365,6 +365,67 @@ async function apiGet(path) {
   return res.json();
 }
 
+let portalTimeZonePromise;
+
+function getCampusTimeZone() {
+  if (!portalTimeZonePromise) {
+    portalTimeZonePromise = apiGet('/public/config').then(configuration => {
+      const timeZone = configuration?.timeZone;
+      if (typeof timeZone !== 'string' || !timeZone.trim()) {
+        throw new Error('The campus time zone is unavailable.');
+      }
+      new Intl.DateTimeFormat(undefined, { timeZone });
+      return timeZone;
+    }).catch(error => {
+      portalTimeZonePromise = null;
+      throw error;
+    });
+  }
+  return portalTimeZonePromise;
+}
+
+function formatCampusDateTime(value, timeZone) {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) {
+    throw new Error('The scheduled date and time is invalid.');
+  }
+  const formatted = new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone,
+  }).format(date);
+  return `${formatted} (${timeZone})`;
+}
+
+function getCampusDateInput(timeZone, date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    timeZone,
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
+function getCampusWeekday(dateValue) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateValue || ''));
+  if (!match) throw new Error('The selected timetable date is invalid.');
+  return new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
+    .toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }).toUpperCase();
+}
+
+function formatCampusTime(value) {
+  const match = /^(\d{2}):(\d{2})/.exec(String(value || ''));
+  if (!match) throw new Error('The scheduled class time is invalid.');
+  const date = new Date(Date.UTC(2000, 0, 1, Number(match[1]), Number(match[2])));
+  return new Intl.DateTimeFormat(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: 'UTC',
+  }).format(date);
+}
+
 function safeDownloadFilename(value, fallback = 'download') {
   const filename = String(value || fallback)
     .replace(/[\r\n"]/g, '')

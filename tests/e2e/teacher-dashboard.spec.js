@@ -332,7 +332,9 @@ test('teacher approves a complete present and absent class roster', async ({ pag
   let submittedAttendance;
   await routeApiWithCsrf(page, async route => {
     const url = new URL(route.request().url());
-    if (url.pathname === '/api/teacher/me') {
+    if (url.pathname === '/api/public/config') {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ timeZone: 'Africa/Nairobi' }) });
+    } else if (url.pathname === '/api/teacher/me') {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 3, fullName: 'Ruth Nakato' }) });
     } else if (url.pathname === '/api/teacher/course-units') {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([
@@ -368,6 +370,7 @@ test('teacher approves a complete present and absent class roster', async ({ pag
   await page.getByRole('radio', { name: 'Present for Brian Student' }).check();
   await expect(page.getByRole('radio', { name: 'Present for Alice Student' })).not.toBeChecked();
   await expect(page.getByRole('radio', { name: 'Absent for Alice Student' })).toBeChecked();
+  page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'Approve Attendance Record' }).click();
 
   await expect(page.locator('#attendanceStatus')).toContainText('Approved 2 attendance records');
@@ -391,13 +394,15 @@ test('teacher can review published assignments', async ({ page }) => {
   });
   await routeApiWithCsrf(page, async route => {
     const url = new URL(route.request().url());
-    if (url.pathname === '/api/teacher/me') {
+    if (url.pathname === '/api/public/config') {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ timeZone: 'Africa/Nairobi' }) });
+    } else if (url.pathname === '/api/teacher/me') {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 3, fullName: 'Ruth Nakato' }) });
     } else if (url.pathname === '/api/teacher/course-units') {
       await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
     } else if (url.pathname === '/api/portal/teacher/assignments') {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([
-        { id: 31, courseId: 12, title: 'Data Structures Lab', description: 'Submit the graph traversal exercise.', dueAt: '2026-10-14T17:00:00' },
+        { id: 31, courseId: 12, title: 'Data Structures Lab', description: 'Submit the graph traversal exercise.', dueAt: '2026-10-14T17:00:00+03:00', timeZone: 'Africa/Nairobi' },
       ]) });
     } else {
       await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
@@ -408,7 +413,8 @@ test('teacher can review published assignments', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Published assignments' })).toBeVisible();
   await expect(page.locator('#teacherAssignmentList')).toContainText('Data Structures Lab');
   await expect(page.locator('#teacherAssignmentList')).toContainText('Course #12');
-  await expect(page.locator('#teacherAssignmentList')).toContainText('2026-10-14 17:00');
+  await expect(page.locator('#teacherAssignmentList')).toContainText('Oct 14, 2026');
+  await expect(page.locator('#teacherAssignmentList')).toContainText('Africa/Nairobi');
 });
 
 test('teacher can select a course grade and submit it for approval', async ({ page }) => {
