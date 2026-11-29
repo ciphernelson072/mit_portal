@@ -70,7 +70,7 @@ test('assigned course-unit roster loads automatically when course lookup fails',
   const { context, elements, courseUnitRosterBody } = createTeacherContext(path => {
     if (path === '/teacher/my-courses') return Promise.reject(new Error('Course service is unavailable.'));
     if (path === '/teacher/course-units') {
-      return Promise.resolve([{ id: 8, unitCode: 'MAT101A', name: 'Algebra', courseCode: 'MAT101' }]);
+      return Promise.resolve([{ id: 8, courseId: 3, unitCode: 'MAT101A', name: 'Algebra', courseCode: 'MAT101' }]);
     }
     if (path === '/teacher/course-units/8/students') {
       return Promise.resolve([{ id: 81, fullName: 'Unit Student', registrationNumber: 'MIT-81' }]);
@@ -95,7 +95,7 @@ test('unit roster loads separately without resetting the assigned course workspa
       return Promise.resolve([{ id: 3, courseCode: 'CSC103', name: 'Programming' }]);
     }
     if (path === '/teacher/course-units') {
-      return Promise.resolve([{ id: 8, unitCode: 'MAT101A', name: 'Algebra', courseCode: 'MAT101' }]);
+      return Promise.resolve([{ id: 8, courseId: 3, unitCode: 'MAT101A', name: 'Algebra', courseCode: 'MAT101' }]);
     }
     if (path === '/teacher/course-units/8/students') {
       return Promise.resolve([{ id: 81, fullName: 'Unit Student', registrationNumber: 'MIT-81' }]);

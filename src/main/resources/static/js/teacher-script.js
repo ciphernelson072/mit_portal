@@ -441,8 +441,21 @@ async function loadCourses() {
     if (unitResult.status === 'fulfilled') rosterLoads.push(loadCourseUnitRoster());
     await Promise.all(rosterLoads);
   } else if (unitResult.status === 'fulfilled' && courseUnits.length) {
-    renderTeacherCourseUnitRoster([]);
-    setStatus('courseUnitRosterStatus', 'Select an assigned course to view its course units.', 'warning');
+    unitSelect.innerHTML = `<option value="">Select a course unit</option>${courseUnits.map(unit =>
+      `<option value="${unit.id}">${escapeHtml(unit.unitCode || '—')} · ${escapeHtml(unit.name)} (${escapeHtml(unit.courseCode || unit.courseName || 'Course')})</option>`
+    ).join('')}`;
+    window._teacherUnitCourseMissing = false;
+    const defaultUnit = await findFirstPopulatedRoster(
+      courseUnits, unit => `/teacher/course-units/${unit.id}/students`, 'course-unit');
+    unitSelect.value = String(defaultUnit.item.id);
+    window._teacherUnitRosterSelectionWarning = defaultUnit.warning;
+    if (defaultUnit.students) {
+      window._teacherUnitRosterPrefetch = {
+        unitId: String(defaultUnit.item.id),
+        students: defaultUnit.students,
+      };
+    }
+    await loadCourseUnitRoster();
   }
 }
 
