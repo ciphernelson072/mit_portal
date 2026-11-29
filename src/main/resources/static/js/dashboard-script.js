@@ -176,6 +176,7 @@ async function loadUserData() {
   }
 
   loadUpcomingDeadlines(courses || []);
+  loadStudentTimetable(courses || []);
   renderAnnouncementsCard();
   loadMessages();
   loadNotifications();
@@ -412,6 +413,37 @@ function renderGrades(grades) {
   if (content) content.innerHTML = grades.length ? grades.slice(0, 5).map(g => `<div class="deadline-item"><div class="deadline-info"><p class="deadline-title">${escapeHtml(g.courseName || 'Course')}: ${escapeHtml(g.gradeValue || '—')}</p><p class="deadline-course">${escapeHtml(g.remarks || '')}</p></div></div>`).join('') : '<p>No grades posted yet.</p>';
 }
 
+async function loadStudentTimetable(courses) {
+  const content = document.getElementById('studentTimetableContent');
+  if (!content) return;
+  try {
+    const [entries, timeZone] = await Promise.all([
+      apiGet('/academic/student/timetable'),
+      getCampusTimeZone(),
+    ]);
+    if (!Array.isArray(entries)) throw new Error('The timetable response has an invalid format.');
+    const todayLabel = getCampusWeekday(getCampusDateInput(timeZone));
+    const courseNames = new Map((courses || []).map(course => [
+      Number(course.id),
+      `${course.courseCode || ''}${course.courseCode ? ' · ' : ''}${course.name || 'Course'}`,
+    ]));
+    const todaysEntries = entries
+      .filter(entry => String(entry.dayOfWeek || '').toUpperCase() === todayLabel)
+      .sort((left, right) => String(left.startsAt).localeCompare(String(right.startsAt)));
+    content.innerHTML = todaysEntries.length ? todaysEntries.map(entry => `
+      <div class="deadline-item">
+        <div class="deadline-date"><span class="deadline-day">${escapeHtml(formatCampusTime(entry.startsAt))}</span></div>
+        <div class="deadline-info">
+          <p class="deadline-title">${escapeHtml(courseNames.get(Number(entry.courseId)) || `Course #${entry.courseId}`)}</p>
+          <p class="deadline-course">${escapeHtml(formatCampusTime(entry.startsAt))}–${escapeHtml(formatCampusTime(entry.endsAt))} · ${escapeHtml(entry.venue)} · ${escapeHtml(entry.timeZone || timeZone)}</p>
+        </div>
+      </div>`).join('') : '<p>No classes scheduled today.</p>';
+  } catch (error) {
+    console.error('Failed to load student timetable', error);
+    content.textContent = error.message || 'Today’s timetable could not be loaded.';
+  }
+}
+
 async function loadUpcomingDeadlines(courses) {
   try {
     const [assignments, submissions] = await Promise.all([
@@ -441,8 +473,8 @@ async function loadUpcomingDeadlines(courses) {
     if (!content) return;
     content.innerHTML = upcoming.length ? upcoming.map(assignment => {
       const courseName = courseNames.get(Number(assignment.courseId)) || `Course #${assignment.courseId}`;
-      const dateLabel = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(assignment.dueDate);
-      return `<div class="deadline-item"><div class="deadline-date"><span class="deadline-day">${escapeHtml(dateLabel)}</span></div><div class="deadline-info"><p class="deadline-title">${escapeHtml(assignment.title || 'Assignment')}</p><p class="deadline-course">${escapeHtml(courseName)} · Due ${escapeHtml(dateLabel)}</p></div></div>`;
+      const deadline = formatCampusDateTime(assignment.dueAt, assignment.timeZone);
+      return `<div class="deadline-item"><div class="deadline-date"><span class="deadline-day">${escapeHtml(deadline)}</span></div><div class="deadline-info"><p class="deadline-title">${escapeHtml(assignment.title || 'Assignment')}</p><p class="deadline-course">${escapeHtml(courseName)} · Due ${escapeHtml(deadline)}</p></div></div>`;
     }).join('') : '<p>No upcoming assignment deadlines.</p>';
   } catch (err) {
     console.error('Failed to load upcoming assignment deadlines', err);

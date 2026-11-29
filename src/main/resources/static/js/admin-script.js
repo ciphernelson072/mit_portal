@@ -1573,12 +1573,19 @@ async function loadPendingActions() {
   const count = document.getElementById('pendingTaskCount');
   if (!list || !count) return;
 
-  const [gradesResult, admissionsResult] = await Promise.allSettled([
+  const [gradesResult, admissionsResult, paymentsResult, disputesResult, appealsResult, requestsResult] = await Promise.allSettled([
     apiGet('/admin/grades/pending'),
     Promise.all([
       apiGet('/admissions/applications?status=SUBMITTED'),
       apiGet('/admissions/applications?status=UNDER_REVIEW'),
     ]).then(([submitted, underReview]) => submitted.concat(underReview)),
+    apiGet('/finance/payments/attempts/pending'),
+    apiGet('/attendance/disputes/admin').then(disputes =>
+      disputes.filter(dispute => ['OPEN', 'ESCALATED'].includes(dispute.status))),
+    apiGet('/admin/grade-appeals').then(appeals =>
+      appeals.filter(appeal => ['OPEN', 'TEACHER_REVIEW', 'READY_FOR_DECISION'].includes(appeal.status))),
+    apiGet('/student/requests/admin').then(requests =>
+      requests.filter(request => ['OPEN', 'IN_PROGRESS'].includes(request.status))),
   ]);
   const pendingGrades = gradesResult.status === 'fulfilled'
     ? gradesResult.value
@@ -1586,12 +1593,22 @@ async function loadPendingActions() {
   const pendingAdmissions = admissionsResult.status === 'fulfilled'
     ? admissionsResult.value
     : [];
+  const pendingPayments = paymentsResult.status === 'fulfilled' ? paymentsResult.value : [];
+  const pendingDisputes = disputesResult.status === 'fulfilled' ? disputesResult.value : [];
+  const pendingAppeals = appealsResult.status === 'fulfilled' ? appealsResult.value : [];
+  const pendingRequests = requestsResult.status === 'fulfilled' ? requestsResult.value : [];
   const failedQueues = [
     gradesResult.status === 'rejected' ? 'grade approvals' : null,
     admissionsResult.status === 'rejected' ? 'admissions' : null,
+    paymentsResult.status === 'rejected' ? 'finance reviews' : null,
+    disputesResult.status === 'rejected' ? 'attendance disputes' : null,
+    appealsResult.status === 'rejected' ? 'grade appeals' : null,
+    requestsResult.status === 'rejected' ? 'service requests' : null,
   ].filter(Boolean);
-  const taskCount = pendingGrades.length + pendingAdmissions.length;
-  count.textContent = failedQueues.length ? '—' : String(taskCount);
+  const taskCount = pendingGrades.length + pendingAdmissions.length + pendingPayments.length
+    + pendingDisputes.length + pendingAppeals.length + pendingRequests.length;
+  const knownTaskCount = failedQueues.length ? ' · partial data' : '';
+  count.textContent = `${taskCount}${knownTaskCount}`;
 
   const tasks = [];
   if (pendingGrades.length) {
@@ -1600,15 +1617,32 @@ async function loadPendingActions() {
   if (pendingAdmissions.length) {
     tasks.push(`<button type="button" class="task-item task-link" data-csp-action="switchModule" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([('admissions')]))}"><span class="task-info"><span class="task-title">${pendingAdmissions.length} admission application${pendingAdmissions.length === 1 ? '' : 's'}</span><span>Review submitted applications.</span></span><span aria-hidden="true">→</span></button>`);
   }
+  if (pendingPayments.length) {
+    tasks.push(`<button type="button" class="task-item task-link" data-csp-action="switchModule" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([('finance')]))}"><span class="task-info"><span class="task-title">${pendingPayments.length} payment review${pendingPayments.length === 1 ? '' : 's'}</span><span>Open the finance review queue.</span></span><span aria-hidden="true">→</span></button>`);
+  }
+  if (pendingDisputes.length) {
+    tasks.push(`<button type="button" class="task-item task-link" data-csp-action="switchModule" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([('academic')]))}"><span class="task-info"><span class="task-title">${pendingDisputes.length} attendance dispute${pendingDisputes.length === 1 ? '' : 's'}</span><span>Review student attendance disputes.</span></span><span aria-hidden="true">→</span></button>`);
+  }
+  if (pendingAppeals.length) {
+    tasks.push(`<button type="button" class="task-item task-link" data-csp-action="switchModule" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([('grades')]))}"><span class="task-info"><span class="task-title">${pendingAppeals.length} grade appeal${pendingAppeals.length === 1 ? '' : 's'}</span><span>Review open student grade appeals.</span></span><span aria-hidden="true">→</span></button>`);
+  }
+  if (pendingRequests.length) {
+    tasks.push(`<button type="button" class="task-item task-link" data-csp-action="switchModule" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([('requests')]))}"><span class="task-info"><span class="task-title">${pendingRequests.length} service request${pendingRequests.length === 1 ? '' : 's'}</span><span>Review open or in-progress requests.</span></span><span aria-hidden="true">→</span></button>`);
+  }
   if (failedQueues.length) {
-    tasks.push(`<p class="teacher-status error" role="alert">Unable to load ${escapeHtml(failedQueues.join(' and '))} queue${failedQueues.length === 1 ? '' : 's'}.</p>
+    tasks.push(`<p class="teacher-status error" role="alert">Partial queue totals: unable to load ${escapeHtml(failedQueues.join(', '))}. The displayed count excludes unavailable queues.</p>
       <button type="button" class="btn-secondary" data-csp-action="loadPendingActions" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([]))}">Retry pending actions</button>`);
-  } else if (!taskCount) {
+  }
+  if (!taskCount && !failedQueues.length) {
     tasks.push('<p>No pending actions.</p>');
   }
   list.innerHTML = tasks.join('');
   const admissionsBadge = document.getElementById('admissionsNavCount');
   if (admissionsBadge) admissionsBadge.textContent = admissionsResult.status === 'fulfilled' ? pendingAdmissions.length : '—';
+  const requestBadge = document.getElementById('requestNavCount');
+  if (requestBadge) requestBadge.textContent = requestsResult.status === 'fulfilled'
+    ? pendingRequests.filter(request => request.status === 'OPEN').length
+    : '—';
 }
 
 async function loadAdmissionApplications() {

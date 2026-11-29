@@ -20,10 +20,12 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.beans.factory.annotation.Value;
 import jakarta.validation.Valid;
 
 import com.sis.dto.CreateAssignmentRequest;
 import com.sis.dto.AssignmentSubmissionRequest;
+import com.sis.dto.AssignmentDto;
 import com.sis.dto.CreateExamRequest;
 import com.sis.dto.SaveSystemSettingRequest;
 import com.sis.entity.Assignment;
@@ -68,6 +70,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RestController
 @RequestMapping("/api/portal")
 public class PortalController {
+    @Value("${app.automation.time-zone:Africa/Nairobi}")
+    private String timeZone;
+
     private final SchoolService schoolService;
     private final AssignmentRepository assignments;
     private final AssignmentSubmissionRepository submissions;
@@ -119,17 +124,19 @@ public class PortalController {
 
     @GetMapping("/student/assignments")
     @PreAuthorize("hasAuthority('STUDENT')")
-    public ResponseEntity<List<Assignment>> studentAssignments() {
+    public ResponseEntity<List<AssignmentDto>> studentAssignments() {
         Student student = currentStudent();
         if (student == null) return ResponseEntity.notFound().build();
         List<Long> courseIds = schoolService.getCoursesForStudent(student.getId()).stream()
                 .map(com.sis.dto.CourseDto::getId).collect(Collectors.toList());
-        return ResponseEntity.ok(courseIds.isEmpty() ? List.of() : assignments.findByCourseIdIn(courseIds));
+        return ResponseEntity.ok(courseIds.isEmpty() ? List.of() : assignments.findByCourseIdIn(courseIds).stream()
+                .map(assignment -> AssignmentDto.from(assignment, timeZone))
+                .toList());
     }
 
     @GetMapping("/teacher/assignments")
     @PreAuthorize("hasAuthority('TEACHER')")
-    public ResponseEntity<List<Assignment>> teacherAssignments() {
+    public ResponseEntity<List<AssignmentDto>> teacherAssignments() {
         return currentUser()
                 .filter(user -> "TEACHER".equals(user.getRole().name()))
                 .flatMap(user -> schoolService.getTeacherByUsername(user.getUsername()))
@@ -138,8 +145,10 @@ public class PortalController {
                             .map(com.sis.dto.CourseDto::getId)
                             .collect(Collectors.toList());
                     return ResponseEntity.ok(courseIds.isEmpty()
-                            ? List.<Assignment>of()
-                            : assignments.findByCourseIdInOrderByDueAtAsc(courseIds));
+                            ? List.<AssignmentDto>of()
+                            : assignments.findByCourseIdInOrderByDueAtAsc(courseIds).stream()
+                                    .map(assignment -> AssignmentDto.from(assignment, timeZone))
+                                    .toList());
                 })
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }

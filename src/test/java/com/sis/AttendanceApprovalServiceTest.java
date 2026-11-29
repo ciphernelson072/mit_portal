@@ -34,6 +34,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -48,6 +49,7 @@ class AttendanceApprovalServiceTest {
         TeacherRepository teacherRepository = Mockito.mock(TeacherRepository.class);
         UserRepository userRepository = Mockito.mock(UserRepository.class);
         StudentRepository studentRepository = Mockito.mock(StudentRepository.class);
+        AuditLogRepository auditLogs = Mockito.mock(AuditLogRepository.class);
 
         User user = new User();
         user.setId(10L);
@@ -90,6 +92,7 @@ class AttendanceApprovalServiceTest {
         ReflectionTestUtils.setField(service, "studentRepository", studentRepository);
         ReflectionTestUtils.setField(service, "studentService", Mockito.mock(StudentService.class));
         ReflectionTestUtils.setField(service, "notifications", notifications);
+        ReflectionTestUtils.setField(service, "auditLogs", auditLogs);
 
         AttendanceApprovalRequest request = new AttendanceApprovalRequest();
         request.setCourseId(30L);
@@ -122,6 +125,15 @@ class AttendanceApprovalServiceTest {
                 org.mockito.ArgumentMatchers.startsWith("Attendance marked "),
                 org.mockito.ArgumentMatchers.contains("ATT101 on 2026-09-14."),
                 Mockito.eq(NotificationCategory.ATTENDANCE));
+        ArgumentCaptor<com.sis.entity.AuditLog> auditCaptor =
+                ArgumentCaptor.forClass(com.sis.entity.AuditLog.class);
+        verify(auditLogs, Mockito.times(4)).save(auditCaptor.capture());
+        assertEquals(3, auditCaptor.getAllValues().stream()
+                .filter(log -> "TEACHER_ATTENDANCE_RECORDED".equals(log.getAction())).count());
+        assertEquals(1, auditCaptor.getAllValues().stream()
+                .filter(log -> "TEACHER_ATTENDANCE_UPDATED".equals(log.getAction())).count());
+        assertTrue(auditCaptor.getAllValues().stream()
+                .allMatch(log -> Long.valueOf(10L).equals(log.getUserId())));
     }
 
     @Test

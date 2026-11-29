@@ -77,7 +77,7 @@ test('teacher summary displays all metrics in a responsive card grid', () => {
 test('pending actions and system status fail with retryable evidence', () => {
   assert.match(adminScript, /Retry pending actions/);
   assert.match(adminScript, /System status could not be retrieved/);
-  assert.match(adminScript, /Unable to load \$\{escapeHtml\(failedQueues\.join\(' and '\)\)\} queue/);
+  assert.match(adminScript, /Partial queue totals: unable to load \$\{escapeHtml\(failedQueues\.join\(', '\)\)\}/);
 });
 
 test('academic term date controls derive bounds from the selected academic year', () => {

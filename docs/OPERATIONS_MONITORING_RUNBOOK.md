@@ -176,6 +176,18 @@ Review recent attempts and exhausted failures in the admin dashboard's Email
 Delivery Activity panel. Failed deliveries remain visible there for
 investigation.
 
+Assignment reminders run with the daily 09:00 worker for outstanding
+submissions due within the next seven days. Notifications are issued seven,
+three, and one day before the deadline and on the due date; reminders stop
+after an assignment is overdue. Already-submitted assignments and inactive
+student accounts are skipped.
+Reminder text and dashboard due times use `APP_AUTOMATION_TIME_ZONE`; keep
+that setting aligned with the institution's published timetable and deadlines.
+The student dashboard shows today's classes, and the teacher workspace shows
+the selected day's schedule. Attendance roster submissions are confirmed
+before saving, and changed marks/remarks record the acting teacher and
+before/after status in `audit_logs`.
+
 Attendance below 75% generates a student warning; it does not automatically
 block exam permits. Progression recommendations do not advance a student:
 registrar review and approval remain required. Grade reminders use the

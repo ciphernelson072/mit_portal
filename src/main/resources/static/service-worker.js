@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mit-portal-cache-v41';
+const CACHE_NAME = 'mit-portal-cache-v42';
 const CORE_ASSETS = [
   './',
   './home.html',
