@@ -15,8 +15,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     String(today.getMonth() + 1).padStart(2, '0'),
     String(today.getDate()).padStart(2, '0'),
   ].join('-');
-  document.getElementById('rosterCourseSelect').addEventListener('change', loadRoster);
-  document.getElementById('rosterCourseUnitSelect').addEventListener('change', loadCourseUnitRoster);
+  document.getElementById('rosterCourseSelect').addEventListener('change', () => {
+    populateTeacherCourseUnitOptions();
+    loadRoster();
+    loadCourseUnitRoster();
+  });
+  document.getElementById('rosterCourseUnitSelect').addEventListener('change', () => {
+    window._teacherUnitCourseMissing = false;
+    loadCourseUnitRoster();
+  });
   document.getElementById('gradeStudent').addEventListener('change', () => {
     document.getElementById('gradeRecordId').value = '';
   });
@@ -349,6 +356,9 @@ async function uploadTeacherPhoto() {
 async function loadCourses() {
   window._teacherCourses = [];
   window._teacherCourseUnits = [];
+  window._teacherRosterPrefetch = null;
+  window._teacherUnitRosterPrefetch = null;
+  window._teacherUnitCourseMissing = false;
   const [courseResult, unitResult] = await Promise.allSettled([
     apiGet('/teacher/my-courses').then(result => requireResponseArray(result, 'assigned courses')),
     apiGet('/teacher/course-units').then(result => requireResponseArray(result, 'assigned course units')),
@@ -356,19 +366,18 @@ async function loadCourses() {
   const courseSelect = document.getElementById('rosterCourseSelect');
   const attendanceSelect = document.getElementById('attendanceCourseSelect');
   const unitSelect = document.getElementById('rosterCourseUnitSelect');
+  let courses = [];
+  let courseUnits = [];
 
   if (courseResult.status === 'fulfilled') {
-    const courses = courseResult.value;
+    courses = courseResult.value;
     window._teacherCourses = courses;
     const options = courses.length
       ? courses.map(course => `<option value="${course.id}">${escapeHtml(course.courseCode || '—')} · ${escapeHtml(course.name)}</option>`).join('')
       : '<option value="">No assigned courses</option>';
     courseSelect.innerHTML = options;
     attendanceSelect.innerHTML = options;
-    if (courses.length) {
-      setStatus('rosterStatus', '', '');
-      await Promise.all([loadRoster(), loadAttendanceRoster()]);
-    } else {
+    if (!courses.length) {
       renderTeacherRoster([]);
       resetTeacherGradeWorkspace('No assigned course is available');
       setStatus('rosterStatus', 'No courses are currently assigned to your account.', 'warning');
@@ -385,20 +394,89 @@ async function loadCourses() {
   }
 
   if (unitResult.status === 'fulfilled') {
-    const courseUnits = unitResult.value;
+    courseUnits = unitResult.value;
     window._teacherCourseUnits = courseUnits;
-    unitSelect.innerHTML = courseUnits.length
-      ? courseUnits.map(unit => `<option value="${unit.id}">${escapeHtml(unit.unitCode || '—')} · ${escapeHtml(unit.name)} (${escapeHtml(unit.courseCode || unit.courseName || 'Course')})</option>`).join('')
-      : '<option value="">No assigned course units</option>';
-    setStatus('courseUnitRosterStatus', courseUnits.length
-      ? '' : 'No course units are currently assigned to your account.', courseUnits.length ? '' : 'warning');
-    await loadCourseUnitRoster();
+    if (!courseUnits.length) {
+      unitSelect.innerHTML = '<option value="">No assigned course units</option>';
+      window._teacherUnitCourseMissing = false;
+      setStatus('courseUnitRosterStatus', 'No course units are currently assigned to your account.', 'warning');
+    }
   } else {
     unitSelect.innerHTML = '<option value="">Unable to load course units</option>';
     renderTeacherCourseUnitRoster([]);
     setStatus('courseUnitRosterStatus',
       unitResult.reason?.message || 'Unable to load assigned course units.', 'error');
   }
+
+  if (courseResult.status === 'fulfilled' && courses.length) {
+    const defaultCourse = await findFirstPopulatedRoster(
+      courses, course => `/teacher/courses/${course.id}/students`, 'course');
+    courseSelect.value = String(defaultCourse.item.id);
+    attendanceSelect.value = String(defaultCourse.item.id);
+    window._teacherRosterSelectionWarning = defaultCourse.warning;
+    if (defaultCourse.students) {
+      window._teacherRosterPrefetch = {
+        courseId: String(defaultCourse.item.id),
+        students: defaultCourse.students,
+      };
+    }
+
+    if (unitResult.status === 'fulfilled') {
+      const matchingUnits = populateTeacherCourseUnitOptions();
+      if (matchingUnits.length) {
+        const defaultUnit = await findFirstPopulatedRoster(
+          matchingUnits, unit => `/teacher/course-units/${unit.id}/students`, 'course-unit');
+        unitSelect.value = String(defaultUnit.item.id);
+        window._teacherUnitRosterSelectionWarning = defaultUnit.warning;
+        if (defaultUnit.students) {
+          window._teacherUnitRosterPrefetch = {
+            unitId: String(defaultUnit.item.id),
+            students: defaultUnit.students,
+          };
+        }
+      }
+    }
+
+    const rosterLoads = [loadRoster(), loadAttendanceRoster()];
+    if (unitResult.status === 'fulfilled') rosterLoads.push(loadCourseUnitRoster());
+    await Promise.all(rosterLoads);
+  } else if (unitResult.status === 'fulfilled' && courseUnits.length) {
+    renderTeacherCourseUnitRoster([]);
+    setStatus('courseUnitRosterStatus', 'Select an assigned course to view its course units.', 'warning');
+  }
+}
+
+async function findFirstPopulatedRoster(items, pathForItem, rosterType) {
+  const fallback = items[0];
+  for (const item of items) {
+    try {
+      const students = requireResponseArray(await apiGet(pathForItem(item)), `${rosterType} roster`);
+      if (students.length) return { item, students, warning: '' };
+    } catch (error) {
+      return {
+        item: fallback,
+        students: null,
+        warning: `Could not check every assigned ${rosterType} roster while choosing a default. ${error.message}`,
+      };
+    }
+  }
+  return { item: fallback, students: null, warning: '' };
+}
+
+function populateTeacherCourseUnitOptions() {
+  const courseId = document.getElementById('rosterCourseSelect').value;
+  const unitSelect = document.getElementById('rosterCourseUnitSelect');
+  const matchingUnits = (window._teacherCourseUnits || [])
+    .filter(unit => String(unit.courseId) === String(courseId));
+  unitSelect.innerHTML = matchingUnits.length
+    ? `<option value="">Select a course unit</option>${matchingUnits.map(unit =>
+      `<option value="${unit.id}">${escapeHtml(unit.unitCode || '—')} · ${escapeHtml(unit.name)} (${escapeHtml(unit.courseCode || unit.courseName || 'Course')})</option>`
+    ).join('')}`
+    : '<option value="">No course units assigned to this course</option>';
+  window._teacherUnitCourseMissing = matchingUnits.length === 0;
+  window._teacherUnitRosterPrefetch = null;
+  window._teacherUnitRosterSelectionWarning = '';
+  return matchingUnits;
 }
 
 function selectedTeacherCourse(selectId = 'rosterCourseSelect') {
@@ -441,6 +519,10 @@ function resetTeacherGradeWorkspace(message = 'Select a course to load grades.')
 async function loadRoster() {
   const courseId = document.getElementById('rosterCourseSelect').value;
   const status = document.getElementById('rosterStatus');
+  const prefetched = window._teacherRosterPrefetch;
+  window._teacherRosterPrefetch = null;
+  const selectionWarning = window._teacherRosterSelectionWarning || '';
+  window._teacherRosterSelectionWarning = '';
   const requestVersion = ++teacherRosterRequestVersion;
   teacherGradeRequestVersion++;
   teacherAssessmentRequestVersion++;
@@ -453,7 +535,10 @@ async function loadRoster() {
   if (!courseId) return;
   try {
     const students = requireResponseArray(
-      await apiGet(`/teacher/courses/${courseId}/students`), 'course roster');
+      prefetched?.courseId === courseId
+        ? prefetched.students
+        : await apiGet(`/teacher/courses/${courseId}/students`),
+      'course roster');
     if (requestVersion !== teacherRosterRequestVersion
         || document.getElementById('rosterCourseSelect').value !== courseId) return;
     window._teacherRoster = students;
@@ -461,24 +546,31 @@ async function loadRoster() {
     const options = students.map(student => `<option value="${student.id}">${escapeHtml(student.fullName)} (${escapeHtml(student.registrationNumber || '—')})</option>`).join('');
     document.getElementById('gradeStudent').innerHTML = options || '<option value="">No enrolled students</option>';
     renderTeacherRoster(students);
-    status.textContent = `${students.length} enrolled student${students.length === 1 ? '' : 's'}.`;
-    status.className = 'teacher-status success';
+    status.textContent = `${students.length} enrolled student${students.length === 1 ? '' : 's'}.`
+      + (selectionWarning ? ` ${selectionWarning}` : '');
+    status.className = selectionWarning ? 'teacher-status warning' : 'teacher-status success';
     await Promise.all([loadTeacherGrades(), loadAssessmentComponents(courseId)]);
   } catch (err) {
     if (requestVersion !== teacherRosterRequestVersion) return;
-    setStatus('rosterStatus', err.message, 'error');
+    setStatus('rosterStatus', [err.message, selectionWarning].filter(Boolean).join(' '), 'error');
   }
 }
 
 async function loadCourseUnitRoster() {
   const unitId = document.getElementById('rosterCourseUnitSelect').value;
   const status = document.getElementById('courseUnitRosterStatus');
+  const prefetched = window._teacherUnitRosterPrefetch;
+  window._teacherUnitRosterPrefetch = null;
+  const selectionWarning = window._teacherUnitRosterSelectionWarning || '';
+  window._teacherUnitRosterSelectionWarning = '';
   const requestVersion = ++teacherCourseUnitRosterRequestVersion;
   renderTeacherCourseUnitRoster([]);
   status.textContent = '';
   status.className = 'teacher-status';
   if (!unitId) {
-    status.textContent = 'Select an assigned course unit to view its students.';
+    status.textContent = window._teacherUnitCourseMissing
+      ? 'No course units are assigned to the selected course.'
+      : 'Select an assigned course unit to view its students.';
     status.className = 'teacher-status warning';
     return;
   }
@@ -486,18 +578,24 @@ async function loadCourseUnitRoster() {
   status.className = 'teacher-status';
   try {
     const students = requireResponseArray(
-      await apiGet(`/teacher/course-units/${unitId}/students`), 'course-unit roster');
+      prefetched?.unitId === unitId
+        ? prefetched.students
+        : await apiGet(`/teacher/course-units/${unitId}/students`),
+      'course-unit roster');
     if (requestVersion !== teacherCourseUnitRosterRequestVersion
         || document.getElementById('rosterCourseUnitSelect').value !== unitId) return;
     window._teacherUnitRoster = students;
     renderTeacherCourseUnitRoster(students);
-    status.textContent = students.length
+    status.textContent = (students.length
       ? `${students.length} enrolled student${students.length === 1 ? '' : 's'} in this course unit.`
-      : 'No students are currently registered in this course unit.';
-    status.className = 'teacher-status success';
+      : 'No students are currently registered in this course unit.')
+      + (selectionWarning ? ` ${selectionWarning}` : '');
+    status.className = selectionWarning ? 'teacher-status warning' : 'teacher-status success';
   } catch (err) {
     if (requestVersion !== teacherCourseUnitRosterRequestVersion) return;
-    setStatus('courseUnitRosterStatus', err.message || 'Unable to load the course-unit roster.', 'error');
+    setStatus('courseUnitRosterStatus',
+      [err.message || 'Unable to load the course-unit roster.', selectionWarning].filter(Boolean).join(' '),
+      'error');
   }
 }
 

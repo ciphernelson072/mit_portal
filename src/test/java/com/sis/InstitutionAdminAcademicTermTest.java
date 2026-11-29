@@ -1,6 +1,7 @@
 package com.sis;
 
 import com.sis.controller.InstitutionAdminController;
+import com.sis.dto.AcademicTermReadinessSummary;
 import com.sis.dto.CreateAcademicTermRequest;
 import com.sis.dto.UpdateAcademicTermRegistrationWindowRequest;
 import com.sis.entity.AcademicTerm;
@@ -12,6 +13,7 @@ import com.sis.repository.DepartmentRepository;
 import com.sis.repository.FacultyRepository;
 import com.sis.repository.ProgramRepository;
 import com.sis.service.AutomaticCourseAssignmentService;
+import com.sis.service.AcademicTermReadinessService;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 
@@ -31,9 +33,24 @@ class InstitutionAdminAcademicTermTest {
     private final AcademicTermRepository terms = mock(AcademicTermRepository.class);
     private final AutomaticCourseAssignmentService automaticCourseAssignments =
             mock(AutomaticCourseAssignmentService.class);
+    private final AcademicTermReadinessService academicTermReadiness =
+            mock(AcademicTermReadinessService.class);
     private final InstitutionAdminController controller = new InstitutionAdminController(
             mock(CampusRepository.class), mock(FacultyRepository.class), mock(DepartmentRepository.class),
-            mock(ProgramRepository.class), years, terms, automaticCourseAssignments);
+            mock(ProgramRepository.class), years, terms, automaticCourseAssignments, academicTermReadiness);
+
+    @Test
+    void reportsReadinessForAnAcademicTerm() {
+        AcademicTermReadinessSummary expected =
+                new AcademicTermReadinessSummary(12L, 5L, 1, false,
+                        java.util.List.of(new AcademicTermReadinessSummary.Issue(
+                                7L, "Computer Science", 1, null,
+                                "No required courses are configured for this semester.")));
+        when(academicTermReadiness.assess(12L)).thenReturn(expected);
+
+        assertThat(controller.academicTermReadiness(12L)).isEqualTo(expected);
+        verify(academicTermReadiness).assess(12L);
+    }
 
     @Test
     void createsTermWithTrimmedValuesInsideAcademicYear() {

@@ -705,7 +705,7 @@ async function loadAcademicTerms(academicYearId, selectedTermId = '') {
   try {
     const terms = await apiGet(`/admin/institution/academic-terms?academicYearId=${encodeURIComponent(academicYearId)}`);
     list.innerHTML = terms.length
-      ? `<ul>${terms.map(term => `<li><strong>${escapeHtml(term.name)} (${escapeHtml(term.code)})</strong> · ${escapeHtml(term.startDate)} to ${escapeHtml(term.endDate)} · Registration ${term.registrationOpen ? '<span class="badge success">Open</span><button class="btn-small" type="button" data-csp-action="setAcademicTermRegistration" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([(term.id),(false)]))}">Close window</button>' : `<span class="badge">Closed</span><button class="btn-small" type="button" data-csp-action="setAcademicTermRegistration" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([(term.id),(true)]))}">Open window</button>`}</li>`).join('')}</ul>`
+      ? `<ul>${terms.map(term => `<li><strong>${escapeHtml(term.name)} (${escapeHtml(term.code)})</strong> · ${escapeHtml(term.startDate)} to ${escapeHtml(term.endDate)} · <button class="btn-small" type="button" data-csp-action="checkAcademicTermReadiness" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([(term.id)]))}">Check setup</button> · Registration ${term.registrationOpen ? '<span class="badge success">Open</span><button class="btn-small" type="button" data-csp-action="setAcademicTermRegistration" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([(term.id),(false)]))}">Close window</button>' : `<span class="badge">Closed</span><button class="btn-small" type="button" data-csp-action="setAcademicTermRegistration" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([(term.id),(true)]))}">Open window</button>`}</li>`).join('')}</ul>`
       : '<p>No academic terms configured for this year.</p>';
     termSelect.innerHTML = `<option value="">${terms.length ? 'Select an academic term' : 'No terms configured'}</option>${terms.map(term =>
       `<option value="${term.id}">${escapeHtml(term.code)} · ${escapeHtml(term.name)}</option>`).join('')}`;
@@ -744,12 +744,42 @@ function automaticAssignmentStatus(summary) {
   if (!summary) return '';
   const examples = Array.isArray(summary.issues)
     ? summary.issues.slice(0, 3)
-      .map(issue => `${issue.courseCode || `Course #${issue.courseId}`}: ${issue.reason}`)
+      .map(issue => `${issue.courseCode || (issue.courseId ? `Course #${issue.courseId}` : 'Curriculum setup')}: ${issue.reason}`)
       .join('; ')
     : '';
   return ` ${summary.registrationsCreated || 0} required course sections assigned; `
     + `${summary.alreadyRegistered || 0} already registered; ${summary.skipped || 0} need review.`
     + (examples ? ` Examples: ${examples}.` : '');
+}
+
+async function checkAcademicTermReadiness(termId) {
+  try {
+    const readiness = await apiGet(`/admin/institution/academic-terms/${termId}/readiness`);
+    if (readiness.activeProgramSemesters === 0) {
+      setAdminStatus('academicTermStatus',
+        'Setup check complete: no active student programme/semester cohorts are enrolled in this academic year.',
+        'warning');
+      return;
+    }
+    if (readiness.ready) {
+      setAdminStatus('academicTermStatus',
+        `Setup check passed for ${readiness.activeProgramSemesters} active programme/semester cohort(s).`,
+        'success');
+      return;
+    }
+    const examples = readiness.issues.slice(0, 4)
+      .map(issue => `${issue.programName}, Semester ${issue.semesterNumber || 'unspecified'}, `
+        + `${issue.courseCode || 'curriculum'}: ${issue.reason}`)
+      .join('; ');
+    const remaining = readiness.issues.length - Math.min(readiness.issues.length, 4);
+    setAdminStatus('academicTermStatus',
+      `Setup check found ${readiness.issues.length} issue(s). ${examples}`
+        + (remaining > 0 ? ` Plus ${remaining} more.` : ''),
+      'warning');
+  } catch (error) {
+    setAdminStatus('academicTermStatus',
+      error.message || 'Unable to check academic term setup.', 'error');
+  }
 }
 
 async function setAcademicTermRegistration(termId, registrationOpen) {

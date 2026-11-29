@@ -144,6 +144,29 @@ class RegistrationServiceTest {
         verify(registrations, never()).save(any(CourseRegistration.class));
     }
 
+    @Test
+    void automaticAssignmentReportsMissingRequiredCurriculum() {
+        Student student = new Student();
+        student.setId(42L);
+        when(students.findByUserUsernameForUpdate("student")).thenReturn(Optional.of(student));
+        when(curriculumCourses.findByProgramIdAndSemesterNumberAndRequiredTrueOrderByCourseCourseCodeAsc(7L, 2))
+                .thenReturn(List.of());
+
+        var result = service.autoAssignRequiredCourses("student", 8L, 7L, 2);
+
+        assertThat(result.studentsProcessed()).isEqualTo(1);
+        assertThat(result.registrationsCreated()).isZero();
+        assertThat(result.skipped()).isEqualTo(1);
+        assertThat(result.issues()).singleElement()
+                .satisfies(issue -> {
+                    assertThat(issue.programId()).isEqualTo(7L);
+                    assertThat(issue.courseId()).isNull();
+                    assertThat(issue.reason()).contains("No required courses are configured for semester 2");
+                });
+        verify(sections, never()).findRequiredEligibleByTermStudentProgramAndSemester(
+                anyLong(), anyLong(), anyLong(), anyInt(), any());
+    }
+
     private Course courseWithActiveTeacher() {
         User user = new User("instructor", "encoded", Role.TEACHER);
         user.setIsActive(true);

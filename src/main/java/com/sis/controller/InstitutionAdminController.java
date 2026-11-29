@@ -8,6 +8,7 @@ import com.sis.dto.CreateDepartmentRequest;
 import com.sis.dto.CreateFacultyRequest;
 import com.sis.dto.CreateProgramRequest;
 import com.sis.dto.UpdateProgramAwardTypeRequest;
+import com.sis.dto.AcademicTermReadinessSummary;
 import com.sis.entity.AcademicYear;
 import com.sis.entity.AcademicTerm;
 import com.sis.entity.Campus;
@@ -22,6 +23,7 @@ import com.sis.repository.DepartmentRepository;
 import com.sis.repository.FacultyRepository;
 import com.sis.repository.ProgramRepository;
 import com.sis.service.AutomaticCourseAssignmentService;
+import com.sis.service.AcademicTermReadinessService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -45,11 +47,13 @@ public class InstitutionAdminController {
     private final AcademicYearRepository academicYears;
     private final AcademicTermRepository academicTerms;
     private final AutomaticCourseAssignmentService automaticCourseAssignments;
+    private final AcademicTermReadinessService academicTermReadiness;
 
     public InstitutionAdminController(CampusRepository campuses, FacultyRepository faculties,
                                       DepartmentRepository departments, ProgramRepository programs,
                                       AcademicYearRepository academicYears, AcademicTermRepository academicTerms,
-                                      AutomaticCourseAssignmentService automaticCourseAssignments) {
+                                      AutomaticCourseAssignmentService automaticCourseAssignments,
+                                      AcademicTermReadinessService academicTermReadiness) {
         this.campuses = campuses;
         this.faculties = faculties;
         this.departments = departments;
@@ -57,6 +61,7 @@ public class InstitutionAdminController {
         this.academicYears = academicYears;
         this.academicTerms = academicTerms;
         this.automaticCourseAssignments = automaticCourseAssignments;
+        this.academicTermReadiness = academicTermReadiness;
     }
 
     private boolean isSupportedAcademicDate(LocalDate date) {
@@ -217,6 +222,11 @@ public class InstitutionAdminController {
         return academicTerms.findByAcademicYearIdOrderByStartDateAsc(academicYearId).stream()
                 .map(item -> academicTermResponse(item, item.getAcademicYear()))
                 .toList();
+    }
+
+    @GetMapping("/academic-terms/{id}/readiness")
+    public AcademicTermReadinessSummary academicTermReadiness(@PathVariable Long id) {
+        return academicTermReadiness.assess(id);
     }
 
     @PostMapping("/academic-terms")
