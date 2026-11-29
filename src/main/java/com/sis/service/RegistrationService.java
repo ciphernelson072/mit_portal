@@ -106,7 +106,10 @@ public class RegistrationService {
                 curriculumCourses.findByProgramIdAndSemesterNumberAndRequiredTrueOrderByCourseCourseCodeAsc(
                         programId, semesterNumber);
         if (requiredCourses.isEmpty()) {
-            return new AutomaticCourseAssignmentSummary(1, 0, 0, 0, List.of());
+            return new AutomaticCourseAssignmentSummary(1, 0, 0, 1, List.of(
+                    new AutomaticCourseAssignmentSummary.Issue(
+                            student.getId(), programId, null, null,
+                            "No required courses are configured for semester " + semesterNumber + ".")));
         }
 
         List<CourseSection> eligibleSections = sections.findRequiredEligibleByTermStudentProgramAndSemester(

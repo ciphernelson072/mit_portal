@@ -124,9 +124,28 @@ student who dropped it remains subject to registrar review for that course.
 Approving a prerequisite grade also retries assignments for that student's
 active enrollments in open terms. The portal uses the active instructor
 already assigned to each course and eligible sections; it does not select
-instructors or advance student semesters. Review the assignment summary and
-resolve missing instructors/sections, capacity, financial holds, prior drops,
-and other reported issues.
+instructors or advance student semesters. If a semester has no required
+curriculum entries, the assignment summary reports a curriculum setup issue;
+staff must configure the approved curriculum rather than expecting the system
+to infer courses. Review the assignment summary and resolve missing
+instructors/sections, capacity, financial holds, prior drops, and other
+reported issues.
+
+A distributed-lock reconciliation job rechecks required-course assignments in
+open terms every 30 minutes by default. Override the interval with
+`APP_COURSE_ASSIGNMENT_RECONCILE_MS` if operationally necessary. It uses the
+same eligibility and registration rules as event-triggered assignment, does
+not enroll students in electives, and does not move students between academic
+years. Before opening a registration window, use the admin term's **Check
+setup** action to review active programme/semester cohorts for required
+curriculum, active instructors, and term sections. This is diagnostic and
+does not block an intentional opening; missing setup is also reported by the
+assignment summary. Review application logs for reconciliation skips and
+per-term failures; admin actions that open a registration window or add a
+curriculum entry return immediate assignment summaries. The setup check also
+flags full sections and missing section capacities; student-specific
+prerequisites, timetable conflicts, and financial holds remain visible in the
+assignment summary.
 
 Student course-unit visibility is derived from the same registered course
 enrollment used by course feeds: all units under a registered parent course are
@@ -137,11 +156,16 @@ enrollment through the academic registration workflow rather than manually
 duplicate unit enrollment.
 
 On the teacher dashboard, course and assigned-unit rosters are shown separately.
-The selected assigned-unit roster loads automatically and refreshes when the
-teacher selects another unit; the manual refresh action is also available.
-Unit-roster access continues to be restricted by the server to units assigned
-to that teacher. This dashboard usability update is not live until its feature
-branch is released.
+The dashboard initially selects an assigned course with registered students
+when one is available, and limits the unit selector to units in that course.
+Changing courses refreshes both rosters. An empty roster for one course does
+not imply that other assigned courses have no students. Unit-roster access
+continues to be restricted by the server to units assigned to that teacher.
+
+All tabs in one browser profile share the portal's authentication cookie.
+Signing in as another role in one tab changes the identity used by the other
+tabs; verify roles sequentially or use isolated browser profiles when
+simultaneous role sessions are needed.
 
 The daily fee and grade reminders run at 09:00 and attendance-risk alerts at
 09:30 in `APP_AUTOMATION_TIME_ZONE` (default `Africa/Nairobi`). The daily
