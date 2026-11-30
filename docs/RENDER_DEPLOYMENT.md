@@ -2,6 +2,33 @@
 
 ## Current test deployment
 
+On 30 November 2026, Render reported deployment
+[`dep-dc69qal6e07s73d90mj0`](https://dashboard.render.com/web/srv-dbgdds6tlv9c73dveld0/deploys/dep-dc69qal6e07s73d90mj0)
+as `Deploy succeeded | Live` on immutable image
+`docker.io/ciphernelson/mit-portal:sha-ff02de7e5540a681d01613586abc7b993769fcb4`,
+for main commit `ff02de7e5540a681d01613586abc7b993769fcb4`. The Render dashboard
+reported image digest
+`sha256:79fa75b931efad05133456012508696787509cf4be9285c703fdd46e65456388`.
+GitHub Actions
+[run 153](https://github.com/ciphernelson072/mit_portal/actions/runs/46311867590)
+passed backend, MySQL migration, frontend audit/tests, 118 browser E2E tests,
+Docker image build, and publication. The PR validation also passed dependency
+review after the repository dependency graph was enabled.
+
+On 30 November the public homepage, `/admin-login.html`, and
+`/actuator/health/readiness` returned HTTP 200; readiness returned
+`{"status":"UP"}`. The live service worker reports cache v42. This release adds
+the expanded admin action queue, role-specific timetables, campus-timezone
+assignment deadlines and reminders, and actor-attributed attendance approval
+auditing. Public probes and CI do not establish authenticated role-workflow
+acceptance or transactional email delivery. Database isolation, private Render
+settings, recovery, and production readiness remain unverified. The public
+service is
+[`https://makerere-institute-of-technology.onrender.com/`](https://makerere-institute-of-technology.onrender.com/).
+This is a controlled test deployment, not production approval.
+
+## Previous test deployment (26 November 2026)
+
 On 26 November 2026, Render reported deployment
 [`dep-dc3utlt6e07s73dm37vg`](https://dashboard.render.com/web/srv-dbgdds6tlv9c73dveld0/deploys/dep-dc3utlt6e07s73dm37vg)
 live for image/commit
@@ -71,14 +98,13 @@ Connect the intended branch to GitHub Actions CI before enabling student access.
 ## Image-based Render service and release flow
 
 The Render service consumes a prebuilt Docker Hub image rather than building
-the Git branch directly. The GitHub Actions workflow publishes
-`docker.io/ciphernelson/mit-portal:latest` and a commit-specific tag on pushes
-to `main` and `fix/admin-login-offline-styles`, after the CI gates pass. The
-current 26 November deployment uses
-`docker.io/ciphernelson/mit-portal:sha-4a3f1c1b63ab664704268e61774b15d9ac76a501`
-and is recorded as deployment `dep-dc3utlt6e07s73dm37vg`.
-A Git push alone is not deployment evidence: confirm the workflow, the
-deployed release, and service health for each release.
+the Git branch directly. The current GitHub Actions workflow publishes
+`docker.io/ciphernelson/mit-portal:latest` and a commit-specific tag only on
+verified pushes to `main`. The 30 November deployment uses
+`docker.io/ciphernelson/mit-portal:sha-ff02de7e5540a681d01613586abc7b993769fcb4`
+and is recorded as deployment `dep-dc69qal6e07s73d90mj0`. A Git push alone is
+not deployment evidence: confirm the workflow, published image, deployed
+release, and service health for each release.
 
 The public-admissions Turnstile integration is opt-in. For an approved test
 domain, configure `TURNSTILE_ENABLED=true`, the public `TURNSTILE_SITE_KEY`,
@@ -110,10 +136,10 @@ uncommitted local files. Confirm the reviewed commit is pushed to that connected
 branch and its GitHub Actions checks pass before deployment. Do not assume the
 branch name in an older deployment record is still configured for Render;
 verify the current setting in the Render service.
-The CI workflow currently publishes Docker images only for pushes to `main`
-and `fix/admin-login-offline-styles`; verify the Render-connected branch and
-workflow condition before selecting a release path. A push to another branch
-does not publish the image used by this service.
+The CI workflow currently publishes Docker images only for pushes to `main`;
+feature-branch pushes and pull requests do not publish or deploy the Render
+image. Merge only after required checks pass, then verify the main-branch
+workflow, image tag, Render deployment, and readiness endpoint.
 
 After a frontend authentication or service-worker change, verify the deployed
 release commit and public login flows. The service worker uses a versioned cache;

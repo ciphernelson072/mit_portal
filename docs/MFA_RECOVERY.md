@@ -9,7 +9,23 @@ enabled until their owner disables MFA with their password and current code.
 Production requires a persistent Base64-encoded 32-byte `MFA_ENCRYPTION_KEY`
 while the feature is enabled.
 
-## Current release and reported verification (26 November 2026)
+## Current deployment and MFA verification scope (30 November 2026)
+
+The latest Render test deployment is
+`dep-dc69qal6e07s73d90mj0`, using image
+`sha-ff02de7e5540a681d01613586abc7b993769fcb4` for main commit
+`ff02de7e5540a681d01613586abc7b993769fcb4`. Its GitHub Actions run 153 passed
+backend, MySQL migration, frontend, browser E2E, image-build, and publication
+checks; the Render readiness endpoint returned HTTP 200 with `UP`. This
+dashboard-operations release does not change MFA behavior or policy.
+
+The administrator's 26 November report that login/MFA works and screenshot of
+admin-dashboard access remain user-reported evidence only. They do not prove
+the account's enrollment state or identify the exact cause of the earlier 403.
+Use a fresh setup seed if the previous seed may still be pending; never reuse
+the seed exposed in the earlier screenshot.
+
+## Previous MFA release and reported verification (26 November 2026)
 
 Render reports deployment `dep-dc3utlt6e07s73dm37vg` Live on image/commit
 `sha-4a3f1c1b63ab664704268e61774b15d9ac76a501`. GitHub Actions run

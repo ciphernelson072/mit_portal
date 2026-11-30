@@ -5,7 +5,29 @@ the phased runbook for closing these items and deploying to Render. This
 checklist records evidence; do not mark an item complete until verified in the
 actual target environment.
 
-## Current MFA release and deployment (26 November 2026)
+## Current dashboard operations release and deployment (30 November 2026)
+
+- [x] PR [#19](https://github.com/ciphernelson072/mit_portal/pull/19) merged
+  to `main` as commit `ff02de7e5540a681d01613586abc7b993769fcb4`.
+- [x] GitHub Actions
+  [run 153](https://github.com/ciphernelson072/mit_portal/actions/runs/46311867590)
+  passed backend, MySQL migration, frontend audit/tests, JavaScript
+  validation, 118 browser E2E tests, Docker image build, and publication.
+- [x] Render deployment
+  [`dep-dc69qal6e07s73d90mj0`](https://dashboard.render.com/web/srv-dbgdds6tlv9c73dveld0/deploys/dep-dc69qal6e07s73d90mj0)
+  reports Live on
+  `docker.io/ciphernelson/mit-portal:sha-ff02de7e5540a681d01613586abc7b993769fcb4`.
+- [x] On 30 November, `/`, `/admin-login.html`, and
+  `/actuator/health/readiness` returned HTTP 200; readiness returned `UP`.
+  The served service worker reports cache v42.
+- [x] Shipped the expanded admin action queue, student/teacher timetables,
+  timezone-aware assignment deadlines, idempotent assignment reminders, and
+  actor-attributed attendance approval auditing.
+- [ ] Complete authenticated role-workflow, email-delivery, database
+  isolation, backup/recovery, and institutional acceptance before production
+  use. The current Render service remains a controlled Free test environment.
+
+## Previous MFA release and deployment (26 November 2026)
 
 - [x] GitHub Actions run
   [141](https://github.com/ciphernelson072/mit_portal/actions/runs/45782376626)

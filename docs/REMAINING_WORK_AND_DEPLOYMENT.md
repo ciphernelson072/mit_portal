@@ -1,6 +1,6 @@
 # Remaining Work and Render Deployment Runbook
 
-Last reviewed: 26 November 2026
+Last reviewed: 30 November 2026
 
 This document records current release status and remaining production-readiness
 work. Use it with
@@ -10,7 +10,31 @@ the [Render deployment details](./RENDER_DEPLOYMENT.md), the
 The role-by-role cross-workflow findings are recorded in
 [ROLE_WORKFLOW_GAPS.md](./ROLE_WORKFLOW_GAPS.md).
 
-## Current test deployment status (26 November 2026)
+## Current test deployment status (30 November 2026)
+
+GitHub PR [#19](https://github.com/ciphernelson072/mit_portal/pull/19) was
+merged to `main` as commit `ff02de7e5540a681d01613586abc7b993769fcb4`.
+GitHub Actions
+[run 153](https://github.com/ciphernelson072/mit_portal/actions/runs/46311867590)
+passed backend and MySQL migration tests, frontend unit/audit/build checks,
+118 browser E2E tests, and Docker image publication. Render reports deployment
+[`dep-dc69qal6e07s73d90mj0`](https://dashboard.render.com/web/srv-dbgdds6tlv9c73dveld0/deploys/dep-dc69qal6e07s73d90mj0)
+Live on
+`docker.io/ciphernelson/mit-portal:sha-ff02de7e5540a681d01613586abc7b993769fcb4`.
+The deployed service worker reports cache v42. On 30 November the public
+homepage, admin login, and readiness endpoint returned HTTP 200; readiness
+reported `UP`.
+
+The release adds the expanded administrator action queue, role-specific
+timetables, campus-timezone assignment deadlines, reminders for students who
+have not submitted, and actor-attributed attendance approval audit records.
+CI, public route probes, and deployment health do not verify authenticated
+role workflows, inbox delivery, the active database's isolation, or production
+readiness. Uploads remain ephemeral on the Free service. Complete the private
+environment, data, recovery, user-acceptance, and institutional approval gates
+below before production use.
+
+## Previous test deployment status (26 November 2026)
 
 Render reports deployment `dep-dc3utlt6e07s73dm37vg` Live on immutable image
 `docker.io/ciphernelson/mit-portal:sha-4a3f1c1b63ab664704268e61774b15d9ac76a501`

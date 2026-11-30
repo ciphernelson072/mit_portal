@@ -1,14 +1,15 @@
 # Admin, Teacher, and Student Workflow Gap Audit
 
-Last reviewed: 20 November 2026
+Last reviewed: 30 November 2026
 
 This audit compares implemented source paths for the Admin, Teacher, and Student roles. It does not treat a UI control or recorded browser test as proof of production readiness.
 
-The current image, commit `682553db36256d08a93362e22b069776c8c2a096`, was
-deployed to the Render Free test service on 20 November 2026 after CI passed.
-Health/readiness and public login/admissions routes were verified, but
-authenticated role workflows and existing-database acceptance remain open.
-The deployment boundary applies to the implementation-status notes below.
+The current image, commit `ff02de7e5540a681d01613586abc7b993769fcb4`, was
+deployed to the Render Free test service on 30 November 2026 after GitHub
+Actions run 153 passed. Public home, admin-login, and readiness routes returned
+HTTP 200; readiness reported `UP`. Authenticated role workflows and
+existing-database acceptance remain open. The deployment boundary applies to
+the implementation-status notes below.
 
 ## Summary
 
@@ -21,9 +22,27 @@ The deployment boundary applies to the implementation-status notes below.
 | Medium | Students receive course and workflow status before report publication; marks, grade values, and return reasons remain hidden. | Student |
 | Medium | Announcements support role targeting, but not programme/course targeting or per-user notification preferences. | All roles |
 
+## Current dashboard operations behavior (30 November 2026)
+
+- **Administrator:** the dashboard action queue aggregates pending grades,
+  admissions, payment reviews, attendance disputes, grade appeals, and service
+  requests. A failed data source is shown as partial rather than silently
+  treated as a complete count.
+- **Teacher and Student:** dashboards show timetable entries for the selected
+  campus date. Assignment deadlines are displayed with the campus timezone.
+- **Student:** assignment deadline notifications run 7, 3, and 1 day before
+  the due date and on the due date; inactive students and existing submissions
+  are skipped, and overdue reminders stop.
+- **Teacher:** attendance roster approval requires confirmation and writes an
+  actor-attributed audit event when a record's status or remarks change.
+- **Verification boundary:** GitHub CI and 118 browser E2E tests passed, and
+  public Render readiness is `UP`. Authenticated role acceptance, reminder
+  delivery, and production-data acceptance still require approved test
+  accounts and the intended environment.
+
 ## Confirmed gaps
 
-### Current release behavior (20 November 2026)
+### Current release behavior (30 November 2026)
 
 - **Admission and registration:** enrolling an accepted applicant or opening
   term registration attempts required-course assignment for active students

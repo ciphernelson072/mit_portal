@@ -147,7 +147,7 @@
     </div>
     <div>
       <div class="version">
-        <strong>System reviewed:</strong> 20 November 2026<br>
+        <strong>System reviewed:</strong> 30 November 2026<br>
         <strong>Deployment reference:</strong> Render Free test service<br>
         <strong>Document edition:</strong> 1.0
       </div>
@@ -158,17 +158,17 @@
   <section class="chapter" id="purpose">
     <h1>Purpose, status, and safe use</h1>
     <p class="lede">This guide combines the supplied setup guide with a review of the current portal repository, deployment templates, operational scripts, and release records. It distinguishes implemented application behavior from environment settings or live workflows that still require confirmation.</p>
-    <div class="callout good"><strong>Current service check:</strong> On 20 November 2026, Render reported deployment <code>dep-dc04tdqjnfac738vi3sg</code> live on image <code>sha-682553db36256d08a93362e22b069776c8c2a096</code>. GitHub Actions run <code>44744430275</code> passed; health and readiness reported <code>UP</code>, and the public login/admissions routes returned HTTP 200.</div>
+    <div class="callout good"><strong>Current service check:</strong> On 30 November 2026, Render reported deployment <code>dep-dc69qal6e07s73d90mj0</code> live on image <code>sha-ff02de7e5540a681d01613586abc7b993769fcb4</code>, for main commit <code>ff02de7e5540a681d01613586abc7b993769fcb4</code>. GitHub Actions run <code>153</code> passed, including MySQL migration validation and all 118 browser E2E tests. The homepage, admin login, and readiness returned HTTP 200; readiness reported <code>UP</code>, and the live service worker reports cache v42.</div>
     <div class="callout warn"><strong>Test environment, not production approval:</strong> The active Render Free service stores uploads under <code>/tmp/uploads</code>. Files there are ephemeral and can disappear on restart or redeploy. A healthy endpoint does not prove that login, email delivery, database recovery, every role workflow, or production safeguards are accepted.</div>
     <h2>Verified facts and outstanding verification</h2>
     <table>
       <thead><tr><th>Topic</th><th>What this review establishes</th><th>What the operator must still verify</th></tr></thead>
       <tbody>
-        <tr><td>Render release</td><td>Image tag <code>docker.io/ciphernelson/mit-portal:sha-682553db36256d08a93362e22b069776c8c2a096</code>; commit <code>682553db36256d08a93362e22b069776c8c2a096</code>.</td><td>Before a later release, confirm the active Render image/digest and CI result again.</td></tr>
+        <tr><td>Render release</td><td>Image tag <code>docker.io/ciphernelson/mit-portal:sha-ff02de7e5540a681d01613586abc7b993769fcb4</code>; commit <code>ff02de7e5540a681d01613586abc7b993769fcb4</code>.</td><td>Before a later release, confirm the active Render image/digest and CI result again.</td></tr>
         <tr><td>Health</td><td>Public <code>/actuator/health</code> returned HTTP 200 and <code>UP</code> during this review.</td><td>Database, storage, role access, email, backups, recovery, and user acceptance need their own tests.</td></tr>
         <tr><td>Email</td><td>Current source supports transactional email through Brevo's HTTPS API and SMTP.</td><td>Confirm the active service's private environment, verified sender, rotated API key, and inbox delivery. Provider acceptance alone is not delivery proof.</td></tr>
         <tr><td>Database and data</td><td>The application uses MySQL-compatible storage and MySQL-specific Flyway migrations.</td><td>Confirm the exact Render database, owner, engine, schema version, isolation, migration plan, backups, and restoration; do not assume Render PostgreSQL is compatible.</td></tr>
-        <tr><td>Automations</td><td>The deployed release includes automatic required-course assignment, one active session per user, scheduled reminders/attendance alerts, email retry tracking, draft-fee approval, and configurable admission documents.</td><td>Verify each role-specific workflow with approved test accounts. Health checks and CI do not prove live account, email, or data acceptance.</td></tr>
+        <tr><td>Automations</td><td>The release includes an expanded admin action queue with partial-failure visibility; student/teacher timetables; campus-timezone assignment deadlines and reminders; actor-attributed attendance approval audits; automatic required-course assignment; one active session per user; scheduled reminders/attendance alerts; email retry tracking; draft-fee approval; and configurable admission documents.</td><td>Verify each role-specific workflow and reminder delivery with approved test accounts. Health checks and CI do not prove live account, email, or data acceptance.</td></tr>
         <tr><td>Production status</td><td>The current Render instance is documented as a Free test service.</td><td>Institutional privacy, security, service ownership, persistence, support, and data-governance approvals remain separate go-live gates.</td></tr>
       </tbody>
     </table>
@@ -177,7 +177,7 @@
       <li>The supplied PDF says email uses “SMTP or Resend.” That is not the current release configuration: the reviewed Render templates use <strong>Brevo over HTTPS</strong>. Configure only the provider actually selected for the service.</li>
       <li>The supplied PDF's staff names, campus/programme/course codes, categories, year dates, term dates, capacities, fees, and sample screen descriptions are examples, not institution-approved data or guaranteed current field labels. Do not copy them into a live system.</li>
       <li>Current grading requires component-based teacher entry, review, versioned approval, and publication; simply entering a grade and pressing approve is not a complete safe-results procedure.</li>
-      <li>The deployed image matches the 20 November release commit. The recorded health and public-route checks do not prove every authenticated workflow, provider delivery, or migration of an existing database; complete those acceptance checks before using real data.</li>
+      <li>The deployed image matches the 30 November release commit. The recorded health and public-route checks do not prove every authenticated workflow, provider delivery, or migration of an existing database; complete those acceptance checks before using real data.</li>
     </ul>
   </section>
 
@@ -291,7 +291,7 @@ npm run test:unit
       <tbody>
         <tr><th>Service</th><td>MIT Student Portal, Render Free test service</td></tr>
         <tr><th>Portal URL</th><td><a href="https://makerere-institute-of-technology.onrender.com/">https://makerere-institute-of-technology.onrender.com/</a></td></tr>
-        <tr><th>Current recorded image</th><td><code>docker.io/ciphernelson/mit-portal:sha-682553db36256d08a93362e22b069776c8c2a096</code></td></tr>
+        <tr><th>Current recorded image</th><td><code>docker.io/ciphernelson/mit-portal:sha-ff02de7e5540a681d01613586abc7b993769fcb4</code></td></tr>
         <tr><th>Health endpoint</th><td><code>/actuator/health</code></td></tr>
         <tr><th>Upload path</th><td><code>/tmp/uploads</code> (ephemeral on Free)</td></tr>
         <tr><th>Database</th><td>External MySQL-compatible database; verify the active service target and isolation in Render.</td></tr>
@@ -575,7 +575,7 @@ npm run test:unit
       <li>After recovery, validate login, role boundaries, academic/finance data, file download, audit history, database schema, and service health in the target environment.</li>
     </ul>
     <h2>Current release boundary</h2>
-    <p>The deployment reference in this guide is the 20 November image for commit <code>682553db36256d08a93362e22b069776c8c2a096</code>. GitHub Actions run <code>44744430275</code> passed, and Render deployment <code>dep-dc04tdqjnfac738vi3sg</code> reported live. Health/readiness and public route checks do not replace authenticated workflow, provider-delivery, or data-preserving migration acceptance.</p>
+    <p>The deployment reference in this guide is the 30 November image for commit <code>ff02de7e5540a681d01613586abc7b993769fcb4</code>. GitHub Actions run <code>153</code> passed, and Render deployment <code>dep-dc69qal6e07s73d90mj0</code> reported live. The homepage, admin login, and readiness routes returned HTTP 200; readiness reported <code>UP</code>. These checks do not replace authenticated workflow, provider-delivery, or data-preserving migration acceptance.</p>
   </section>
 
   <section class="chapter" id="backups">
@@ -715,8 +715,8 @@ npm run test:unit
     <table>
       <tbody>
         <tr><th>Title</th><td>MIT Student Portal — Complete Setup and Operations Guide</td></tr>
-        <tr><th>Reviewed</th><td>20 November 2026</td></tr>
-        <tr><th>Release reference</th><td>Render image for commit <code>682553db36256d08a93362e22b069776c8c2a096</code>, as recorded on 20 November 2026</td></tr>
+        <tr><th>Reviewed</th><td>30 November 2026</td></tr>
+        <tr><th>Release reference</th><td>Render image for commit <code>ff02de7e5540a681d01613586abc7b993769fcb4</code>, as recorded on 30 November 2026</td></tr>
         <tr><th>Approval</th><td>Operational reference draft; institutional owners must approve policies, data, contacts, environment and production readiness.</td></tr>
         <tr><th>Review trigger</th><td>Any application release, migration, hosting/database/provider change, institutional policy change, incident, or at least quarterly.</td></tr>
       </tbody>

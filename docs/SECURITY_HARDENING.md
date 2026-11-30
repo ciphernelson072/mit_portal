@@ -1,7 +1,8 @@
 # Security hardening and release checks
 
-Updated 26 November 2026. This document describes the security changes in the
-current working tree and the checks required before relying on them in Render.
+Updated 30 November 2026. This document describes the security changes in the
+current deployed test release and the checks required before relying on them
+in Render or production.
 
 ## Changes
 
@@ -46,7 +47,25 @@ target-environment acceptance.
 
 ## Render status and release gate
 
-### Current live release (26 November 2026)
+### Current live release (30 November 2026)
+
+The reviewed dashboard operations release is merged to `main` at
+`ff02de7e5540a681d01613586abc7b993769fcb4`. GitHub Actions
+[run 153](https://github.com/ciphernelson072/mit_portal/actions/runs/46311867590)
+passed backend, MySQL migration, frontend, 118 browser E2E tests, Docker image
+build, and image publication. Render deployment
+`dep-dc69qal6e07s73d90mj0` reports Live on image
+`sha-ff02de7e5540a681d01613586abc7b993769fcb4`. On 30 November, the public
+home, admin-login, and readiness routes returned HTTP 200; readiness reported
+`UP`, and the service worker reports cache v42.
+
+The release adds visible partial admin-queue failures, scoped timetables,
+campus-timezone assignment deadlines and reminders, and actor-attributed
+attendance approval audits. These checks do not establish authenticated
+role-workflow acceptance, email delivery, MFA enrollment state, production
+database isolation, or production readiness.
+
+### Previous live MFA/CSRF release (26 November 2026)
 
 Render deployment `dep-dc3utlt6e07s73dm37vg` is Live on image/commit
 `sha-4a3f1c1b63ab664704268e61774b15d9ac76a501`. GitHub Actions run

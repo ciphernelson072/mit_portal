@@ -8,23 +8,26 @@ separate JavaScript framework build is required.
 ## Current deployment
 
 The Render service is a **test environment**, not a production-ready student
-service. On 26 November 2026, Render reported deployment
-`dep-dc3utlt6e07s73dm37vg` live on image/commit
-`sha-4a3f1c1b63ab664704268e61774b15d9ac76a501`. GitHub Actions run
-[141](https://github.com/ciphernelson072/mit_portal/actions/runs/45782376626)
-passed its backend, MySQL migration, frontend, browser, image-build, and image-
-publication gates. Public `/actuator/health` returned HTTP 200 with status
-`UP`; Render's deployment log also recorded the readiness check returning 200.
-The live service worker reports cache v40, and the served authentication script
-clears its cached CSRF token after state-changing requests. The administrator
-reported that the login/MFA flow now works and shared a screenshot showing
-admin-dashboard access. The exact filter that rejected the earlier MFA request
-was not captured, so this is successful post-deployment verification, not proof
-of the original 403's precise cause. Email delivery, Render secret
-configuration, and production readiness remain unverified. See
-[Security hardening and release checks](docs/SECURITY_HARDENING.md) and
-[Render deployment](docs/RENDER_DEPLOYMENT.md) for the evidence and remaining
-target-environment checks.
+service. On 30 November 2026, Render reported deployment
+[`dep-dc69qal6e07s73d90mj0`](https://dashboard.render.com/web/srv-dbgdds6tlv9c73dveld0/deploys/dep-dc69qal6e07s73d90mj0)
+live on image
+`docker.io/ciphernelson/mit-portal:sha-ff02de7e5540a681d01613586abc7b993769fcb4`,
+for merged commit `ff02de7e5540a681d01613586abc7b993769fcb4`. GitHub Actions
+[run 153](https://github.com/ciphernelson072/mit_portal/actions/runs/46311867590)
+passed backend, MySQL migration, frontend, browser E2E, image-build, and image-
+publication gates. All 118 browser E2E tests passed. The public homepage,
+`/admin-login.html`, and `/actuator/health/readiness` returned HTTP 200; the
+readiness response was `UP`. The live service worker reports cache v42.
+
+The release expands the admin action queue, adds student/teacher timetables
+and campus-timezone assignment deadlines, sends idempotent assignment reminders
+to students without submissions, and audits teacher attendance approvals.
+Authenticated role workflows, email delivery, database isolation, Render
+secret configuration, recovery, and production readiness remain unverified.
+See [Security hardening and release checks](docs/SECURITY_HARDENING.md),
+[Render deployment](docs/RENDER_DEPLOYMENT.md), and the
+[release checklist](docs/RELEASE_CHECKLIST.md) for current evidence and
+remaining environment checks.
 
 The homepage is a portal gateway:
 
@@ -103,8 +106,8 @@ and test database. For release evidence and the latest deployment record, see
 For a step-by-step installation, administration, security, and recovery
 handbook, see the [Complete Setup and Operations Guide](docs/MIT_STUDENT_PORTAL_COMPLETE_SETUP_OPERATIONS_GUIDE.pdf)
 and its [editable HTML source](docs/MIT_STUDENT_PORTAL_COMPLETE_SETUP_OPERATIONS_GUIDE.html).
-The guide was reviewed against the repository and recorded deployment on
-20 November 2026; verify live settings and approvals before operational use.
+The guide was reviewed against the 30 November 2026 release; verify live
+settings and approvals before operational use.
 For synthetic admin-only sampling steps, use the
 [Admin Sampling Sample Data PDF](docs/MIT_STUDENT_PORTAL_ADMIN_SAMPLING_SAMPLE_DATA.pdf)
 or its [editable HTML source](docs/MIT_STUDENT_PORTAL_ADMIN_SAMPLING_SAMPLE_DATA.html).

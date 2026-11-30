@@ -1,5 +1,26 @@
 # SIS Refactor — Changelog
 
+## Dashboard operations automation — 30 November 2026
+
+- Merged PR [#19](https://github.com/ciphernelson072/mit_portal/pull/19) to
+  `main` as commit `ff02de7e5540a681d01613586abc7b993769fcb4`.
+- Expanded the admin action queue with visible partial-data states; added
+  scoped student/teacher timetables, campus-timezone assignment deadlines,
+  idempotent assignment reminders, and actor-attributed attendance approval
+  audits.
+- GitHub Actions
+  [run 153](https://github.com/ciphernelson072/mit_portal/actions/runs/46311867590)
+  passed backend, MySQL migration, frontend audit/tests, browser E2E (118
+  tests), image build, and image publication.
+- Render deployment
+  [`dep-dc69qal6e07s73d90mj0`](https://dashboard.render.com/web/srv-dbgdds6tlv9c73dveld0/deploys/dep-dc69qal6e07s73d90mj0)
+  reports Live on
+  `docker.io/ciphernelson/mit-portal:sha-ff02de7e5540a681d01613586abc7b993769fcb4`.
+  Homepage, admin-login, and readiness probes returned HTTP 200; readiness
+  was `UP`, and the live service worker reports cache v42.
+- This remains a controlled Free test service. Authenticated production-role
+  acceptance, email delivery, database isolation, and recovery remain open.
+
 ## Teacher course-unit rosters — 28 November 2026
 
 - The teacher dashboard now loads the selected assigned-unit roster on entry
@@ -9,8 +30,9 @@
 - The manual refresh action remains available, and unit-roster errors remain
   visible. The existing server-side teacher/unit ownership check is unchanged.
 - Bumped the service-worker cache to v41 so clients fetch the changed dashboard
-  assets. Frontend unit tests and JavaScript syntax validation pass. This is a
-  feature-branch change and is not deployed to Render.
+  assets. Frontend unit tests and JavaScript syntax validation passed at that
+  checkpoint. This feature is included in the subsequent 30 November Render
+  deployment recorded above.
 
 ## Student course-unit visibility — 28 November 2026
 

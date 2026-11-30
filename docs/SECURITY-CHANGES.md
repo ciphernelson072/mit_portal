@@ -1,5 +1,21 @@
 # Security Changes Summary
 
+## Dashboard operations and audit release (30 November 2026)
+
+The release adds actor-attributed audit entries for teacher attendance
+approvals when status or remarks change, with a confirmation before submitting
+the roster. Admin queue data-source failures remain visible as partial data.
+CI verification passed backend and MySQL migration suites, frontend
+audit/tests, 118 browser E2E tests, Docker image build, and image publication.
+GitHub Actions run
+[153](https://github.com/ciphernelson072/mit_portal/actions/runs/46311867590)
+passed for main commit `ff02de7e5540a681d01613586abc7b993769fcb4`.
+Render deployment `dep-dc69qal6e07s73d90mj0` reports Live on that immutable
+image; public readiness returned `UP` and the service worker reports cache
+v42. The deployment remains a test service, and these checks do not establish
+authenticated role-workflow acceptance, email delivery, or production
+readiness.
+
 ## MFA CSRF refresh and live verification (26 November 2026)
 
 The browser now discards its cached CSRF-token promise after each state-changing
