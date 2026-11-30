@@ -833,12 +833,15 @@ test.describe('responsive portal surfaces', () => {
           viewport: document.documentElement.clientWidth,
         }))).toEqual({ width: viewport.width, viewport: viewport.width });
         if (viewport.width <= 480 && role.url === '/admin-dashboard.html') {
+          await page.locator('[data-sidebar-toggle]').click();
           await expect(page.locator('.sidebar-nav')).toBeVisible();
           await expect(page.locator('.sidebar-nav .nav-item').filter({ hasText: 'Students' })).toBeVisible();
-          expect(await page.locator('.sidebar-nav').evaluate(element => element.scrollWidth > element.clientWidth)).toBeTruthy();
+          await page.locator('[data-sidebar-backdrop]').click();
         }
         if (viewport.width <= 480 && role.url === '/teacher-dashboard.html') {
+          await page.locator('[data-sidebar-toggle]').click();
           await expect(page.locator('.sidebar-footer .btn-logout')).toBeVisible();
+          await page.locator('[data-sidebar-backdrop]').click();
         }
 
         const overlaps = await page.evaluate(pairs => pairs.map(([leftSelector, rightSelector]) => {
