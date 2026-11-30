@@ -63,12 +63,37 @@
   markStudentLocation();
   setMobileOpen(false);
 
+  document.addEventListener('pointermove', () => {
+    document.body.classList.add('role-nav-hover-ready');
+  }, { once: true });
+
   if (pin) {
     pin.addEventListener('click', () => setPinned(!document.body.classList.contains('role-nav-pinned')));
   }
 
+  sidebar.addEventListener('pointerleave', () => {
+    if (!sidebar.contains(document.activeElement)) {
+      sidebar.classList.remove('is-preview-dismissed');
+    }
+  });
+
+  sidebar.addEventListener('focusout', event => {
+    if (!sidebar.contains(event.relatedTarget)) {
+      sidebar.classList.remove('is-preview-dismissed');
+    }
+  });
+
+  document.addEventListener('focusin', event => {
+    if (!mobileViewport.matches
+      && !sidebar.contains(event.target)
+      && !document.body.classList.contains('role-nav-pinned')) {
+      sidebar.classList.add('is-preview-dismissed');
+    }
+  });
+
   sidebar.addEventListener('pointerenter', () => {
-    if (!document.body.classList.contains('role-nav-pinned')) {
+    if (!document.body.classList.contains('role-nav-pinned')
+      && document.body.classList.contains('role-nav-hover-ready')) {
       sidebar.classList.remove('is-preview-dismissed');
     }
   });

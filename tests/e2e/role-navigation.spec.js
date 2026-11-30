@@ -22,6 +22,9 @@ test('admin navigation collapses to a rail and expands as an overlay until pinne
   const main = page.locator('.main-content');
   const pin = page.locator('[data-sidebar-pin]');
   await expect(sidebar).toHaveCSS('width', '72px');
+  await expect(page.locator('body')).not.toHaveClass(/role-nav-hover-ready/);
+  await page.mouse.move(500, 300);
+  await expect(page.locator('body')).toHaveClass(/role-nav-hover-ready/);
   await expect.poll(() => sidebar.evaluate(element => getComputedStyle(element).backgroundColor))
     .toBe('rgba(26, 26, 46, 0.84)');
   await expect.poll(() => sidebar.evaluate(element => getComputedStyle(element).backdropFilter))
@@ -64,6 +67,9 @@ test('teacher navigation opens and closes as an accessible mobile drawer', async
   await page.keyboard.press('Escape');
   await expect(sidebar).toHaveAttribute('aria-hidden', 'true');
   await expect(toggle).toBeFocused();
+  await expect(sidebar).not.toHaveClass(/is-preview-dismissed/);
+  await toggle.click();
+  await expect(sidebar.locator('.nav-item span:not(.icon)').first()).toBeVisible();
 });
 
 test('student dashboard receives the same navigation and labels the current page', async ({ page }) => {

@@ -19,7 +19,7 @@
   transition: width .2s ease, transform .2s ease;
 }
 
-.role-sidebar:hover,
+body.role-nav-hover-ready .role-sidebar:hover:not(.is-preview-dismissed),
 .role-sidebar:focus-within,
 .role-nav-pinned .role-sidebar {
   background: rgba(26, 26, 46, .9);
@@ -59,9 +59,9 @@
   transition: width .2s ease, height .2s ease, margin .2s ease;
 }
 
-.role-sidebar:hover .sidebar-header h2,
-.role-sidebar:hover .sidebar-header .role-badge,
-.role-sidebar:hover .sidebar-header .teacher-profile-image,
+body.role-nav-hover-ready .role-sidebar:hover:not(.is-preview-dismissed) .sidebar-header h2,
+body.role-nav-hover-ready .role-sidebar:hover:not(.is-preview-dismissed) .sidebar-header .role-badge,
+body.role-nav-hover-ready .role-sidebar:hover:not(.is-preview-dismissed) .sidebar-header .teacher-profile-image,
 .role-sidebar:focus-within .sidebar-header h2,
 .role-sidebar:focus-within .sidebar-header .role-badge,
 .role-sidebar:focus-within .sidebar-header .teacher-profile-image,
@@ -72,7 +72,7 @@
   visibility: visible;
 }
 
-.role-sidebar:hover .sidebar-header .teacher-profile-image,
+body.role-nav-hover-ready .role-sidebar:hover:not(.is-preview-dismissed) .sidebar-header .teacher-profile-image,
 .role-sidebar:focus-within .sidebar-header .teacher-profile-image,
 .role-nav-pinned .role-sidebar .sidebar-header .teacher-profile-image {
   width: 72px;
@@ -128,7 +128,7 @@
   transition: opacity .16s ease, background .16s ease;
 }
 
-.role-sidebar:hover .sidebar-pin,
+body.role-nav-hover-ready .role-sidebar:hover:not(.is-preview-dismissed) .sidebar-pin,
 .role-sidebar:focus-within .sidebar-pin,
 .role-nav-pinned .role-sidebar .sidebar-pin {
   opacity: 1;
@@ -175,7 +175,7 @@
   transition: opacity .16s ease;
 }
 
-.role-sidebar:hover .nav-item span:not(.icon),
+body.role-nav-hover-ready .role-sidebar:hover:not(.is-preview-dismissed) .nav-item span:not(.icon),
 .role-sidebar:focus-within .nav-item span:not(.icon),
 .role-nav-pinned .role-sidebar .nav-item span:not(.icon) {
   opacity: 1;
@@ -196,7 +196,15 @@
   flex: 0 0 auto;
 }
 
+body.role-nav-hover-ready .role-sidebar:hover:not(.is-preview-dismissed):not(:focus-within):not(.is-pinned) .nav-item .badge {
+  display: inline-flex;
+}
+
 .role-sidebar:not(:hover):not(:focus-within):not(.is-pinned) .nav-item .badge {
+  display: none;
+}
+
+body:not(.role-nav-hover-ready) .role-sidebar:hover:not(:focus-within):not(.is-pinned) .nav-item .badge {
   display: none;
 }
 
@@ -219,7 +227,16 @@
   font-size: 0;
 }
 
-.role-sidebar:not(:hover):not(:focus-within):not(.is-pinned) .sidebar-footer .btn-logout::first-letter {
+body:not(.role-nav-hover-ready) .role-sidebar:hover:not(:focus-within):not(.is-pinned) .sidebar-footer .btn-logout {
+  width: 46px;
+  margin: 0 auto;
+  padding-inline: 8px;
+  color: transparent;
+  font-size: 0;
+}
+
+.role-sidebar:not(:hover):not(:focus-within):not(.is-pinned) .sidebar-footer .btn-logout::first-letter,
+body:not(.role-nav-hover-ready) .role-sidebar:hover:not(:focus-within):not(.is-pinned) .sidebar-footer .btn-logout::first-letter {
   color: #fff;
   font-size: 16px;
 }
