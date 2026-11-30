@@ -1,0 +1,442 @@
+.role-sidebar {
+  --role-sidebar-rail: 72px;
+  --role-sidebar-wide: 264px;
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 1100;
+  display: flex;
+  flex-direction: column;
+  width: var(--role-sidebar-rail);
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: rgba(26, 26, 46, .84);
+  color: #fff;
+  border-right: 1px solid rgba(255, 255, 255, .12);
+  -webkit-backdrop-filter: blur(14px) saturate(125%);
+  backdrop-filter: blur(14px) saturate(125%);
+  box-shadow: 2px 0 12px rgba(15, 23, 42, .12);
+  transition: width .2s ease, transform .2s ease;
+}
+
+body.role-nav-hover-ready .role-sidebar:hover:not(.is-preview-dismissed),
+.role-sidebar:focus-within,
+.role-nav-pinned .role-sidebar {
+  background: rgba(26, 26, 46, .9);
+  width: var(--role-sidebar-wide);
+  box-shadow: 8px 0 28px rgba(15, 23, 42, .24);
+}
+
+.role-sidebar.is-preview-dismissed,
+.role-sidebar.is-preview-dismissed:hover,
+.role-sidebar.is-preview-dismissed:focus-within {
+  width: var(--role-sidebar-rail);
+  background: rgba(26, 26, 46, .84);
+  box-shadow: 2px 0 12px rgba(15, 23, 42, .12);
+}
+
+.role-sidebar .sidebar-header {
+  position: relative;
+  flex: 0 0 auto;
+  min-height: 84px;
+  padding: 14px 8px;
+  text-align: center;
+}
+
+.role-sidebar .sidebar-header h2,
+.role-sidebar .sidebar-header .role-badge {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .16s ease;
+}
+
+.role-sidebar .sidebar-header .teacher-profile-image {
+  width: 36px;
+  height: 36px;
+  margin: 6px auto 0;
+  opacity: 1;
+  visibility: visible;
+  transition: width .2s ease, height .2s ease, margin .2s ease;
+}
+
+body.role-nav-hover-ready .role-sidebar:hover:not(.is-preview-dismissed) .sidebar-header h2,
+body.role-nav-hover-ready .role-sidebar:hover:not(.is-preview-dismissed) .sidebar-header .role-badge,
+body.role-nav-hover-ready .role-sidebar:hover:not(.is-preview-dismissed) .sidebar-header .teacher-profile-image,
+.role-sidebar:focus-within .sidebar-header h2,
+.role-sidebar:focus-within .sidebar-header .role-badge,
+.role-sidebar:focus-within .sidebar-header .teacher-profile-image,
+.role-nav-pinned .role-sidebar .sidebar-header h2,
+.role-nav-pinned .role-sidebar .sidebar-header .role-badge,
+.role-nav-pinned .role-sidebar .sidebar-header .teacher-profile-image {
+  opacity: 1;
+  visibility: visible;
+}
+
+body.role-nav-hover-ready .role-sidebar:hover:not(.is-preview-dismissed) .sidebar-header .teacher-profile-image,
+.role-sidebar:focus-within .sidebar-header .teacher-profile-image,
+.role-nav-pinned .role-sidebar .sidebar-header .teacher-profile-image {
+  width: 72px;
+  height: 72px;
+  margin: 12px auto 0;
+}
+
+.role-sidebar.is-preview-dismissed .sidebar-header h2,
+.role-sidebar.is-preview-dismissed .sidebar-header .role-badge,
+.role-sidebar.is-preview-dismissed .nav-item span:not(.icon) {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.role-sidebar.is-preview-dismissed .sidebar-header .teacher-profile-image {
+  width: 36px;
+  height: 36px;
+  margin: 6px auto 0;
+}
+
+.role-sidebar .sidebar-header .logo {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.role-sidebar .sidebar-header h2 {
+  margin-top: 2px;
+}
+
+.role-sidebar .student-sidebar-logo {
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.role-sidebar .sidebar-pin {
+  position: absolute;
+  top: 8px;
+  right: 7px;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, .18);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, .08);
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .16s ease, background .16s ease;
+}
+
+body.role-nav-hover-ready .role-sidebar:hover:not(.is-preview-dismissed) .sidebar-pin,
+.role-sidebar:focus-within .sidebar-pin,
+.role-nav-pinned .role-sidebar .sidebar-pin {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.role-sidebar .sidebar-pin:hover,
+.role-sidebar .sidebar-pin[aria-pressed="true"] {
+  background: rgba(94, 234, 212, .2);
+}
+
+.role-sidebar .sidebar-nav {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 12px 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, .25) transparent;
+}
+
+.role-sidebar .nav-item {
+  position: relative;
+  min-height: 52px;
+  gap: 14px;
+  padding: 12px 20px;
+  border-left: 3px solid transparent;
+  white-space: nowrap;
+}
+
+.role-sidebar .nav-item .icon {
+  flex: 0 0 22px;
+  width: 22px;
+  text-align: center;
+}
+
+.role-sidebar .nav-item span:not(.icon) {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .16s ease;
+}
+
+body.role-nav-hover-ready .role-sidebar:hover:not(.is-preview-dismissed) .nav-item span:not(.icon),
+.role-sidebar:focus-within .nav-item span:not(.icon),
+.role-nav-pinned .role-sidebar .nav-item span:not(.icon) {
+  opacity: 1;
+  visibility: visible;
+}
+
+.role-sidebar.is-preview-dismissed .nav-item span:not(.icon) {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.role-sidebar.is-preview-dismissed .sidebar-pin {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.role-sidebar .nav-item .badge {
+  flex: 0 0 auto;
+}
+
+body.role-nav-hover-ready .role-sidebar:hover:not(.is-preview-dismissed):not(:focus-within):not(.is-pinned) .nav-item .badge {
+  display: inline-flex;
+}
+
+.role-sidebar:not(:hover):not(:focus-within):not(.is-pinned) .nav-item .badge {
+  display: none;
+}
+
+body:not(.role-nav-hover-ready) .role-sidebar:hover:not(:focus-within):not(.is-pinned) .nav-item .badge {
+  display: none;
+}
+
+.role-sidebar .sidebar-footer {
+  flex: 0 0 auto;
+  padding: 12px;
+}
+
+.role-sidebar .sidebar-footer .btn-logout {
+  min-height: 42px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.role-sidebar:not(:hover):not(:focus-within):not(.is-pinned) .sidebar-footer .btn-logout {
+  width: 46px;
+  margin: 0 auto;
+  padding-inline: 8px;
+  color: transparent;
+  font-size: 0;
+}
+
+body:not(.role-nav-hover-ready) .role-sidebar:hover:not(:focus-within):not(.is-pinned) .sidebar-footer .btn-logout {
+  width: 46px;
+  margin: 0 auto;
+  padding-inline: 8px;
+  color: transparent;
+  font-size: 0;
+}
+
+.role-sidebar:not(:hover):not(:focus-within):not(.is-pinned) .sidebar-footer .btn-logout::first-letter,
+body:not(.role-nav-hover-ready) .role-sidebar:hover:not(:focus-within):not(.is-pinned) .sidebar-footer .btn-logout::first-letter {
+  color: #fff;
+  font-size: 16px;
+}
+
+.sidebar-toggle {
+  display: none;
+  flex: 0 0 auto;
+  width: 42px;
+  height: 42px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border, var(--border-light, #d5dde2));
+  border-radius: 9px;
+  background: var(--bg-light, #fff);
+  color: var(--text-dark, #17242b);
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.sidebar-toggle:focus-visible,
+.role-sidebar a:focus-visible,
+.role-sidebar button:focus-visible {
+  outline: 3px solid #5eead4;
+  outline-offset: 2px;
+}
+
+.sidebar-backdrop {
+  display: none;
+}
+
+.sidebar-backdrop[hidden] {
+  display: none;
+}
+
+.admin-dashboard .main-content,
+.teacher-dashboard .main-content {
+  flex: 1 1 0;
+  min-width: 0;
+  width: calc(100% - 72px);
+  margin-left: 72px;
+  transition: width .2s ease, margin-left .2s ease;
+}
+
+.admin-dashboard.role-nav-pinned .main-content,
+.teacher-dashboard.role-nav-pinned .main-content {
+  width: calc(100% - 264px);
+  margin-left: 264px;
+}
+
+.student-dashboard > .header {
+  width: calc(100% - 72px);
+  margin-left: 72px;
+  transition: width .2s ease, margin-left .2s ease;
+}
+
+.student-dashboard.role-nav-pinned > .header {
+  width: calc(100% - 264px);
+  margin-left: 264px;
+}
+
+.student-dashboard > .main-content,
+.student-dashboard > .footer {
+  width: calc(100% - 72px);
+  max-width: none;
+  margin-left: 72px;
+  transition: width .2s ease, margin-left .2s ease;
+}
+
+.student-dashboard.role-nav-pinned > .main-content,
+.student-dashboard.role-nav-pinned > .footer {
+  width: calc(100% - 264px);
+  margin-left: 264px;
+}
+
+.student-dashboard .header-container {
+  max-width: none;
+}
+
+.student-dashboard .sidebar-toggle {
+  display: inline-flex;
+}
+
+@media (max-width: 768px) {
+  .admin-dashboard .role-sidebar,
+  .admin-dashboard .role-sidebar:hover,
+  .admin-dashboard .role-sidebar:focus-within,
+  .teacher-dashboard .role-sidebar,
+  .teacher-dashboard .role-sidebar:hover,
+  .teacher-dashboard .role-sidebar:focus-within,
+  .student-dashboard .role-sidebar,
+  .student-dashboard .role-sidebar:hover,
+  .student-dashboard .role-sidebar:focus-within,
+  .role-nav-pinned.admin-dashboard .role-sidebar,
+  .role-nav-pinned.teacher-dashboard .role-sidebar,
+  .role-nav-pinned.student-dashboard .role-sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    width: min(300px, calc(100vw - 56px));
+    height: 100vh;
+    height: 100dvh;
+    max-height: none;
+    transform: translateX(-105%);
+    overflow: hidden;
+    box-shadow: 12px 0 32px rgba(15, 23, 42, .3);
+  }
+
+  .role-nav-mobile-open .role-sidebar {
+    transform: translateX(0);
+  }
+
+  .role-sidebar .sidebar-header h2,
+  .role-sidebar .sidebar-header .role-badge,
+  .role-sidebar .nav-item span:not(.icon) {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  .role-sidebar .sidebar-header .teacher-profile-image {
+    width: 72px;
+    height: 72px;
+    margin: 12px auto 0;
+  }
+
+  .admin-dashboard .role-sidebar .sidebar-header,
+  .teacher-dashboard .role-sidebar .sidebar-header,
+  .student-dashboard .role-sidebar .sidebar-header {
+    display: block;
+  }
+
+  .role-sidebar .sidebar-nav {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    padding: 12px 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  .role-sidebar .nav-item {
+    flex: 0 0 auto;
+    border-bottom: 0;
+  }
+
+  .admin-dashboard .role-sidebar .sidebar-footer,
+  .teacher-dashboard .role-sidebar .sidebar-footer {
+    display: block;
+  }
+
+  .teacher-dashboard .role-sidebar .sidebar-footer .btn-logout {
+    width: 100%;
+    padding: 10px;
+  }
+
+  .role-sidebar .sidebar-pin {
+    display: none;
+  }
+
+  .role-sidebar .nav-item .badge {
+    display: inline-flex !important;
+  }
+
+  .sidebar-toggle {
+    display: inline-flex;
+  }
+
+  .sidebar-backdrop:not([hidden]) {
+    position: fixed;
+    inset: 0;
+    z-index: 1090;
+    display: block;
+    border: 0;
+    background: rgba(15, 23, 42, .48);
+  }
+
+  .admin-dashboard .main-content,
+  .admin-dashboard.role-nav-pinned .main-content,
+  .teacher-dashboard .main-content,
+  .teacher-dashboard.role-nav-pinned .main-content,
+  .student-dashboard > .header,
+  .student-dashboard.role-nav-pinned > .header,
+  .student-dashboard > .main-content,
+  .student-dashboard.role-nav-pinned > .main-content,
+  .student-dashboard > .footer,
+  .student-dashboard.role-nav-pinned > .footer {
+    width: 100%;
+    margin-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .role-sidebar,
+  .admin-dashboard .main-content,
+  .teacher-dashboard .main-content,
+  .student-dashboard > .header,
+  .student-dashboard > .main-content,
+  .student-dashboard > .footer,
+  .role-sidebar * {
+    transition-duration: .01ms !important;
+  }
+}

@@ -8,18 +8,20 @@
   <title>MIT Admin Dashboard</title>
   <link rel="manifest" href="/manifest.json">
   <link rel="stylesheet" href="css/admin-style.css">
+  <link rel="stylesheet" href="css/role-navigation.css">
 </head>
 <body class="admin-dashboard">
 
 <!-- ===== SIDEBAR ===== -->
-<aside class="sidebar">
+<aside class="sidebar role-sidebar" id="roleSidebar" aria-label="Administrator navigation">
   <div class="sidebar-header">
     <div class="logo">⚙️</div>
     <h2>Admin Panel</h2>
     <p id="adminRole" class="role-badge">Administrator</p>
+    <button class="sidebar-pin" type="button" aria-label="Keep navigation expanded" aria-pressed="false" title="Keep navigation expanded" data-sidebar-pin>⇥</button>
   </div>
 
-  <nav class="sidebar-nav">
+  <nav class="sidebar-nav" aria-label="Administrator workspace">
     <a href="#" class="nav-item active" data-module="dashboard" data-csp-action="switchModule" data-csp-event="click" data-csp-args="%5B%22dashboard%22%2C%7B%22%24mitCspArg%22%3A%22element%22%7D%5D">
       <span class="icon">📊</span>
       <span>Dashboard</span>
@@ -101,6 +103,7 @@
   <!-- Header -->
   <header class="admin-header">
     <div class="header-title">
+      <button class="sidebar-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="roleSidebar" data-sidebar-toggle>☰</button>
       <h1 id="pageTitle">Dashboard</h1>
       <p id="pageSubtitle">Welcome back to the admin panel</p>
     </div>
@@ -915,11 +918,13 @@
   <div class="modal-box" id="modalBox"></div>
 </div>
 <div id="adminToast" class="admin-toast" role="status" aria-live="polite" hidden></div>
+<button class="sidebar-backdrop" type="button" aria-label="Close navigation" tabindex="-1" data-sidebar-backdrop></button>
 
 <script src="js/backend-only.js"></script>
 <script src="js/deployment-config.js"></script>
 <script src="js/auth.js"></script>
   <script src="js/theme.js"></script>
 <script src="js/admin-script.js"></script>
+<script src="js/role-navigation.js"></script>
 </body>
 </html>
