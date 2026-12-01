@@ -37,7 +37,9 @@ SELECT id, role, 'GLOBAL', 0, 1
 FROM users;
 
 ALTER TABLE refresh_tokens
-    ADD COLUMN active_role_assignment_id BIGINT NULL,
+    ADD COLUMN active_role_assignment_id BIGINT NULL;
+
+ALTER TABLE refresh_tokens
     ADD CONSTRAINT fk_refresh_token_active_role_assignment
         FOREIGN KEY (active_role_assignment_id) REFERENCES user_role_assignments(id);
 

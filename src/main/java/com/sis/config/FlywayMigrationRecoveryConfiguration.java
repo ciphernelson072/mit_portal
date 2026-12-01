@@ -19,15 +19,16 @@ import java.util.stream.Collectors;
 @Profile("prod")
 public class FlywayMigrationRecoveryConfiguration {
     private static final Logger LOGGER = LoggerFactory.getLogger(FlywayMigrationRecoveryConfiguration.class);
-    private static final String FAILED_VERSION = "57";
-    private static final String FAILED_DESCRIPTION =
-            "configure grade deadlines and deduplicate automation notifications";
+    private static final Map<String, String> KNOWN_FAILED_MIGRATIONS = Map.of(
+            "57", "configure grade deadlines and deduplicate automation notifications",
+            "65", "scoped role assignments");
     private static final Map<String, String> KNOWN_CHECKSUM_MISMATCHES = Map.of(
             "55", "track student program semester",
             "56", "queue notification email delivery",
             "58", "require finance approval for new fee charges",
             "59", "coordinate scheduled automation across instances",
-            "60", "configure and store admission documents");
+            "60", "configure and store admission documents",
+            "65", "scoped role assignments");
 
     @Bean
     FlywayMigrationStrategy flywayMigrationStrategy() {
@@ -42,7 +43,7 @@ public class FlywayMigrationRecoveryConfiguration {
                     .toList();
 
             if (!failedMigrations.isEmpty()
-                    && (failedMigrations.size() != 1 || !isExpectedFailure(failedMigrations.get(0)))) {
+                    && failedMigrations.stream().anyMatch(migration -> !isExpectedFailure(migration))) {
                 String failures = failedMigrations.stream()
                         .map(migration -> migration.getVersion() + " (" + migration.getDescription() + ")")
                         .collect(Collectors.joining(", "));
@@ -72,8 +73,8 @@ public class FlywayMigrationRecoveryConfiguration {
 
     private static boolean isExpectedFailure(MigrationInfo migration) {
         return migration.getVersion() != null
-                && FAILED_VERSION.equals(migration.getVersion().toString())
-                && FAILED_DESCRIPTION.equals(migration.getDescription());
+                && migration.getDescription().equals(
+                        KNOWN_FAILED_MIGRATIONS.get(migration.getVersion().toString()));
     }
 
     private static boolean isKnownChecksumMismatch(MigrationInfo migration) {
