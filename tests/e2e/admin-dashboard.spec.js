@@ -12,6 +12,47 @@ test('admin dashboard cards and modules fit their content', async ({ page }) => 
     localStorage.setItem('mitRole', 'ADMIN');
     localStorage.setItem('mitUsername', 'admin');
   });
+  await page.route('**/api/**', async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const pathname = url.pathname;
+    let body = [];
+    if (pathname === '/api/admin/grades/pending') {
+      body = [{
+        id: 11,
+        courseCode: 'BIO101',
+        courseName: 'Biology',
+        status: 'PENDING',
+        deadline: '2026-03-10',
+      }];
+    } else if (pathname === '/api/admissions/applications') {
+      body = [];
+    } else if (pathname === '/api/finance/payments/attempts/pending') {
+      body = [];
+    } else if (pathname === '/api/attendance/disputes/admin') {
+      body = [];
+    } else if (pathname === '/api/admin/grade-appeals') {
+      body = [];
+    } else if (pathname === '/api/student/requests/admin') {
+      body = [];
+    } else if (pathname === '/api/hr/leave/pending') {
+      body = [];
+    } else if (pathname === '/api/finance/refunds') {
+      body = [];
+    } else if (pathname === '/api/admin/system/status') {
+      body = {
+        database: { status: 'online' },
+        email: { status: 'configured' },
+        backup: { status: 'online' },
+        uploadBackup: { status: 'online' },
+      };
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(body),
+    });
+  });
   await page.goto('/admin-dashboard.html');
 
   const dashboard = page.locator('#dashboardModule');

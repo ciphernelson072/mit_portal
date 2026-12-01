@@ -1747,10 +1747,12 @@ test('admin user management reads the API isActive field accurately', async ({ p
   await expect(currentUser).toContainText('Current account');
   await expect(currentUser).not.toContainText('Deactivate');
   await expect(activeUser).toContainText('Active');
-  await expect(activeUser).toContainText('Deactivate');
+  await expect(activeUser).toContainText('Managed lifecycle');
+  await expect(activeUser).not.toContainText('Deactivate');
   await expect(activeUser).not.toContainText('Restore');
   await expect(inactiveUser).toContainText('Deactivated');
-  await expect(inactiveUser).toContainText('Restore');
+  await expect(inactiveUser).toContainText('Managed lifecycle');
+  await expect(inactiveUser).not.toContainText('Restore');
 });
 
 test('admin can configure institution directory and activate an academic year', async ({ page }) => {
@@ -1849,12 +1851,12 @@ test('admin can configure institution directory and activate an academic year', 
   expect(directory.years[0]).toMatchObject({ code: 'AY-2027', activate: true, active: true });
 });
 
-test('institution setup API is restricted to administrator accounts', async ({ page }) => {
+test('institution setup and admissions APIs reject administrator decisions', async ({ page }) => {
   await login(page, 'admin', 'admin123', true);
   const adminResponse = await page.request.get('/api/admin/institution/campuses');
-  expect(adminResponse.status()).toBe(200);
+  expect(adminResponse.status()).toBe(403);
   const admissionsResponse = await page.request.get('/api/admissions/applications');
-  expect(admissionsResponse.status()).toBe(200);
+  expect(admissionsResponse.status()).toBe(403);
   const statusResponse = await page.request.get('/api/admin/system/status');
   expect(statusResponse.status()).toBe(200);
   const status = await statusResponse.json();
