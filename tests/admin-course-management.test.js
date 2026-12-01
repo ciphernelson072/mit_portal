@@ -80,6 +80,14 @@ test('pending actions and system status fail with retryable evidence', () => {
   assert.match(adminScript, /Partial queue totals: unable to load \$\{escapeHtml\(failedQueues\.join\(', '\)\)\}/);
 });
 
+test('admin API health changes are announced to assistive technology', () => {
+  const html = fs.readFileSync(
+    path.join(__dirname, '../src/main/resources/static/admin-dashboard.html'),
+    'utf8',
+  );
+  assert.match(html, /id="apiHealthStatus"[^>]*aria-live="polite"/);
+});
+
 test('academic term date controls derive bounds from the selected academic year', () => {
   assert.match(adminScript, /function syncAcademicTermDateBounds\(yearId\)/);
   assert.match(adminScript, /start\.min = year\.startDate/);

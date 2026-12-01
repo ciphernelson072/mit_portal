@@ -2,6 +2,8 @@ package com.sis.controller;
 
 import java.util.List;
 import java.util.LinkedHashSet;
+import java.util.HashMap;
+import java.util.Map;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Locale;
@@ -21,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.sis.entity.Course;
+import com.sis.entity.AcademicTerm;
 import com.sis.entity.Exam;
 import com.sis.entity.ExamResult;
 import com.sis.entity.NotificationCategory;
@@ -90,19 +93,37 @@ public class AcademicController {
         }
         entries.addAll(timetable.findCurrentRegisteredEntries(
                 student.getId(), RegistrationStatus.REGISTERED, LocalDate.now(ZoneId.of(timeZone))));
-        return ResponseEntity.ok(entries.stream()
-                .map(entry -> TimetableEntryDto.from(entry, timeZone))
-                .toList());
+        return ResponseEntity.ok(toTimetableDtos(entries));
     }
 
     @GetMapping("/teacher/timetable")
     @PreAuthorize("hasAnyAuthority('TEACHER', 'ADMIN')")
     public ResponseEntity<List<TimetableEntryDto>> teacherTimetable() {
         String username = SecurityContextHolder.getContext().getAuthentication().getName();
-        return ResponseEntity.ok(timetable.findCurrentTeacherEntries(
-                username, LocalDate.now(ZoneId.of(timeZone))).stream()
-                .map(entry -> TimetableEntryDto.from(entry, timeZone))
-                .toList());
+        return ResponseEntity.ok(toTimetableDtos(timetable.findCurrentTeacherEntries(
+                username, LocalDate.now(ZoneId.of(timeZone)))));
+    }
+
+    private List<TimetableEntryDto> toTimetableDtos(List<TimetableEntry> entries) {
+        if (entries.isEmpty()) {
+            return List.of();
+        }
+        List<Long> termIds = entries.stream()
+                .map(TimetableEntry::getAcademicTermId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<Long, AcademicTerm> termsById = new HashMap<>();
+        if (!termIds.isEmpty()) {
+            academicTerms.findAllWithAcademicYearByIdIn(termIds)
+                    .forEach(term -> termsById.put(term.getId(), term));
+        }
+        return entries.stream()
+                .map(entry -> TimetableEntryDto.from(
+                        entry,
+                        timeZone,
+                        entry.getAcademicTermId() == null ? null : termsById.get(entry.getAcademicTermId())))
+                .toList();
     }
 
     @PostMapping("/timetable")

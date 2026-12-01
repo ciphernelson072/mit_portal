@@ -1,21 +1,37 @@
 async function postWithCsrf(page, url, options = {}) {
-  const tokenResponse = await page.request.get('/api/auth/csrf');
-  if (!tokenResponse.ok()) {
-    throw new Error(`Could not load CSRF token (${tokenResponse.status()})`);
+  let payload;
+  let tokenResponse;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    tokenResponse = await page.request.get('/api/auth/csrf');
+    if (tokenResponse.status() === 429) {
+      await new Promise(resolve => setTimeout(resolve, 6500));
+      continue;
+    }
+    if (!tokenResponse.ok()) {
+      throw new Error(`Could not load CSRF token (${tokenResponse.status()})`);
+    }
+    payload = await tokenResponse.json();
+    break;
   }
-
-  const payload = await tokenResponse.json();
+  if (!payload) {
+    throw new Error(`Could not load CSRF token (${tokenResponse?.status() || 'unknown'})`);
+  }
   if (typeof payload.token !== 'string' || !payload.token) {
     throw new Error('CSRF token response was invalid');
   }
 
-  return page.request.post(url, {
-    ...options,
-    headers: {
-      ...options.headers,
-      'X-XSRF-TOKEN': payload.token,
-    },
-  });
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const response = await page.request.post(url, {
+      ...options,
+      headers: {
+        ...options.headers,
+        'X-XSRF-TOKEN': payload.token,
+      },
+    });
+    if (response.status() !== 429) return response;
+    await new Promise(resolve => setTimeout(resolve, 6500));
+  }
+  throw new Error('Could not complete throttled request after retries');
 }
 
 async function routeApiWithCsrf(page, handler) {

@@ -21,6 +21,8 @@ public interface AcademicTermRepository extends JpaRepository<AcademicTerm, Long
     boolean existsByCodeIgnoreCase(String code);
     @Query("select term from AcademicTerm term join fetch term.academicYear where term.id = :id")
     Optional<AcademicTerm> findWithAcademicYearById(@Param("id") Long id);
+    @Query("select term from AcademicTerm term join fetch term.academicYear where term.id in :ids")
+    List<AcademicTerm> findAllWithAcademicYearByIdIn(@Param("ids") List<Long> ids);
     @Query(value = "select * from academic_terms where id = :id for update", nativeQuery = true)
     Optional<AcademicTerm> findByIdForUpdate(@Param("id") Long id);
 }

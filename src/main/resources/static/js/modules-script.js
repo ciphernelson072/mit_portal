@@ -416,10 +416,18 @@ async function loadAcademicRecords(studentId) {
 function renderTimetable(entries, courses) {
   const tab = document.getElementById('timetableTab');
   if (!tab) return;
-  const names = Object.fromEntries(courses.map(course => [course.id, course.name]));
+  const coursesById = new Map(courses.map(course => [Number(course.id), course]));
   const rows = entries.slice().sort((a, b) => `${a.dayOfWeek}${a.startsAt}`.localeCompare(`${b.dayOfWeek}${b.startsAt}`));
   const target = tab.querySelector('.timetable-container, .schedule-container') || tab;
-  target.innerHTML = rows.length ? `<div class="table-container"><table class="table"><thead><tr><th>Day</th><th>Course</th><th>Time</th><th>Venue</th></tr></thead><tbody>${rows.map(entry => `<tr><td>${escapeHtml(entry.dayOfWeek)}</td><td>${escapeHtml(names[entry.courseId] || `Course #${entry.courseId}`)}</td><td>${escapeHtml(entry.startsAt)} - ${escapeHtml(entry.endsAt)}</td><td>${escapeHtml(entry.venue)}</td></tr>`).join('')}</tbody></table></div>` : '<p>No timetable entries have been published.</p>';
+  target.innerHTML = rows.length ? `<div class="table-container timetable-responsive-table" role="region" aria-label="Weekly timetable entries" tabindex="0"><table class="table"><thead><tr><th>Day</th><th>Course</th><th>Time</th><th>Venue</th><th>Academic period</th></tr></thead><tbody>${rows.map(entry => {
+    const course = coursesById.get(Number(entry.courseId));
+    const courseName = course
+      ? `${course.courseCode ? `${course.courseCode} · ` : ''}${course.name || 'Course'}`
+      : `Course #${entry.courseId}`;
+    const period = [entry.academicYearName, entry.academicTermName].filter(Boolean).join(' · ') || 'Current schedule';
+    const time = `${entry.startsAt}–${entry.endsAt}${entry.timeZone ? ` · ${entry.timeZone}` : ''}`;
+    return `<tr><td data-label="Day">${escapeHtml(entry.dayOfWeek)}</td><td data-label="Course">${escapeHtml(courseName)}</td><td data-label="Time">${escapeHtml(time)}</td><td data-label="Venue">${escapeHtml(entry.venue)}</td><td data-label="Academic period">${escapeHtml(period)}</td></tr>`;
+  }).join('')}</tbody></table></div>` : '<p>No timetable entries have been published.</p>';
 }
 
 function renderExamResults(results, exams) {

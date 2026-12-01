@@ -4,6 +4,7 @@
 let currentTeachers = []; // cached for the "assign teacher" dropdown on Create Course
 let pendingAdminInputResolver = null;
 let adminToastTimer;
+let systemStatusRefreshing = false;
 
 // ===== INITIALIZATION =====
 document.addEventListener('DOMContentLoaded', function() {
@@ -12,6 +13,7 @@ document.addEventListener('DOMContentLoaded', function() {
   setupNavigation();
   setupAdminFilters();
   setupHeaderDropdowns();
+  document.getElementById('refreshSystemStatusButton')?.addEventListener('click', refreshSystemStatus);
   document.getElementById('hrStaffForm')?.addEventListener('submit', createHrStaffRecord);
   document.getElementById('adminLeaveForm')?.addEventListener('submit', submitAdminLeaveRequest);
   loadDashboard();
@@ -463,16 +465,23 @@ function setupAcademicForms() {
   document.getElementById('timetableForm')?.addEventListener('submit', async event => {
     event.preventDefault();
     try {
+      const form = event.target;
+      const course = document.getElementById('timetableCourseId').selectedOptions[0]?.textContent.trim();
+      const term = document.getElementById('timetableAcademicTermId').selectedOptions[0]?.textContent.trim();
+      const day = document.getElementById('timetableDay').value;
+      const startsAt = document.getElementById('timetableStartsAt').value;
+      const endsAt = document.getElementById('timetableEndsAt').value;
+      const venue = document.getElementById('timetableVenue').value.trim();
       await apiFetch('/academic/timetable', { method: 'POST', body: JSON.stringify({
         courseId: Number(document.getElementById('timetableCourseId').value),
         academicTermId: Number(document.getElementById('timetableAcademicTermId').value),
-        dayOfWeek: document.getElementById('timetableDay').value,
-        startsAt: document.getElementById('timetableStartsAt').value,
-        endsAt: document.getElementById('timetableEndsAt').value,
-        venue: document.getElementById('timetableVenue').value.trim(),
+        dayOfWeek: day,
+        startsAt,
+        endsAt,
+        venue,
       }) });
-      setAdminStatus('timetableStatus', 'Timetable entry published.', 'success');
-      event.target.reset();
+      setAdminStatus('timetableStatus', `Timetable entry published: ${course || 'course'} · ${term || 'academic term'} · ${day} · ${startsAt}–${endsAt} campus time · ${venue}.`, 'success');
+      form.reset();
     } catch (err) { setAdminStatus('timetableStatus', err.message, 'error'); }
   });
   document.getElementById('examForm')?.addEventListener('submit', async event => {
@@ -1497,42 +1506,90 @@ function cancelAdminInput() {
 }
 
 // ===== DASHBOARD =====
-async function loadDashboard() {
-  try {
-    const [statsResult, healthResult, overviewResult, systemStatusResult, emailDeliveryResult] = await Promise.allSettled([
-      apiGet('/admin/statistics'),
-      apiGet('/v1/health'),
-      apiGet('/admin/dashboard'),
-      apiGet('/admin/system/status'),
-      apiGet('/admin/system/email-deliveries'),
-    ]);
+async function refreshSystemStatus() {
+  if (systemStatusRefreshing) return;
 
-    const stats = statsResult.status === 'fulfilled' ? statsResult.value : {};
-    const health = healthResult.status === 'fulfilled' ? healthResult.value : { status: 'unknown' };
-    const overview = overviewResult.status === 'fulfilled' ? overviewResult.value : {};
-    const systemStatus = systemStatusResult.status === 'fulfilled'
+  const button = document.getElementById('refreshSystemStatusButton');
+  const statusList = document.getElementById('systemStatusList');
+  systemStatusRefreshing = true;
+  if (button) {
+    button.disabled = true;
+    button.textContent = 'Checking…';
+  }
+  if (statusList) statusList.setAttribute('aria-busy', 'true');
+
+  try {
+    const [healthResult, systemStatusResult] = await Promise.allSettled([
+      apiGet('/v1/health'),
+      apiGet('/admin/system/status'),
+    ]);
+    const health = healthResult.status === 'fulfilled' && healthResult.value
+      ? healthResult.value
+      : { status: 'unavailable' };
+    const unavailableStatus = {
+      status: 'unavailable',
+      label: 'Unavailable',
+      detail: 'System status could not be retrieved.',
+    };
+    const systemStatus = systemStatusResult.status === 'fulfilled' && systemStatusResult.value
       ? systemStatusResult.value
       : {
-          database: { status: 'unavailable', label: 'Unavailable', detail: 'System status could not be retrieved.' },
-          email: { status: 'unavailable', label: 'Unavailable', detail: 'System status could not be retrieved.' },
-          backup: { status: 'unavailable', label: 'Unavailable', detail: 'System status could not be retrieved.' },
-          uploadBackup: { status: 'unavailable', label: 'Unavailable', detail: 'System status could not be retrieved.' },
+          database: unavailableStatus,
+          email: unavailableStatus,
+          backup: unavailableStatus,
+          uploadBackup: unavailableStatus,
         };
-    renderEmailDeliveryActivity(
-      emailDeliveryResult.status === 'fulfilled'
-        ? emailDeliveryResult.value
-        : null,
-    );
 
     const healthStatus = document.getElementById('apiHealthStatus');
     if (healthStatus) {
-      healthStatus.textContent = health.status === 'ok' ? `● Online (${health.timestamp})` : '● Unavailable';
-      healthStatus.classList.toggle('online', health.status === 'ok');
+      healthStatus.textContent = health.status === 'ok'
+        ? '● Online'
+        : '● Unavailable';
+      healthStatus.classList.remove('online', 'warning', 'error');
+      healthStatus.classList.add(health.status === 'ok' ? 'online' : 'error');
+    }
+    const healthDetail = document.getElementById('apiHealthStatusDetail');
+    if (healthDetail) {
+      healthDetail.textContent = health.status === 'ok'
+        ? 'API health check succeeded.'
+        : 'API health check did not succeed.';
     }
     renderSystemStatus('databaseHealthStatus', systemStatus.database);
     renderSystemStatus('emailHealthStatus', systemStatus.email);
     renderSystemStatus('backupHealthStatus', systemStatus.backup);
     renderSystemStatus('uploadBackupHealthStatus', systemStatus.uploadBackup);
+  } catch (error) {
+    console.error('Failed to refresh system status', error);
+    showAdminToast('System status could not be refreshed. Check application logs.', 'error');
+  } finally {
+    systemStatusRefreshing = false;
+    if (statusList) statusList.setAttribute('aria-busy', 'false');
+    const lastChecked = document.getElementById('systemStatusLastChecked');
+    if (lastChecked) lastChecked.textContent = `Last checked ${new Date().toLocaleString()}`;
+    if (button) {
+      button.disabled = false;
+      button.textContent = 'Refresh status';
+    }
+  }
+}
+
+async function loadDashboard() {
+  try {
+    const statusRefresh = refreshSystemStatus();
+    const [statsResult, overviewResult, emailDeliveryResult] = await Promise.allSettled([
+      apiGet('/admin/statistics'),
+      apiGet('/admin/dashboard'),
+      apiGet('/admin/system/email-deliveries'),
+    ]);
+    await statusRefresh;
+
+    const stats = statsResult.status === 'fulfilled' ? statsResult.value : {};
+    const overview = overviewResult.status === 'fulfilled' ? overviewResult.value : {};
+    renderEmailDeliveryActivity(
+      emailDeliveryResult.status === 'fulfilled'
+        ? emailDeliveryResult.value
+        : null,
+    );
     await loadPendingActions();
 
     const statValues = document.querySelectorAll('#dashboardModule .stat-value');
@@ -1905,10 +1962,12 @@ function renderSystemStatus(id, component) {
   if (!element) return;
   const status = component?.status || 'unknown';
   const unavailableFallback = 'Status unavailable';
+  const detail = document.getElementById(`${id}Detail`);
   element.textContent = component?.label || unavailableFallback;
-  element.title = component?.detail
-    ? component.detail
-    : 'System status could not be retrieved. Retry the dashboard or check application logs.';
+  const detailText = component?.detail
+    || 'System status could not be retrieved. Retry the dashboard or check application logs.';
+  element.title = detailText;
+  if (detail) detail.textContent = detailText;
   element.classList.remove('online', 'warning', 'error');
   if (status === 'online' || status === 'configured') element.classList.add('online');
   else if (status === 'disabled' || status === 'incomplete'

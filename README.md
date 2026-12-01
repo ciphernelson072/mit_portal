@@ -33,6 +33,16 @@ The homepage is a portal gateway:
 - `/admin-login.html` — employee and administrator sign-in.
 - `/public/index.html` — public institutional information.
 
+The public homepage uses the institute's existing local campus photographs in a
+full-viewport carousel, with pause/manual controls and reduced-motion support.
+Its Quick Links point to the portal sign-in, published programmes, admissions,
+online application, and contact pages; the existing header and navigation are
+preserved. Public pages do not expose authenticated student or teacher
+timetables. Role timetable views include the course, weekday/date, time and
+campus time zone, venue, and academic year/term when that information exists.
+Timetable type and section/group filters are not shown because current schedule
+entries are not linked to a timetable type or a course section.
+
 The tested Render Free instance uses `UPLOAD_DIR=/tmp/uploads`. This storage is
 ephemeral: uploaded files may be lost when the service restarts or redeploys.
 Use only approved test accounts and data there. Confirm the Render service is

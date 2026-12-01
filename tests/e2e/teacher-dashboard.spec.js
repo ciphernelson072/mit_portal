@@ -30,6 +30,38 @@ test('teacher dashboard has independent course selectors', async ({ page }) => {
   await expect(page.locator('#attendanceStudent')).toHaveCount(0);
 });
 
+test('teacher dashboard sections do not expand into empty vertical space', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const loginResponse = await loginTeacher(page);
+  expect(loginResponse.ok()).toBeTruthy();
+
+  await page.addInitScript(() => {
+    localStorage.setItem('mitRole', 'TEACHER');
+    localStorage.setItem('mitUsername', 'teacher1');
+  });
+  await page.goto('/teacher-dashboard.html');
+
+  const summary = page.locator('.teacher-summary');
+  const timetable = page.locator('#teacher-today');
+  const workflows = page.locator('.teacher-grid');
+  await expect(timetable).toBeVisible();
+  await expect(summary).toHaveCSS('flex', '0 0 auto');
+  await expect(timetable).toHaveCSS('flex', '0 0 auto');
+  await expect(workflows).toHaveCSS('flex', '0 0 auto');
+  expect((await summary.boundingBox()).height).toBeLessThan(450);
+  expect((await timetable.boundingBox()).height).toBeLessThan(250);
+
+  const sectionGaps = await page.evaluate(() => {
+    const sections = [...document.querySelectorAll('.main-content > section')];
+    return sections.slice(0, 2).map((section, index) => {
+      const current = section.getBoundingClientRect();
+      const next = sections[index + 1].getBoundingClientRect();
+      return next.top - current.bottom;
+    });
+  });
+  expect(sectionGaps.every(gap => gap <= 1)).toBe(true);
+});
+
 test('unit roster loads automatically and follows the selected unit', async ({ page }) => {
   const loginResponse = await loginTeacher(page);
   expect(loginResponse.ok()).toBeTruthy();

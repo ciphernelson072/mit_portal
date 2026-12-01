@@ -163,16 +163,15 @@ if (photoCarousel) {
   const nextButton = photoCarousel.querySelector('[data-carousel-next]');
   const toggleButton = photoCarousel.querySelector('[data-carousel-toggle]');
   const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const mobileViewport = window.matchMedia('(max-width: 700px)');
   let activeImage = firstImage;
   let currentSlide = 0;
-  let isPlaying = !motionPreference.matches && !mobileViewport.matches;
+  let isPlaying = !motionPreference.matches;
   let timer;
   let renderVersion = 0;
   let pointerInput = false;
 
   function updateRotationControl() {
-    toggleButton.hidden = motionPreference.matches || mobileViewport.matches;
+    toggleButton.hidden = motionPreference.matches;
     toggleButton.textContent = isPlaying ? 'Pause' : 'Play';
     toggleButton.setAttribute('aria-label', isPlaying ? 'Pause photo rotation' : 'Start photo rotation');
     status.setAttribute('aria-live', isPlaying ? 'off' : 'polite');
@@ -182,7 +181,7 @@ if (photoCarousel) {
     isPlaying = playing;
     window.clearInterval(timer);
     if (isPlaying) {
-      timer = window.setInterval(() => showSlide((currentSlide + 1) % slides.length), 7000);
+      timer = window.setInterval(() => showSlide((currentSlide + 1) % slides.length), 6000);
     }
     updateRotationControl();
   }
@@ -247,10 +246,6 @@ if (photoCarousel) {
     }
   });
   motionPreference.addEventListener('change', event => {
-    if (event.matches) setPlaying(false);
-    updateRotationControl();
-  });
-  mobileViewport.addEventListener('change', event => {
     if (event.matches) setPlaying(false);
     updateRotationControl();
   });
