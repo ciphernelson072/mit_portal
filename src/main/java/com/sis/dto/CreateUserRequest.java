@@ -8,9 +8,8 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 /**
- * Admin-only user creation request. This is the only path that lets a caller pick a
- * Role directly - and it's protected by @PreAuthorize("hasAuthority('ADMIN')") on
- * AdminController, unlike the public self-registration endpoint.
+ * Admin-only account creation request. Direct creation is restricted to ADMIN accounts;
+ * institutional decision roles must be attached through approved role assignments.
  */
 public class CreateUserRequest {
 

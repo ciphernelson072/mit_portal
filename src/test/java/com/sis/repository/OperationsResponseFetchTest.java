@@ -8,6 +8,7 @@ import com.sis.entity.LeaveRequestStatus;
 import com.sis.entity.ProcurementRequest;
 import com.sis.entity.ProcurementRequestStatus;
 import com.sis.entity.Role;
+import com.sis.entity.ServiceRequest;
 import com.sis.entity.Staff;
 import com.sis.entity.Student;
 import com.sis.entity.Supplier;
@@ -50,12 +51,44 @@ class OperationsResponseFetchTest {
     private ProcurementRequestRepository procurementRepository;
 
     @Autowired
+    private ServiceRequestRepository serviceRequestRepository;
+
+    @Autowired
     private UserRepository userRepository;
 
     @Autowired
     private EntityManagerFactory entityManagerFactory;
 
     private final ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
+
+    @Test
+    void reviewLookupsLoadLeaveAndServiceRequestsWithWriteLocks() {
+        User staffUser = userRepository.saveAndFlush(new User("locked-staff", "encoded", Role.TEACHER));
+        Staff staff = new Staff();
+        staff.setUser(staffUser);
+        staff.setEmployeeNumber("LOCKED-STAFF-1");
+        staff.setFullName("Locked Staff");
+        staff.setTitle("Lecturer");
+        staff.setHireDate(LocalDate.of(2020, 1, 1));
+        staff = staffRepository.saveAndFlush(staff);
+
+        LeaveRequest leave = new LeaveRequest();
+        leave.setStaff(staff);
+        leave.setStartDate(LocalDate.of(2026, 10, 10));
+        leave.setEndDate(LocalDate.of(2026, 10, 12));
+        leave.setReason("Annual leave");
+        leave = leaveRepository.saveAndFlush(leave);
+
+        User requester = userRepository.saveAndFlush(new User("locked-requester", "encoded", Role.STUDENT));
+        Student student = studentRepository.saveAndFlush(new Student(requester, "Locked Student", "Year 1"));
+        ServiceRequest request = new ServiceRequest(student, requester, "SUPPORT", "Help", "Need help");
+        request = serviceRequestRepository.saveAndFlush(request);
+
+        assertThat(leaveRepository.findByIdForUpdateWithStaffUser(leave.getId()).orElseThrow().getId())
+                .isEqualTo(leave.getId());
+        assertThat(serviceRequestRepository.findByIdForUpdate(request.getId()).orElseThrow().getId())
+                .isEqualTo(request.getId());
+    }
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)

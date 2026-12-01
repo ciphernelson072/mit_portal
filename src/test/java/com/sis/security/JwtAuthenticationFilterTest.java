@@ -125,7 +125,9 @@ class JwtAuthenticationFilterTest {
         when(jwtService.isMfaEnrollmentToken("enrollment-token")).thenReturn(true);
         when(jwtService.isMfaRequired("enrollment-token")).thenReturn(true);
         when(jwtService.isMfaVerified("enrollment-token")).thenReturn(false);
-        when(userDetailsService.loadUserByUsername("admin"))
+        when(jwtService.getRoleAssignmentId("enrollment-token")).thenReturn(9L);
+        when(jwtService.getRole("enrollment-token")).thenReturn("ADMIN");
+        when(userDetailsService.loadUserByUsernameAndAssignment("admin", 9L, "ADMIN"))
                 .thenReturn(User.withUsername("admin").password("encoded").authorities("ADMIN").build());
         when(userDetailsService.getCredentialVersion("admin")).thenReturn(Optional.of(0));
 
@@ -152,7 +154,9 @@ class JwtAuthenticationFilterTest {
         when(jwtService.isMfaEnrollmentToken("enrollment-token")).thenReturn(true);
         when(jwtService.isMfaRequired("enrollment-token")).thenReturn(true);
         when(jwtService.isMfaVerified("enrollment-token")).thenReturn(false);
-        when(userDetailsService.loadUserByUsername("admin"))
+        when(jwtService.getRoleAssignmentId("enrollment-token")).thenReturn(9L);
+        when(jwtService.getRole("enrollment-token")).thenReturn("ADMIN");
+        when(userDetailsService.loadUserByUsernameAndAssignment("admin", 9L, "ADMIN"))
                 .thenReturn(User.withUsername("admin").password("encoded").authorities("ADMIN").build());
         when(userDetailsService.getCredentialVersion("admin")).thenReturn(Optional.of(0));
 
@@ -181,7 +185,9 @@ class JwtAuthenticationFilterTest {
         when(jwtService.getCredentialVersion("enrollment-token")).thenReturn(0);
         when(jwtService.isMfaEnrollmentToken("enrollment-token")).thenReturn(true);
         when(jwtService.isMfaRequired("enrollment-token")).thenReturn(true);
-        when(userDetailsService.loadUserByUsername("admin"))
+        when(jwtService.getRoleAssignmentId("enrollment-token")).thenReturn(9L);
+        when(jwtService.getRole("enrollment-token")).thenReturn("ADMIN");
+        when(userDetailsService.loadUserByUsernameAndAssignment("admin", 9L, "ADMIN"))
                 .thenReturn(User.withUsername("admin").password("encoded").authorities("ADMIN").build());
         when(userDetailsService.getCredentialVersion("admin")).thenReturn(Optional.of(0));
 
@@ -201,7 +207,10 @@ class JwtAuthenticationFilterTest {
         when(jwtService.validateToken("restricted-token")).thenReturn(true);
         when(jwtService.getUsername("restricted-token")).thenReturn("new-student");
         when(jwtService.getCredentialVersion("restricted-token")).thenReturn(0);
-        when(userDetailsService.loadUserByUsername("new-student"))
+        when(jwtService.getRoleAssignmentId("restricted-token")).thenReturn(7L);
+        when(jwtService.getRole("restricted-token")).thenReturn("STUDENT");
+        when(jwtService.isMfaEnrollmentToken("restricted-token")).thenReturn(false);
+        when(userDetailsService.loadUserByUsernameAndAssignment("new-student", 7L, "STUDENT"))
                 .thenReturn(User.withUsername("new-student")
                         .password("encoded")
                         .authorities("PASSWORD_CHANGE_REQUIRED")

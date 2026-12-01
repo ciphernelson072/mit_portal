@@ -21,17 +21,17 @@ public class ExamReadinessService {
 
     private final ExamRepository exams;
     private final AttendanceRepository attendance;
-    private final FinancialHoldService financialHolds;
+    private final AcademicClearanceService academicClearance;
     private final SchoolService schoolService;
 
     public ExamReadinessService(
             ExamRepository exams,
             AttendanceRepository attendance,
-            FinancialHoldService financialHolds,
+            AcademicClearanceService academicClearance,
             SchoolService schoolService) {
         this.exams = exams;
         this.attendance = attendance;
-        this.financialHolds = financialHolds;
+        this.academicClearance = academicClearance;
         this.schoolService = schoolService;
     }
 
@@ -64,7 +64,8 @@ public class ExamReadinessService {
                         .divide(BigDecimal.valueOf(sessions), 1, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO.setScale(1);
         boolean attendanceWarning = hasRecords && percentage.compareTo(ATTENDANCE_WARNING_THRESHOLD) < 0;
-        boolean activeFinancialHold = financialHolds.hasActiveHold(studentId);
+        boolean activeFinancialHold = academicClearance.hasActiveFinancialHold(studentId);
+        boolean outstandingFees = academicClearance.hasOutstandingFees(studentId);
 
         List<String> warnings = new ArrayList<>();
         if (!enrolled) {
@@ -77,6 +78,9 @@ public class ExamReadinessService {
         }
         if (activeFinancialHold) {
             warnings.add("An active financial hold requires finance review.");
+        }
+        if (outstandingFees) {
+            warnings.add("Outstanding fees require full financial clearance before the exam permit can be approved.");
         }
         return new ExamReadinessDto(enrolled, hasRecords, sessions, percentage,
                 attendanceWarning, activeFinancialHold, warnings);

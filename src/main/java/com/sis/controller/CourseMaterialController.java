@@ -36,7 +36,7 @@ public class CourseMaterialController {
     }
 
     @GetMapping("/course/{courseId}")
-    @PreAuthorize("hasAuthority('ADMIN') or @teacherAccessService.teachesCourse(#courseId) or @studentAccessService.isEnrolledInCourse(#courseId)")
+    @PreAuthorize("@teacherAccessService.teachesCourse(#courseId) or @studentAccessService.isEnrolledInCourse(#courseId)")
     public ResponseEntity<List<CourseMaterialDto>> getMaterials(@PathVariable Long courseId) {
         return ResponseEntity.ok(schoolService.getMaterialsForCourse(courseId));
     }
@@ -74,12 +74,6 @@ public class CourseMaterialController {
             return false;
         }
 
-        boolean admin = authentication.getAuthorities().stream()
-                .anyMatch(authority -> "ADMIN".equals(authority.getAuthority()));
-        if (admin) {
-            return true;
-        }
-
         if (schoolService.teacherOwnsCourse(username, material.getCourse())) {
             return true;
         }
@@ -101,11 +95,9 @@ public class CourseMaterialController {
                 .orElseThrow(() -> new ResourceNotFoundException("User not found: " + username));
         var course = schoolService.getCourseById(courseId)
             .orElseThrow(() -> new ResourceNotFoundException("Course not found with id: " + courseId));
-        boolean administrator = SecurityContextHolder.getContext().getAuthentication().getAuthorities().stream()
-                .anyMatch(authority -> "ADMIN".equals(authority.getAuthority()));
         boolean teacher = uploader.getRole() == Role.TEACHER
                 && schoolService.teacherOwnsCourse(username, course);
-        if (!administrator && !teacher) {
+        if (!teacher) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
         try {

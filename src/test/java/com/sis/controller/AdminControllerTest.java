@@ -28,6 +28,7 @@ import com.sis.service.SchoolService;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -42,6 +43,7 @@ import java.util.Optional;
 import static org.mockito.ArgumentCaptor.forClass;
 import static org.mockito.ArgumentMatchers.any;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -163,13 +165,13 @@ class AdminControllerTest {
     }
 
     @Test
-    void gradeImportDelegatesToValidatedServiceWithAuthenticatedAdminActor() {
+    void gradeImportDelegatesToValidatedServiceWithAuthenticatedHodActor() {
         AdminController controller = new AdminController();
         GradeImportService gradeImportService = mock(GradeImportService.class);
         ReflectionTestUtils.setField(controller, "gradeImportService", gradeImportService);
         SecurityContextHolder.getContext().setAuthentication(
-                new UsernamePasswordAuthenticationToken("audit-admin", "n/a",
-                        AuthorityUtils.createAuthorityList("ADMIN")));
+                new UsernamePasswordAuthenticationToken("hod-user", "n/a",
+                        AuthorityUtils.createAuthorityList("HOD")));
 
         try {
             com.sis.dto.AdminGradeImportRequest request = new com.sis.dto.AdminGradeImportRequest();
@@ -179,7 +181,7 @@ class AdminControllerTest {
             request.setRemarks("Reviewed");
             var response = controller.importGrade(request);
 
-            verify(gradeImportService).importGrade(request, "audit-admin");
+            verify(gradeImportService).importGrade(request, "hod-user");
             assertEquals(201, response.getStatusCode().value());
         } finally {
             SecurityContextHolder.clearContext();
@@ -223,7 +225,7 @@ class AdminControllerTest {
     }
 
     @Test
-    void lifecycleStatusEndpointUsesAuthenticatedAdminAndSpecificEnrollment() {
+    void lifecycleStatusEndpointUsesAuthenticatedRegistrarAndSpecificEnrollment() {
         AdminController controller = new AdminController();
         AdminService adminService = mock(AdminService.class);
         ReflectionTestUtils.setField(controller, "adminService", adminService);
@@ -233,8 +235,8 @@ class AdminControllerTest {
         request.setStatus(StudentLifecycleStatus.SUSPENDED);
         request.setReason("Pending review");
         SecurityContextHolder.getContext().setAuthentication(
-                new UsernamePasswordAuthenticationToken("admin-user", "n/a",
-                        AuthorityUtils.createAuthorityList("ADMIN")));
+                new UsernamePasswordAuthenticationToken("registrar-user", "n/a",
+                        AuthorityUtils.createAuthorityList("ACADEMIC_REGISTRAR")));
 
         try {
             ResponseEntity<Map<String, Object>> response = controller.changeStudentStatus(42L, request);
@@ -243,7 +245,7 @@ class AdminControllerTest {
             assertEquals("Student status updated successfully", response.getBody().get("message"));
             assertFalse(response.getBody().containsKey("automaticAssignments"));
             verify(adminService).changeStudentLifecycleStatus(42L, 7L, 2026L,
-                    StudentLifecycleStatus.SUSPENDED, "Pending review", "admin-user");
+                    StudentLifecycleStatus.SUSPENDED, "Pending review", "registrar-user");
         } finally {
             SecurityContextHolder.clearContext();
         }
@@ -265,8 +267,8 @@ class AdminControllerTest {
                 new AutomaticCourseAssignmentSummary(1, 2, 0, 0, List.of());
         when(assignments.assignStudentForOpenTerms(42L, 7L, 2026L)).thenReturn(summary);
         SecurityContextHolder.getContext().setAuthentication(
-                new UsernamePasswordAuthenticationToken("admin-user", "n/a",
-                        AuthorityUtils.createAuthorityList("ADMIN")));
+                new UsernamePasswordAuthenticationToken("registrar-user", "n/a",
+                        AuthorityUtils.createAuthorityList("ACADEMIC_REGISTRAR")));
 
         try {
             ResponseEntity<Map<String, Object>> response = controller.changeStudentStatus(42L, request);
@@ -295,8 +297,8 @@ class AdminControllerTest {
                 new AutomaticCourseAssignmentSummary(1, 1, 0, 0, List.of());
         when(assignments.assignStudentForOpenTerms(42L, 8L, 2026L)).thenReturn(summary);
         SecurityContextHolder.getContext().setAuthentication(
-                new UsernamePasswordAuthenticationToken("admin-user", "n/a",
-                        AuthorityUtils.createAuthorityList("ADMIN")));
+                new UsernamePasswordAuthenticationToken("registrar-user", "n/a",
+                        AuthorityUtils.createAuthorityList("ACADEMIC_REGISTRAR")));
 
         try {
             ResponseEntity<Map<String, Object>> response = controller.transferStudentProgram(42L, request);
@@ -304,7 +306,7 @@ class AdminControllerTest {
             assertEquals(summary, response.getBody().get("automaticAssignments"));
             verify(assignments).assignStudentForOpenTerms(42L, 8L, 2026L);
             verify(adminService).transferStudentProgram(42L, 7L, 2025L, 8L, 2026L,
-                    "Approved programme change", "admin-user");
+                    "Approved programme change", "registrar-user");
         } finally {
             SecurityContextHolder.clearContext();
         }
@@ -320,88 +322,54 @@ class AdminControllerTest {
         AutomaticCourseAssignmentSummary summary =
                 new AutomaticCourseAssignmentSummary(1, 1, 0, 0, List.of());
         when(assignments.assignStudentForOpenTerms(42L)).thenReturn(summary);
-
-        ResponseEntity<Map<String, Object>> response = controller.restoreStudent(42L);
-
-        assertEquals(summary, response.getBody().get("automaticAssignments"));
-        verify(adminService).restoreStudent(42L);
-        verify(assignments).assignStudentForOpenTerms(42L);
-    }
-
-    @Test
-    void genericUserRestoreRetriesAssignmentsForStudentAccounts() {
-        AdminController controller = new AdminController();
-        AdminService adminService = mock(AdminService.class);
-        StudentRepository students = mock(StudentRepository.class);
-        TeacherRepository teachers = mock(TeacherRepository.class);
-        SchoolService schoolService = mock(SchoolService.class);
-        AuditLogRepository auditLogs = mock(AuditLogRepository.class);
-        AutomaticCourseAssignmentService assignments = mock(AutomaticCourseAssignmentService.class);
-        ReflectionTestUtils.setField(controller, "adminService", adminService);
-        ReflectionTestUtils.setField(controller, "studentRepository", students);
-        ReflectionTestUtils.setField(controller, "teacherRepository", teachers);
-        ReflectionTestUtils.setField(controller, "schoolService", schoolService);
-        ReflectionTestUtils.setField(controller, "auditLogRepository", auditLogs);
-        ReflectionTestUtils.setField(controller, "automaticCourseAssignments", assignments);
-        UserDto target = new UserDto(42L, "student", "student@example.edu", null, "STUDENT", false);
-        when(adminService.getUserById(42L)).thenReturn(target);
-        User studentUser = new User("student", "encoded", com.sis.entity.Role.STUDENT);
-        Student student = new Student(studentUser, "Student", "Year 1");
-        student.setId(19L);
-        when(students.findByUserId(42L)).thenReturn(Optional.of(student));
-        User admin = new User("admin", "encoded", com.sis.entity.Role.ADMIN);
-        admin.setId(1L);
-        when(schoolService.getUserByUsername("admin")).thenReturn(Optional.of(admin));
         SecurityContextHolder.getContext().setAuthentication(
-                new UsernamePasswordAuthenticationToken("admin", "n/a",
-                        AuthorityUtils.createAuthorityList("ADMIN")));
+                new UsernamePasswordAuthenticationToken("registrar", "n/a",
+                        AuthorityUtils.createAuthorityList("ACADEMIC_REGISTRAR")));
 
         try {
-            ResponseEntity<String> response = controller.restoreUser(42L);
+            ResponseEntity<Map<String, Object>> response = controller.restoreStudent(42L);
 
-            assertEquals(200, response.getStatusCode().value());
-            verify(adminService).restoreUser(42L);
-            verify(assignments).assignStudentForOpenTerms(19L);
-            verify(teachers, never()).findByUserId(42L);
+            assertEquals(summary, response.getBody().get("automaticAssignments"));
+            verify(adminService).restoreStudent(42L);
+            verify(assignments).assignStudentForOpenTerms(42L);
         } finally {
             SecurityContextHolder.clearContext();
         }
     }
 
     @Test
-    void genericUserRestoreRetriesAssignmentsForTeacherAccounts() {
+    void genericAdminRestoreCannotRestoreStudentAccounts() {
         AdminController controller = new AdminController();
         AdminService adminService = mock(AdminService.class);
-        StudentRepository students = mock(StudentRepository.class);
-        TeacherRepository teachers = mock(TeacherRepository.class);
-        SchoolService schoolService = mock(SchoolService.class);
-        AuditLogRepository auditLogs = mock(AuditLogRepository.class);
-        AutomaticCourseAssignmentService assignments = mock(AutomaticCourseAssignmentService.class);
         ReflectionTestUtils.setField(controller, "adminService", adminService);
-        ReflectionTestUtils.setField(controller, "studentRepository", students);
-        ReflectionTestUtils.setField(controller, "teacherRepository", teachers);
-        ReflectionTestUtils.setField(controller, "schoolService", schoolService);
-        ReflectionTestUtils.setField(controller, "auditLogRepository", auditLogs);
-        ReflectionTestUtils.setField(controller, "automaticCourseAssignments", assignments);
-        UserDto target = new UserDto(43L, "teacher", "teacher@example.edu", null, "TEACHER", false);
-        when(adminService.getUserById(43L)).thenReturn(target);
-        com.sis.entity.Teacher teacher = new com.sis.entity.Teacher();
-        teacher.setId(41L);
-        when(teachers.findByUserId(43L)).thenReturn(Optional.of(teacher));
-        User admin = new User("admin", "encoded", com.sis.entity.Role.ADMIN);
-        admin.setId(1L);
-        when(schoolService.getUserByUsername("admin")).thenReturn(Optional.of(admin));
+        UserDto target = new UserDto(42L, "student", "student@example.edu", null, "STUDENT", false);
+        when(adminService.getUserById(42L)).thenReturn(target);
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken("admin", "n/a",
                         AuthorityUtils.createAuthorityList("ADMIN")));
 
         try {
-            ResponseEntity<String> response = controller.restoreUser(43L);
+            assertThrows(AccessDeniedException.class, () -> controller.restoreUser(42L));
+            verify(adminService, never()).restoreUser(42L);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
 
-            assertEquals(200, response.getStatusCode().value());
-            verify(adminService).restoreUser(43L);
-            verify(assignments).assignActiveStudentsForTeacher(41L);
-            verify(students, never()).findByUserId(43L);
+    @Test
+    void genericAdminRestoreCannotRestoreTeacherAccounts() {
+        AdminController controller = new AdminController();
+        AdminService adminService = mock(AdminService.class);
+        ReflectionTestUtils.setField(controller, "adminService", adminService);
+        UserDto target = new UserDto(43L, "teacher", "teacher@example.edu", null, "TEACHER", false);
+        when(adminService.getUserById(43L)).thenReturn(target);
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("admin", "n/a",
+                        AuthorityUtils.createAuthorityList("ADMIN")));
+
+        try {
+            assertThrows(AccessDeniedException.class, () -> controller.restoreUser(43L));
+            verify(adminService, never()).restoreUser(43L);
         } finally {
             SecurityContextHolder.clearContext();
         }

@@ -49,6 +49,15 @@ class FileAccessServiceTest {
         assertFalse(fileAccessService.isOwnFile("students/8_abc.jpg"));
     }
 
+    @Test
+    void administratorCannotUseFileOwnershipCheckToReadArbitraryFiles() {
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("admin", "n/a", List.of(() -> "ADMIN")));
+
+        assertFalse(fileAccessService.isOwnFile("students/7_abc.jpg"));
+        assertFalse(fileAccessService.isOwnFile("teachers/3_profile.png"));
+    }
+
     private void authenticateTeacher() {
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken("teacher1", "n/a", List.of(() -> "TEACHER")));

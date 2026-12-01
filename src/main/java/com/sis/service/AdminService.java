@@ -199,15 +199,16 @@ public class AdminService {
     }
 
     /**
-     * Create a new user account with an admin-chosen role. Only reachable via
-     * AdminController, which requires {@code hasAuthority('ADMIN')} - this is
-     * intentionally the only place a caller can pick an arbitrary role.
+     * Create a direct System Admin account. Academic, finance, and other institutional
+     * staff roles must be attached through the approved role-assignment workflow.
      */
     public UserDto createUser(CreateUserRequest request) {
         String normalizedUsername = normalizeUsername(request.getUsername());
         String normalizedEmail = normalizeEmail(request.getEmail());
-        if (request.getRole() == Role.STUDENT || request.getRole() == Role.TEACHER) {
-            throw new IllegalArgumentException("Student and teacher accounts must be created through their managed workflows");
+        if (request.getRole() != Role.ADMIN) {
+            throw new IllegalArgumentException(
+                    "Standalone account creation is restricted to System Admin accounts; "
+                    + "other staff roles require an approved role assignment");
         }
 
         if (userRepository.findByUsernameIgnoreCase(normalizedUsername).isPresent()) {
@@ -231,10 +232,13 @@ public class AdminService {
     public UserDto updateUser(Long id, UpdateUserRequest request) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + id));
+        if (user.getRole() == Role.STUDENT || user.getRole() == Role.TEACHER) {
+            throw new IllegalArgumentException(
+                    "Student and teacher accounts must be updated through their managed workflows");
+        }
 
-        if (user.getRole() == Role.ADMIN && request.getRole() != null && request.getRole() != Role.ADMIN
-            && userRepository.countByRoleAndIsActive(Role.ADMIN, true) <= 1) {
-            throw new IllegalArgumentException("The last active administrator cannot be demoted");
+        if (request.getRole() != null && request.getRole() != user.getRole()) {
+            throw new IllegalArgumentException("Role changes require an approved role assignment request");
         }
 
         if (request.getEmail() != null) {
@@ -252,18 +256,6 @@ public class AdminService {
         user.setPhone(request.getPhone());
 
         boolean credentialsChanged = false;
-        if (request.getRole() != null) {
-            credentialsChanged = user.getRole() != request.getRole();
-            if (credentialsChanged && request.getRole() == Role.STUDENT
-                    && studentRepository.findByUserId(user.getId()).isEmpty()) {
-                throw new IllegalArgumentException("Cannot assign STUDENT role: the account has no student profile");
-            }
-            if (credentialsChanged && request.getRole() == Role.TEACHER
-                    && teacherRepository.findByUserId(user.getId()).isEmpty()) {
-                throw new IllegalArgumentException("Cannot assign TEACHER role: the account has no teacher profile");
-            }
-            user.setRole(request.getRole());
-        }
 
         if (request.getPassword() != null && !request.getPassword().isBlank()) {
             user.setPassword(passwordEncoder.encode(request.getPassword()));
@@ -288,6 +280,10 @@ public class AdminService {
     public void removeUser(Long id) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + id));
+        if (user.getRole() == Role.STUDENT || user.getRole() == Role.TEACHER) {
+            throw new IllegalArgumentException(
+                    "Student and teacher accounts must be deactivated through their managed workflows");
+        }
         if (user.getRole() == Role.ADMIN && Boolean.TRUE.equals(user.getIsActive())
             && userRepository.countByRoleAndIsActive(Role.ADMIN, true) <= 1) {
             throw new IllegalArgumentException("The last active administrator cannot be deactivated");
@@ -304,6 +300,10 @@ public class AdminService {
     public void restoreUser(Long id) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + id));
+        if (user.getRole() == Role.STUDENT || user.getRole() == Role.TEACHER) {
+            throw new IllegalArgumentException(
+                    "Student and teacher accounts must be restored through their managed workflows");
+        }
         user.setIsActive(true);
         userRepository.save(user);
     }
@@ -443,7 +443,7 @@ public class AdminService {
             throw new IllegalArgumentException("A transfer reason of at most 1800 characters is required.");
         }
         if (changedBy == null || changedBy.trim().isEmpty()) {
-            throw new IllegalArgumentException("The authenticated administrator is required for the audit record.");
+            throw new IllegalArgumentException("The authenticated staff actor is required for the audit record.");
         }
 
         Student student = studentRepository.findById(studentId)
@@ -574,9 +574,8 @@ public class AdminService {
         return toStudentDto(studentRepository.save(student));
     }
 
-    /** Change a student's lifecycle status for a given academic year (defer, suspend, withdraw, graduate, etc.)
-     *  Creates a StudentStatusHistory entry and updates the StudentProgram record. This operation is
-     *  intended for administrative use and performs validations to ensure the enrollment exists.
+    /** Change a student's lifecycle status for a given academic year.
+     *  Creates a StudentStatusHistory entry and updates the StudentProgram record for a Registrar action.
      */
     public void changeStudentLifecycleStatus(Long studentId, Long programId, Long academicYearId,
                                              StudentLifecycleStatus newStatus, String reason, String changedBy) {
@@ -587,7 +586,7 @@ public class AdminService {
             throw new IllegalArgumentException("A lifecycle decision reason of at most 2000 characters is required.");
         }
         if (changedBy == null || changedBy.trim().isEmpty()) {
-            throw new IllegalArgumentException("The authenticated administrator is required for the audit record.");
+            throw new IllegalArgumentException("The authenticated staff actor is required for the audit record.");
         }
         Student student = studentRepository.findById(studentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Student not found with id: " + studentId));

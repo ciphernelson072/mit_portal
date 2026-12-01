@@ -66,17 +66,14 @@ public class AttendanceController {
     @PreAuthorize("@permissionSecurity.canManageAttendance()")
     public ResponseEntity<List<AttendanceDisputeDto>> allDisputes() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        boolean teacherWithoutAdminAuthority = authentication != null
-                && authentication.getAuthorities().stream()
-                .anyMatch(authority -> "TEACHER".equals(authority.getAuthority()))
-                && authentication.getAuthorities().stream()
-                .noneMatch(authority -> "ADMIN".equals(authority.getAuthority()));
-        if (teacherWithoutAdminAuthority) {
+        boolean teacher = authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(authority -> "TEACHER".equals(authority.getAuthority()));
+        if (teacher) {
             String username = authentication.getName();
-            var teacher = schoolService.getTeacherByUsername(username)
+            var currentTeacher = schoolService.getTeacherByUsername(username)
                     .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException(
                             "Teacher profile not found."));
-            List<AttendanceDisputeDto> disputes = schoolService.getCoursesForTeacher(teacher.getId()).stream()
+            List<AttendanceDisputeDto> disputes = schoolService.getCoursesForTeacher(currentTeacher.getId()).stream()
                     .filter(course -> course.getId() != null)
                     .map(course -> attendanceService.listCourseDisputes(username, course.getId()))
                     .flatMap(List::stream)
@@ -99,7 +96,7 @@ public class AttendanceController {
     @GetMapping("/percentage")
     @PreAuthorize("@studentAccessService.isOwnStudent(#studentId) or "
             + "@permissionSecurity.canManageAttendance() and "
-            + "(!hasAuthority('TEACHER') or hasAuthority('ADMIN') or "
+            + "(!hasAuthority('TEACHER') or "
             + "@teacherAccessService.teachesStudentInCourse(#studentId, #courseId))")
     public ResponseEntity<Float> getAttendancePercentage(
             @RequestParam Long studentId,
@@ -126,11 +123,9 @@ public class AttendanceController {
         if (authentication == null) {
             return false;
         }
-        boolean teacherWithoutAdminAuthority = authentication.getAuthorities().stream()
-                .anyMatch(authority -> "TEACHER".equals(authority.getAuthority()))
-                && authentication.getAuthorities().stream()
-                .noneMatch(authority -> "ADMIN".equals(authority.getAuthority()));
-        return !teacherWithoutAdminAuthority || schoolService.teacherOwnsCourse(
+        boolean teacher = authentication.getAuthorities().stream()
+                .anyMatch(authority -> "TEACHER".equals(authority.getAuthority()));
+        return !teacher || schoolService.teacherOwnsCourse(
                 authentication.getName(), course);
     }
 

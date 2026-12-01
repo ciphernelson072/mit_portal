@@ -44,19 +44,9 @@ public class CourseAssessmentController {
     }
 
     @GetMapping("/teacher/corrections")
-    @PreAuthorize("hasAuthority('TEACHER') or hasAuthority('ADMIN')")
+    @PreAuthorize("hasAuthority('TEACHER')")
     public ResponseEntity<List<GradeCorrectionDto>> teacherCorrections() {
         String username = SecurityContextHolder.getContext().getAuthentication().getName();
-        boolean administrator = SecurityContextHolder.getContext().getAuthentication().getAuthorities().stream()
-                .anyMatch(authority -> "ADMIN".equals(authority.getAuthority()));
-        if (administrator) {
-            List<Long> courseIds = school.listCourses().stream()
-                    .map(Course::getId)
-                    .filter(java.util.Objects::nonNull)
-                    .toList();
-            return ResponseEntity.ok(corrections.listForCourses(courseIds,
-                    Arrays.asList(com.sis.entity.GradeCorrectionStatus.values())));
-        }
         var teacher = school.getTeacherByUsername(username)
                 .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Teacher profile not found."));
         List<Long> courseIds = school.getCoursesForTeacher(teacher.getId()).stream()
@@ -75,25 +65,25 @@ public class CourseAssessmentController {
     }
 
     @PostMapping("/admin/grades/{gradeId}/retakes")
-    @PreAuthorize("hasAuthority('ADMIN')")
+    @PreAuthorize("@permissionSecurity.canReviewGradeApprovals()")
     public ResponseEntity<GradeDto> createRetake(@PathVariable Long gradeId) {
-        String admin = SecurityContextHolder.getContext().getAuthentication().getName();
-        var retake = assessments.createRetake(gradeId, admin);
+        String actor = SecurityContextHolder.getContext().getAuthentication().getName();
+        var retake = assessments.createRetake(gradeId, actor);
         return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED)
                 .body(school.toGradeDto(retake));
     }
 
     @PutMapping("/admin/courses/{courseId}/assessment-components")
-    @PreAuthorize("hasAuthority('ADMIN')")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<?> configureComponents(@PathVariable Long courseId,
             @Valid @RequestBody List<CourseAssessmentComponentRequest> request) {
-        String admin = SecurityContextHolder.getContext().getAuthentication().getName();
-        return ResponseEntity.ok(assessments.saveComponents(courseId, request, admin).stream()
+        String actor = SecurityContextHolder.getContext().getAuthentication().getName();
+        return ResponseEntity.ok(assessments.saveComponents(courseId, request, actor).stream()
                 .map(CourseAssessmentController::componentPayload).toList());
     }
 
     @GetMapping("/teacher/courses/{courseId}/assessment-components")
-    @PreAuthorize("hasAuthority('TEACHER') or hasAuthority('ADMIN')")
+    @PreAuthorize("hasAuthority('TEACHER')")
     public ResponseEntity<?> courseComponents(@PathVariable Long courseId) {
         ensureAssignedTeacher(courseId);
         return ResponseEntity.ok(assessments.components(courseId).stream()
@@ -101,7 +91,7 @@ public class CourseAssessmentController {
     }
 
     @PostMapping("/teacher/courses/{courseId}/students/{studentId}/grade")
-    @PreAuthorize("hasAuthority('TEACHER') or hasAuthority('ADMIN')")
+    @PreAuthorize("hasAuthority('TEACHER')")
     public ResponseEntity<GradeDto> createGradeDraft(@PathVariable Long courseId, @PathVariable Long studentId) {
         ensureAssignedTeacher(courseId);
         if (!school.studentEnrolledInCourse(studentId, courseId)) {
@@ -114,7 +104,7 @@ public class CourseAssessmentController {
     }
 
     @GetMapping("/teacher/grades/{gradeId}/assessment-marks")
-    @PreAuthorize("hasAuthority('TEACHER') or hasAuthority('ADMIN')")
+    @PreAuthorize("hasAuthority('TEACHER')")
     public ResponseEntity<?> assessmentMarks(@PathVariable Long gradeId) {
         var grade = school.getGradeById(gradeId)
                 .orElseThrow(() -> new IllegalArgumentException("Grade not found."));
@@ -123,7 +113,7 @@ public class CourseAssessmentController {
     }
 
     @PutMapping("/teacher/grades/{gradeId}/assessment-marks")
-    @PreAuthorize("hasAuthority('TEACHER') or hasAuthority('ADMIN')")
+    @PreAuthorize("hasAuthority('TEACHER')")
     public ResponseEntity<?> submitAssessmentMarks(@PathVariable Long gradeId,
             @Valid @RequestBody AssessmentMarkRequest request) {
         var grade = school.getGradeById(gradeId)
@@ -142,9 +132,7 @@ public class CourseAssessmentController {
         String actor = SecurityContextHolder.getContext().getAuthentication().getName();
         Course course = school.getCourseById(courseId)
                 .orElseThrow(() -> new IllegalArgumentException("Course not found."));
-        if (!SecurityContextHolder.getContext().getAuthentication().getAuthorities().stream()
-                .anyMatch(authority -> "ADMIN".equals(authority.getAuthority()))
-                && !school.teacherOwnsCourse(actor, course)) {
+        if (!school.teacherOwnsCourse(actor, course)) {
             throw new org.springframework.security.access.AccessDeniedException(
                     "Teacher is not assigned to this course.");
         }

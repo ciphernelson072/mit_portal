@@ -1,0 +1,219 @@
+package com.sis.service;
+
+import com.sis.dto.CreateRoleAssignmentChangeRequest;
+import com.sis.dto.RoleAssignmentChangeDto;
+import com.sis.dto.RoleAssignmentDto;
+import com.sis.entity.*;
+import com.sis.repository.*;
+import com.sis.security.RoleSeparationPolicy;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Locale;
+
+@Service
+@Transactional
+public class RoleAssignmentChangeService {
+
+    private final UserRepository users;
+    private final UserRoleAssignmentRepository assignments;
+    private final RoleAssignmentChangeRepository changes;
+    private final DepartmentRepository departments;
+    private final AuditLogRepository auditLogs;
+    private final RefreshTokenService refreshTokens;
+
+    public RoleAssignmentChangeService(UserRepository users, UserRoleAssignmentRepository assignments,
+                                       RoleAssignmentChangeRepository changes, DepartmentRepository departments,
+                                       AuditLogRepository auditLogs, RefreshTokenService refreshTokens) {
+        this.users = users;
+        this.assignments = assignments;
+        this.changes = changes;
+        this.departments = departments;
+        this.auditLogs = auditLogs;
+        this.refreshTokens = refreshTokens;
+    }
+
+    public RoleAssignmentChangeDto proposeGrant(CreateRoleAssignmentChangeRequest request, String actorUsername) {
+        User actor = requireActor(actorUsername);
+        User target = users.findByIdForUpdate(request.userId())
+                .orElseThrow(() -> new IllegalArgumentException("Target user not found"));
+        ensureDifferentActor(actor, target);
+        ensureAdminRoleSeparation(target, request.role());
+        String scopeType = normalizeScopeType(request.scopeType());
+        validateScope(request.role(), scopeType, request.scopeId());
+        if (assignments.findByUserIdAndRoleAndScopeTypeAndScopeIdAndActiveTrue(
+                target.getId(), request.role(), scopeType, request.scopeId()).isPresent()) {
+            throw new IllegalStateException("The user already has this active role assignment");
+        }
+        if (changes.existsByTargetUserIdAndRoleAndScopeTypeAndScopeIdAndStatus(
+                target.getId(), request.role(), scopeType, request.scopeId(),
+                RoleAssignmentChangeStatus.PENDING)) {
+            throw new IllegalStateException("A matching role assignment request is already pending");
+        }
+
+        RoleAssignmentChange change = changes.save(new RoleAssignmentChange(
+                target, null, RoleAssignmentChangeAction.GRANT, request.role(),
+                scopeType, request.scopeId(), request.reason().trim(), actor));
+        recordAudit(actor, "ROLE_ASSIGNMENT_PROPOSED",
+                "changeId=" + change.getId() + "; targetUserId=" + target.getId()
+                        + "; role=" + request.role().name() + "; scope=" + scopeType
+                        + ":" + request.scopeId() + "; reason=" + request.reason().trim());
+        return RoleAssignmentChangeDto.from(change);
+    }
+
+    public RoleAssignmentChangeDto proposeRevoke(Long assignmentId, String reason, String actorUsername) {
+        User actor = requireActor(actorUsername);
+        UserRoleAssignment assignment = assignments.findByIdForUpdate(assignmentId)
+                .orElseThrow(() -> new IllegalArgumentException("Role assignment not found"));
+        if (!assignment.isActive()) {
+            throw new IllegalStateException("Role assignment is already inactive");
+        }
+        User target = assignment.getUser();
+        ensureDifferentActor(actor, target);
+        if (changes.existsByAssignmentIdAndStatus(assignmentId, RoleAssignmentChangeStatus.PENDING)) {
+            throw new IllegalStateException("A revocation request for this assignment is already pending");
+        }
+        RoleAssignmentChange change = changes.save(new RoleAssignmentChange(
+                target, assignment, RoleAssignmentChangeAction.REVOKE, assignment.getRole(),
+                assignment.getScopeType(), assignment.getScopeId(), reason.trim(), actor));
+        recordAudit(actor, "ROLE_ASSIGNMENT_REVOCATION_PROPOSED",
+                "changeId=" + change.getId() + "; assignmentId=" + assignmentId
+                        + "; targetUserId=" + target.getId() + "; reason=" + reason.trim());
+        return RoleAssignmentChangeDto.from(change);
+    }
+
+    @Transactional(readOnly = true)
+    public List<RoleAssignmentChangeDto> pendingChanges() {
+        return changes.findByStatusOrderByProposedAtAscIdAsc(RoleAssignmentChangeStatus.PENDING).stream()
+                .map(RoleAssignmentChangeDto::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<RoleAssignmentDto> assignmentsForUser(Long userId) {
+        if (!users.existsById(userId)) {
+            throw new IllegalArgumentException("Target user not found");
+        }
+        return assignments.findByUserIdAndActiveTrueOrderByRoleAscScopeTypeAscScopeIdAsc(userId).stream()
+                .map(RoleAssignmentDto::from)
+                .toList();
+    }
+
+    public RoleAssignmentChangeDto approve(Long changeId, String actorUsername) {
+        RoleAssignmentChange change = changes.findByIdForUpdate(changeId)
+                .orElseThrow(() -> new IllegalArgumentException("Role assignment request not found"));
+        User actor = requireActor(actorUsername);
+        requirePendingAndIndependent(change, actor);
+        LocalDateTime now = LocalDateTime.now();
+
+        if (change.getAction() == RoleAssignmentChangeAction.GRANT) {
+            User target = users.findByIdForUpdate(change.getTargetUser().getId())
+                    .orElseThrow(() -> new IllegalArgumentException("Target user not found"));
+            if (!Boolean.TRUE.equals(target.getIsActive())) {
+                throw new IllegalStateException("Cannot grant a role to a disabled user");
+            }
+            ensureAdminRoleSeparation(target, change.getRole());
+            validateScope(change.getRole(), change.getScopeType(), change.getScopeId());
+            if (assignments.findByUserIdAndRoleAndScopeTypeAndScopeIdAndActiveTrue(
+                    target.getId(), change.getRole(), change.getScopeType(), change.getScopeId()).isPresent()) {
+                throw new IllegalStateException("The user already has this active role assignment");
+            }
+            assignments.save(new UserRoleAssignment(target, change.getRole(),
+                    change.getScopeType(), change.getScopeId(), actor));
+        } else {
+            UserRoleAssignment assignment = assignments.findByIdForUpdate(change.getAssignment().getId())
+                    .orElseThrow(() -> new IllegalArgumentException("Role assignment not found"));
+            if (!assignment.isActive()) {
+                throw new IllegalStateException("Role assignment is already inactive");
+            }
+            assignment.revoke(now);
+            assignments.save(assignment);
+            refreshTokens.revokeAllSessions(change.getTargetUser().getId());
+        }
+
+        change.resolve(RoleAssignmentChangeStatus.APPROVED, actor, null, now);
+        recordAudit(actor, "ROLE_ASSIGNMENT_CHANGE_APPROVED",
+                "changeId=" + change.getId() + "; action=" + change.getAction()
+                        + "; targetUserId=" + change.getTargetUser().getId()
+                        + "; role=" + change.getRole() + "; reason=" + change.getReason());
+        return RoleAssignmentChangeDto.from(change);
+    }
+
+    public RoleAssignmentChangeDto reject(Long changeId, String reason, String actorUsername) {
+        RoleAssignmentChange change = changes.findByIdForUpdate(changeId)
+                .orElseThrow(() -> new IllegalArgumentException("Role assignment request not found"));
+        User actor = requireActor(actorUsername);
+        requirePendingAndIndependent(change, actor);
+        LocalDateTime now = LocalDateTime.now();
+        change.resolve(RoleAssignmentChangeStatus.REJECTED, actor, reason.trim(), now);
+        recordAudit(actor, "ROLE_ASSIGNMENT_CHANGE_REJECTED",
+                "changeId=" + change.getId() + "; targetUserId=" + change.getTargetUser().getId()
+                        + "; reviewNote=" + reason.trim());
+        return RoleAssignmentChangeDto.from(change);
+    }
+
+    private User requireActor(String username) {
+        return users.findByUsernameNormalized(username)
+                .orElseThrow(() -> new IllegalStateException("Authenticated user not found"));
+    }
+
+    private void ensureDifferentActor(User actor, User target) {
+        if (actor.getId().equals(target.getId())) {
+            throw new IllegalArgumentException("Users cannot propose changes to their own role assignments");
+        }
+    }
+
+    private void ensureAdminRoleSeparation(User target, Role requestedRole) {
+        List<Role> roles = assignments.findByUserIdAndActiveTrueOrderByRoleAscScopeTypeAscScopeIdAsc(
+                        target.getId()).stream()
+                .map(UserRoleAssignment::getRole)
+                .collect(java.util.stream.Collectors.toCollection(java.util.ArrayList::new));
+        roles.add(requestedRole);
+        if (RoleSeparationPolicy.conflictsWithAdmin(target.getRole(), roles)) {
+            throw new IllegalArgumentException(
+                    "System Admin assignments cannot be combined with academic or finance decision roles");
+        }
+    }
+
+    private void requirePendingAndIndependent(RoleAssignmentChange change, User actor) {
+        if (change.getStatus() != RoleAssignmentChangeStatus.PENDING) {
+            throw new IllegalStateException("Only pending role assignment requests can be resolved");
+        }
+        if (actor.getId().equals(change.getProposedBy().getId())) {
+            throw new IllegalArgumentException("A different administrator must review this request");
+        }
+    }
+
+    private String normalizeScopeType(String scopeType) {
+        return scopeType.trim().toUpperCase(Locale.ROOT);
+    }
+
+    private void validateScope(Role role, String scopeType, Long scopeId) {
+        if (role == Role.HOD) {
+            if (!"DEPARTMENT".equals(scopeType) || scopeId == null || scopeId <= 0) {
+                throw new IllegalArgumentException("HOD assignments require a department scope");
+            }
+            Department department = departments.findById(scopeId)
+                    .orElseThrow(() -> new IllegalArgumentException("Department scope not found"));
+            if (!Boolean.TRUE.equals(department.getActive())) {
+                throw new IllegalArgumentException("Cannot assign HOD to an inactive department");
+            }
+            return;
+        }
+        if (role == Role.ADMISSIONS_OFFICER) {
+            if (!"ADMISSIONS".equals(scopeType) || !Long.valueOf(0L).equals(scopeId)) {
+                throw new IllegalArgumentException("Admissions Officer assignments require ADMISSIONS scope");
+            }
+            return;
+        }
+        if (!"GLOBAL".equals(scopeType) || !Long.valueOf(0L).equals(scopeId)) {
+            throw new IllegalArgumentException("This role requires GLOBAL scope");
+        }
+    }
+
+    private void recordAudit(User actor, String action, String details) {
+        auditLogs.save(new AuditLog(actor.getId(), action, details));
+    }
+}

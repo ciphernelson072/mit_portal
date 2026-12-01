@@ -14,15 +14,22 @@ public class AuthResponse {
     private String role;
     private String username;
     private boolean passwordChangeRequired;
+    private Long activeRoleAssignmentId;
 
     public AuthResponse(String role, String username) {
         this(role, username, false);
     }
 
     public AuthResponse(String role, String username, boolean passwordChangeRequired) {
+        this(role, username, passwordChangeRequired, null);
+    }
+
+    public AuthResponse(String role, String username, boolean passwordChangeRequired,
+                        Long activeRoleAssignmentId) {
         this.role = role;
         this.username = username;
         this.passwordChangeRequired = passwordChangeRequired;
+        this.activeRoleAssignmentId = activeRoleAssignmentId;
     }
 
     public String getRole() {
@@ -47,5 +54,13 @@ public class AuthResponse {
 
     public void setPasswordChangeRequired(boolean passwordChangeRequired) {
         this.passwordChangeRequired = passwordChangeRequired;
+    }
+
+    public Long getActiveRoleAssignmentId() {
+        return activeRoleAssignmentId;
+    }
+
+    public void setActiveRoleAssignmentId(Long activeRoleAssignmentId) {
+        this.activeRoleAssignmentId = activeRoleAssignmentId;
     }
 }

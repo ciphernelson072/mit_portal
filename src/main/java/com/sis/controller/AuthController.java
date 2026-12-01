@@ -11,9 +11,13 @@ import com.sis.dto.MfaDisableRequest;
 import com.sis.dto.MfaVerifyRequest;
 import com.sis.dto.ResetPasswordRequest;
 import com.sis.dto.ResetTokenRequest;
+import com.sis.dto.RoleAssignmentDto;
+import com.sis.dto.RoleSwitchRequest;
 import com.sis.entity.Role;
 import com.sis.entity.User;
+import com.sis.entity.UserRoleAssignment;
 import com.sis.exception.EmailDeliveryException;
+import com.sis.exception.MfaVerificationRequiredException;
 import com.sis.security.JwtAuthenticationFilter;
 import com.sis.security.MfaPolicy;
 import com.sis.service.JwtService;
@@ -23,6 +27,7 @@ import com.sis.service.MfaQrCodeService;
 import com.sis.service.RefreshTokenService;
 import com.sis.service.SchoolService;
 import com.sis.service.AuthenticationService;
+import com.sis.service.UserRoleAssignmentService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -82,6 +87,7 @@ public class AuthController {
     private final SchoolService schoolService;
     private final RefreshTokenRepository refreshTokenRepository;
     private final MfaPolicy mfaPolicy;
+    private final UserRoleAssignmentService roleAssignments;
 
     @Value("${app.security.cookie-secure}")
     private boolean cookieSecure;
@@ -132,13 +138,15 @@ public class AuthController {
 
     public AuthController(AuthenticationManager authenticationManager, JwtService jwtService,
                            RefreshTokenService refreshTokenService, SchoolService schoolService,
-                           RefreshTokenRepository refreshTokenRepository, MfaPolicy mfaPolicy) {
+                           RefreshTokenRepository refreshTokenRepository, MfaPolicy mfaPolicy,
+                           UserRoleAssignmentService roleAssignments) {
         this.authenticationManager = authenticationManager;
         this.jwtService = jwtService;
         this.refreshTokenService = refreshTokenService;
         this.schoolService = schoolService;
         this.refreshTokenRepository = refreshTokenRepository;
         this.mfaPolicy = mfaPolicy;
+        this.roleAssignments = roleAssignments;
     }
 
     /**
@@ -198,16 +206,18 @@ public class AuthController {
             }
             RefreshTokenService.IssuedSession session =
                     refreshTokenService.startSingleSession(user.getId(), mfaVerified);
+            role = session.getActiveRoleAssignment().getRole().name();
             String accessToken = jwtService.generateToken(
                     request.getUsername(), role, session.getCredentialVersion(),
-                    mfaRequired, mfaVerified);
+                    mfaRequired, mfaVerified, session.getActiveRoleAssignmentId());
 
             HttpHeaders headers = new HttpHeaders();
             headers.add(HttpHeaders.SET_COOKIE, buildAccessCookie(accessToken).toString());
             headers.add(HttpHeaders.SET_COOKIE, buildRefreshCookie(session.getRefreshToken()).toString());
 
             return ResponseEntity.ok().headers(headers).body(new AuthResponse(
-                    role, request.getUsername(), user.isPasswordChangeRequired()));
+                    role, request.getUsername(), user.isPasswordChangeRequired(),
+                    session.getActiveRoleAssignmentId()));
         } catch (AuthenticationException ex) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
@@ -228,7 +238,8 @@ public class AuthController {
 
         RefreshTokenService.Rotation rotation = rotationOpt.get();
         User user = rotation.getUser();
-        boolean privilegedMfaRequired = mfaRequiredForPrivileged && mfaPolicy.isPrivileged(user);
+        Role activeRole = rotation.getActiveRoleAssignment().getRole();
+        boolean privilegedMfaRequired = mfaRequiredForPrivileged && mfaPolicy.isPrivilegedRole(activeRole);
         boolean userMfaRequired = mfaRequiredForAll
                 || privilegedMfaRequired
                 || Boolean.TRUE.equals(user.getMfaEnabled());
@@ -238,17 +249,18 @@ public class AuthController {
             return unauthorizedRefresh();
         }
         String accessToken = jwtService.generateToken(
-                user.getUsername(), user.getRole().name(), user.getCredentialVersion(),
+                user.getUsername(), activeRole.name(), user.getCredentialVersion(),
                 mfaRequiredForAll || privilegedMfaRequired
                         || Boolean.TRUE.equals(user.getMfaEnabled()),
-                rotation.isMfaVerified());
+                rotation.isMfaVerified(), rotation.getActiveRoleAssignmentId());
 
         HttpHeaders headers = new HttpHeaders();
         headers.add(HttpHeaders.SET_COOKIE, buildAccessCookie(accessToken).toString());
         headers.add(HttpHeaders.SET_COOKIE, buildRefreshCookie(rotation.getRefreshToken()).toString());
 
         return ResponseEntity.ok().headers(headers).body(new AuthResponse(
-                user.getRole().name(), user.getUsername(), user.isPasswordChangeRequired()));
+                activeRole.name(), user.getUsername(), user.isPasswordChangeRequired(),
+                rotation.getActiveRoleAssignmentId()));
     }
 
     /**
@@ -283,6 +295,73 @@ public class AuthController {
                 .map(org.springframework.security.core.GrantedAuthority::getAuthority)
                 .sorted()
                 .toList();
+    }
+
+    @GetMapping("/role-assignments")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<List<RoleAssignmentDto>> roleAssignments() {
+        String username = SecurityContextHolder.getContext().getAuthentication().getName();
+        return schoolService.getUserByUsername(username)
+                .map(user -> ResponseEntity.ok(roleAssignments.activeAssignments(user.getId()).stream()
+                        .map(RoleAssignmentDto::from)
+                        .toList()))
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    @PostMapping("/switch-role")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<?> switchRole(@Valid @RequestBody RoleSwitchRequest request,
+                                        HttpServletRequest servletRequest) {
+        String username = SecurityContextHolder.getContext().getAuthentication().getName();
+        User user = schoolService.getUserByUsername(username).orElse(null);
+        if (user == null) {
+            return ResponseEntity.notFound().build();
+        }
+        UserRoleAssignment assignment;
+        try {
+            assignment = roleAssignments.requireActiveAssignment(user.getId(), request.roleAssignmentId());
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "The selected role assignment is not available"));
+        }
+
+        Role activeRole = assignment.getRole();
+        boolean privilegedMfaRequired = mfaRequiredForPrivileged && mfaPolicy.isPrivilegedRole(activeRole);
+        boolean mfaRequired = mfaRequiredForAll || privilegedMfaRequired
+                || Boolean.TRUE.equals(user.getMfaEnabled());
+        if (Boolean.TRUE.equals(user.getMfaEnabled()) && !mfaEnabled) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(Map.of("message", "MFA is unavailable; contact support before switching roles"));
+        }
+        if (mfaRequired && !Boolean.TRUE.equals(user.getMfaEnabled())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
+                    "message", "MFA enrollment is required before switching to this role",
+                    "mfaEnrollmentRequired", true));
+        }
+
+        String rawRefreshToken = extractCookie(servletRequest, REFRESH_TOKEN_COOKIE);
+        RefreshTokenService.IssuedSession session;
+        try {
+            session = refreshTokenService.switchActiveRole(
+                    user.getId(), assignment.getId(), rawRefreshToken, mfaRequired);
+        } catch (MfaVerificationRequiredException ex) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
+                    "message", ex.getMessage(),
+                    "mfaVerificationRequired", true));
+        } catch (IllegalArgumentException ex) {
+            return unauthorizedRefresh();
+        }
+
+        String accessToken = jwtService.generateToken(
+                user.getUsername(), activeRole.name(), session.getCredentialVersion(),
+                mfaRequired, Boolean.TRUE.equals(user.getMfaEnabled()),
+                session.getActiveRoleAssignmentId());
+        HttpHeaders headers = new HttpHeaders();
+        headers.add(HttpHeaders.SET_COOKIE, buildAccessCookie(accessToken).toString());
+        headers.add(HttpHeaders.SET_COOKIE, buildRefreshCookie(session.getRefreshToken()).toString());
+        return ResponseEntity.ok().headers(headers).body(new AuthResponse(
+                activeRole.name(), user.getUsername(), user.isPasswordChangeRequired(),
+                session.getActiveRoleAssignmentId()));
     }
 
     @GetMapping("/mfa/status")

@@ -32,12 +32,6 @@ public class FileAccessService {
             return false;
         }
 
-        var authentication = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
-        if (authentication != null && authentication.getAuthorities() != null && authentication.getAuthorities().stream()
-                .anyMatch(authority -> "ADMIN".equals(authority.getAuthority()))) {
-            return true;
-        }
-
         Long ownerId = extractOwnerId(normalized);
         if (ownerId == null) return false;
 

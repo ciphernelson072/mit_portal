@@ -101,7 +101,7 @@ public class HrService {
         if (request.getStatus() != LeaveRequestStatus.APPROVED && request.getStatus() != LeaveRequestStatus.REJECTED) {
             throw new IllegalArgumentException("Leave review must be APPROVED or REJECTED");
         }
-        LeaveRequest leave = leaves.findByIdWithStaffUser(id)
+        LeaveRequest leave = leaves.findByIdForUpdateWithStaffUser(id)
                 .orElseThrow(() -> new IllegalArgumentException("Leave request not found"));
         if (leave.getStatus() != LeaveRequestStatus.PENDING) throw new IllegalStateException("Leave request is already finalized");
         leave.setStatus(request.getStatus());

@@ -15,16 +15,19 @@ import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.springframework.dao.DataAccessException;
 
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import com.sis.repository.UserRepository;
 import com.sis.entity.User;
 import com.sis.entity.Role;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -37,7 +40,8 @@ class MySqlSchemaIntegrationTest {
     static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0")
             .withDatabaseName("sis_db")
             .withUsername("sis_app")
-            .withPassword("integration-password");
+            .withPassword("integration-password")
+            .withCommand("--log-bin-trust-function-creators=1");
 
         @Autowired
         private Flyway flyway;
@@ -107,6 +111,90 @@ class MySqlSchemaIntegrationTest {
                         + "AND TABLE_NAME IN ('announcement_program_targets', 'announcement_course_targets')",
                 Integer.class);
         assertEquals(2, announcementTargetCount);
+        Integer automationLeaseCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM automation_job_locks "
+                        + "WHERE job_key IN ('daily-deadline-reminders', "
+                        + "'daily-attendance-risk-alerts', "
+                        + "'required-course-assignment-reconciliation', "
+                        + "'daily-backup-health-monitor', "
+                        + "'email-notification-retries')",
+                Integer.class);
+        assertEquals(5, automationLeaseCount);
+    }
+
+    @Test
+    void auditLogIsDatabaseAppendOnlyAfterMigration() {
+        assumeTrue(MYSQL.isRunning(), "Docker/Testcontainers MySQL is unavailable in this environment");
+        jdbcTemplate.update(
+                "INSERT INTO audit_logs (action, details, created_at) VALUES (?, ?, CURRENT_TIMESTAMP)",
+                "MYSQL_APPEND_ONLY_TEST", "Migration acceptance fixture");
+        Long auditId = jdbcTemplate.queryForObject(
+                "SELECT id FROM audit_logs "
+                        + "WHERE action = 'MYSQL_APPEND_ONLY_TEST' "
+                        + "ORDER BY id DESC LIMIT 1",
+                Long.class);
+
+        assertThrows(DataAccessException.class,
+                () -> jdbcTemplate.update(
+                        "UPDATE audit_logs SET details = ? WHERE id = ?",
+                        "mutated", auditId));
+        assertThrows(DataAccessException.class,
+                () -> jdbcTemplate.update(
+                        "DELETE FROM audit_logs WHERE id = ?",
+                        auditId));
+
+        Integer triggerCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TRIGGERS "
+                        + "WHERE TRIGGER_SCHEMA = DATABASE() "
+                        + "AND TRIGGER_NAME IN ('trg_audit_logs_block_update', "
+                        + "'trg_audit_logs_block_delete')",
+                Integer.class);
+        assertEquals(2, triggerCount);
+    }
+
+    @Test
+    void institutionalRoleTablesAndLegacyAssignmentsExistAfterMigration() {
+        assumeTrue(MYSQL.isRunning(), "Docker/Testcontainers MySQL is unavailable in this environment");
+        Integer roleTableCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES "
+                        + "WHERE TABLE_SCHEMA = DATABASE() "
+                        + "AND TABLE_NAME IN ('roles', 'user_role_assignments', 'role_assignment_changes')",
+                Integer.class);
+        assertEquals(3, roleTableCount);
+
+        Integer roleCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM roles WHERE code IN "
+                        + "('ADMIN', 'TEACHER', 'STUDENT', 'ACADEMIC_REGISTRAR', 'BURSAR', "
+                        + "'HOD', 'ADMISSIONS_OFFICER', 'EXAMINATION_OFFICER')",
+                Integer.class);
+        assertEquals(8, roleCount);
+
+        Integer usersWithoutLegacyAssignment = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM users u LEFT JOIN user_role_assignments a "
+                        + "ON a.user_id = u.id AND a.role_code = u.role "
+                        + "AND a.scope_type = 'GLOBAL' AND a.scope_id = 0 AND a.active = 1 "
+                        + "WHERE a.id IS NULL",
+                Integer.class);
+        assertEquals(0, usersWithoutLegacyAssignment);
+    }
+
+    @Test
+    @Transactional
+    void auditLogRowsRejectUpdateAndDelete() {
+        String action = "APPEND_ONLY_TEST_" + UUID.randomUUID();
+        jdbcTemplate.update(
+                "INSERT INTO audit_logs (user_id, action, details, created_at) "
+                        + "VALUES (NULL, ?, 'before', CURRENT_TIMESTAMP)",
+                action);
+        Long auditId = jdbcTemplate.queryForObject(
+                "SELECT id FROM audit_logs WHERE action = ?", Long.class, action);
+
+        assertThrows(DataAccessException.class,
+                () -> jdbcTemplate.update("UPDATE audit_logs SET details = 'changed' WHERE id = ?", auditId));
+        assertThrows(DataAccessException.class,
+                () -> jdbcTemplate.update("DELETE FROM audit_logs WHERE id = ?", auditId));
+        assertEquals(1, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM audit_logs WHERE id = ?", Integer.class, auditId));
     }
 
     @Test

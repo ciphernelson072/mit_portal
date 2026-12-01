@@ -2,8 +2,6 @@ package com.sis.service;
 
 import com.sis.entity.ExamResult;
 import com.sis.repository.ExamResultRepository;
-import com.sis.repository.FeeRepository;
-import com.sis.repository.FinancialHoldRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,26 +12,23 @@ import java.time.LocalDateTime;
 public class ResultPublicationService {
 
     private final ExamResultRepository examResultRepository;
-    private final FinancialHoldRepository financialHoldRepository;
-    private final FeeRepository feeRepository;
+    private final AcademicClearanceService academicClearance;
 
     public ResultPublicationService(ExamResultRepository examResultRepository,
-                                   FinancialHoldRepository financialHoldRepository,
-                                   FeeRepository feeRepository) {
+                                   AcademicClearanceService academicClearance) {
         this.examResultRepository = examResultRepository;
-        this.financialHoldRepository = financialHoldRepository;
-        this.feeRepository = feeRepository;
+        this.academicClearance = academicClearance;
     }
 
     public ExamResult publishResult(Long resultId, String publishedBy) {
         ExamResult result = examResultRepository.findById(resultId)
                 .orElseThrow(() -> new IllegalArgumentException("Exam result not found"));
 
-        if (financialHoldRepository.existsByStudentIdAndActiveTrue(result.getStudentId())) {
+        if (academicClearance.hasActiveFinancialHold(result.getStudentId())) {
             throw new IllegalStateException("Result publication blocked by active financial hold");
         }
 
-        if (feeRepository.findByStudentId(result.getStudentId()).stream().anyMatch(fee -> !fee.isPaid())) {
+        if (academicClearance.hasOutstandingFees(result.getStudentId())) {
             throw new IllegalStateException("Result publication blocked by outstanding fees");
         }
 

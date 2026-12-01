@@ -2,8 +2,10 @@ package com.sis.service;
 
 import com.sis.dto.AdminGradeImportRequest;
 import com.sis.entity.Course;
+import com.sis.entity.Department;
 import com.sis.entity.Grade;
 import com.sis.entity.Student;
+import com.sis.entity.Teacher;
 import com.sis.entity.User;
 import com.sis.repository.AuditLogRepository;
 import com.sis.repository.GradeRepository;
@@ -12,6 +14,10 @@ import com.sis.entity.AuditLog;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.Optional;
 
@@ -41,6 +47,7 @@ class GradeImportServiceTest {
         User actor = new User();
         actor.setId(99L);
         when(userRepository.findByUsernameNormalized("admin-user")).thenReturn(Optional.of(actor));
+        when(userRepository.findByUsernameNormalized("hod-user")).thenReturn(Optional.of(actor));
         service = new GradeImportService(schoolService, auditLogRepository, gradeRepository, userRepository);
     }
 
@@ -149,6 +156,37 @@ class GradeImportServiceTest {
         verify(auditLogRepository).save(audit.capture());
         assertEquals(99L, audit.getValue().getUserId());
         assertEquals("GRADE_IMPORTED", audit.getValue().getAction());
+    }
+
+    @Test
+    void hodCannotImportGradesOutsideDepartmentScope() {
+        Department department = new Department();
+        department.setId(11L);
+        Teacher teacher = new Teacher();
+        teacher.setHomeDepartment(department);
+        Course course = new Course();
+        course.setId(2L);
+        course.setTeacher(teacher);
+        Student student = new Student();
+        student.setId(1L);
+        when(schoolService.getStudentById(1L)).thenReturn(Optional.of(student));
+        when(schoolService.getCourseById(2L)).thenReturn(Optional.of(course));
+
+        AdminGradeImportRequest request = new AdminGradeImportRequest();
+        request.setStudentId(1L);
+        request.setCourseId(2L);
+        request.setGradeValue("A");
+
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("hod-user", "n/a",
+                        AuthorityUtils.createAuthorityList("HOD", "SCOPE_TYPE_DEPARTMENT", "SCOPE_ID_12")));
+        try {
+            assertThrows(AccessDeniedException.class,
+                    () -> service.importGrade(request, "hod-user"));
+            verify(schoolService, never()).saveGrade(any(), any(), any(), any(), any());
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     @Test

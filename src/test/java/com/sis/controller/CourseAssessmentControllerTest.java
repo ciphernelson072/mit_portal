@@ -1,7 +1,6 @@
 package com.sis.controller;
 
 import com.sis.dto.CourseDto;
-import com.sis.entity.Course;
 import com.sis.entity.GradeCorrectionStatus;
 import com.sis.entity.Teacher;
 import com.sis.service.AcademicResultCorrectionService;
@@ -18,6 +17,7 @@ import java.util.Arrays;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -36,21 +36,13 @@ class CourseAssessmentControllerTest {
     }
 
     @Test
-    void administratorCanLoadCorrectionsWithoutTeacherProfile() {
+    void administratorCannotLoadTeacherCorrectionsAcrossCourses() {
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken("admin", "n/a",
                         AuthorityUtils.createAuthorityList("ADMIN")));
-        Course firstCourse = new Course();
-        firstCourse.setId(10L);
-        Course secondCourse = new Course();
-        secondCourse.setId(11L);
-        when(school.listCourses()).thenReturn(List.of(firstCourse, secondCourse));
 
-        var response = controller.teacherCorrections();
-
-        assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
-        verify(corrections).listForCourses(List.of(10L, 11L),
-                Arrays.asList(GradeCorrectionStatus.values()));
+        assertThatThrownBy(controller::teacherCorrections)
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
     }
 
     @Test

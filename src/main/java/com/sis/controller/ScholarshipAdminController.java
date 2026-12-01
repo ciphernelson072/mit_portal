@@ -16,7 +16,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/admin/scholarships")
-@PreAuthorize("hasAuthority('ADMIN')")
+@PreAuthorize("hasAuthority('BURSAR')")
 public class ScholarshipAdminController {
     private final ScholarshipService scholarships;
 

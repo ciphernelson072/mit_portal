@@ -5,6 +5,7 @@ import com.sis.dto.CreatePermissionRequest;
 import com.sis.entity.AuditLog;
 import com.sis.entity.Permission;
 import com.sis.entity.RolePermission;
+import com.sis.entity.Role;
 import com.sis.repository.AuditLogRepository;
 import com.sis.repository.PermissionRepository;
 import com.sis.repository.RolePermissionRepository;
@@ -48,6 +49,9 @@ public class PermissionService {
     public List<Permission> list() { return permissions.findAll(); }
 
     public RolePermission assign(AssignPermissionRequest request, String assignedBy) {
+        if (request.getRole() == Role.ADMIN) {
+            throw new IllegalArgumentException("The System Admin role cannot receive delegated permissions.");
+        }
         if (rolePermissions.existsByRoleAndPermissionId(request.getRole(), request.getPermissionId())) throw new IllegalStateException("Permission is already assigned to this role");
         RolePermission assignment = new RolePermission();
         assignment.setRole(request.getRole());

@@ -92,7 +92,8 @@ public class AdmissionController {
     @PatchMapping("/applications/{id}/decision")
     public ResponseEntity<Map<String, Object>> decide(@PathVariable Long id,
                                                        @Valid @RequestBody AdmissionDecisionRequest request) {
-        return ResponseEntity.ok(toResponse(admissionService.decide(id, request)));
+        String actorUsername = SecurityContextHolder.getContext().getAuthentication().getName();
+        return ResponseEntity.ok(toResponse(admissionService.decide(id, request, actorUsername)));
     }
 
     @PostMapping("/applications/{id}/enroll")

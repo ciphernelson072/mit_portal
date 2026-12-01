@@ -55,19 +55,26 @@ public class JwtService {
 
     public String generateToken(String username, String role, int credentialVersion,
                                 boolean mfaRequired, boolean mfaVerified) {
+        return generateToken(username, role, credentialVersion, mfaRequired, mfaVerified, null);
+    }
+
+    public String generateToken(String username, String role, int credentialVersion,
+                                boolean mfaRequired, boolean mfaVerified, Long roleAssignmentId) {
         Date now = new Date();
         Date expiryDate = new Date(now.getTime() + expirationMs);
 
-        return Jwts.builder()
+        var builder = Jwts.builder()
                 .setSubject(username)
                 .claim("role", role)
                 .claim("credentialVersion", credentialVersion)
                 .claim("mfaRequired", mfaRequired)
                 .claim("mfaVerified", mfaVerified)
                 .setIssuedAt(now)
-                .setExpiration(expiryDate)
-                .signWith(signingKey, SignatureAlgorithm.HS256)
-                .compact();
+                .setExpiration(expiryDate);
+        if (roleAssignmentId != null) {
+            builder.claim("roleAssignmentId", roleAssignmentId);
+        }
+        return builder.signWith(signingKey, SignatureAlgorithm.HS256).compact();
     }
 
     public String generateMfaEnrollmentToken(String username, String role, int credentialVersion) {
@@ -100,6 +107,21 @@ public class JwtService {
 
     public String getRole(String token) {
         return parseClaims(token).get("role", String.class);
+    }
+
+    public Long getRoleAssignmentId(String token) {
+        Object value = parseClaims(token).get("roleAssignmentId");
+        if (value instanceof Number number) {
+            return number.longValue();
+        }
+        if (value instanceof String text) {
+            try {
+                return Long.parseLong(text);
+            } catch (NumberFormatException ignored) {
+                return null;
+            }
+        }
+        return null;
     }
 
     public Integer getCredentialVersion(String token) {

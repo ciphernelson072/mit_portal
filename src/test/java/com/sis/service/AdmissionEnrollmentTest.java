@@ -15,10 +15,12 @@ import com.sis.entity.StudentProgram;
 import com.sis.entity.User;
 import com.sis.repository.AcademicYearRepository;
 import com.sis.repository.AdmissionApplicationRepository;
+import com.sis.repository.AuditLogRepository;
 import com.sis.repository.ProgramRepository;
 import com.sis.repository.StudentProgramRepository;
 import com.sis.repository.StudentRepository;
 import com.sis.repository.StudentStatusHistoryRepository;
+import com.sis.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 
 import java.util.Optional;
@@ -41,12 +43,14 @@ class AdmissionEnrollmentTest {
     private final StudentRepository students = mock(StudentRepository.class);
     private final StudentProgramRepository studentPrograms = mock(StudentProgramRepository.class);
     private final StudentStatusHistoryRepository statusHistory = mock(StudentStatusHistoryRepository.class);
+    private final AuditLogRepository auditLogs = mock(AuditLogRepository.class);
+    private final UserRepository users = mock(UserRepository.class);
     private final AdminService adminService = mock(AdminService.class);
     private final AutomaticCourseAssignmentService automaticCourseAssignments =
             mock(AutomaticCourseAssignmentService.class);
     private final AdmissionService service = new AdmissionService(
             applications, programs, academicYears, students, studentPrograms, statusHistory,
-            adminService, automaticCourseAssignments);
+            adminService, automaticCourseAssignments, auditLogs, users);
 
     @Test
     void onlyEnrollsAnActiveStudentWhoseEmailMatchesTheAcceptedApplication() {

@@ -44,6 +44,16 @@ class TeacherAccessServiceTest {
         assertFalse(service.teachesStudentInCourse(42L, 11L));
     }
 
+    @Test
+    void systemAdministratorDoesNotInheritTeacherDataAccess() {
+        authenticate("admin", "ADMIN");
+
+        assertFalse(service.isOwnTeacher(10L));
+        assertFalse(service.teachesCourse(10L));
+        assertFalse(service.teachesStudent(42L));
+        assertFalse(service.teachesStudentInCourse(42L, 10L));
+    }
+
     private void authenticate(String username, String authority) {
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(username, "n/a",

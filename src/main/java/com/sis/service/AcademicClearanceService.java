@@ -2,7 +2,6 @@ package com.sis.service;
 
 import com.sis.entity.FinancialHold;
 import com.sis.entity.Student;
-import com.sis.repository.FeeRepository;
 import com.sis.repository.FinancialHoldRepository;
 import com.sis.repository.StudentRepository;
 import org.springframework.stereotype.Service;
@@ -16,30 +15,29 @@ import java.util.List;
 public class AcademicClearanceService {
 
     private final FinancialHoldRepository financialHoldRepository;
-    private final FeeRepository feeRepository;
+    private final FeeService feeService;
     private final StudentRepository studentRepository;
 
     public AcademicClearanceService(FinancialHoldRepository financialHoldRepository,
-                                   FeeRepository feeRepository,
+                                   FeeService feeService,
                                    StudentRepository studentRepository) {
         this.financialHoldRepository = financialHoldRepository;
-        this.feeRepository = feeRepository;
+        this.feeService = feeService;
         this.studentRepository = studentRepository;
     }
 
     @Transactional(readOnly = true)
     public boolean canStudentViewResults(Long studentId) {
-        if (studentId == null) {
-            return false;
-        }
-        if (financialHoldRepository.existsByStudentIdAndActiveTrue(studentId)) {
-            return false;
-        }
-        return !hasOutstandingFees(studentId);
+        return isFinanciallyCleared(studentId);
     }
 
     @Transactional(readOnly = true)
     public boolean canStudentRegister(Long studentId) {
+        return isFinanciallyCleared(studentId);
+    }
+
+    @Transactional(readOnly = true)
+    public boolean isFinanciallyCleared(Long studentId) {
         if (studentId == null) {
             return false;
         }
@@ -54,8 +52,9 @@ public class AcademicClearanceService {
         if (studentId == null) {
             return false;
         }
-        return feeRepository.findByStudentId(studentId).stream()
-                .anyMatch(fee -> !fee.isPaid() && fee.getAmount() != null && fee.getAmount().compareTo(BigDecimal.ZERO) > 0);
+        return feeService.getFeesForStudent(studentId).stream()
+                .anyMatch(fee -> fee.getBalance() == null
+                        || fee.getBalance().compareTo(BigDecimal.ZERO) > 0);
     }
 
     @Transactional(readOnly = true)

@@ -23,7 +23,7 @@ class PermissionSecurityTest {
     @Test
     void registrationSectionCatalogueRequiresStudentOrAcademicAccess() {
         for (String authority : List.of(
-                "STUDENT", "ADMIN", "TEACHER",
+                "STUDENT", "TEACHER",
                 "PERM_REGISTRATION_MANAGE", "PERM_ACADEMIC_OPS_MANAGE")) {
             SecurityContextHolder.getContext().setAuthentication(authentication(authority));
             assertTrue(permissionSecurity.canViewRegistrationSections(), authority);
@@ -34,7 +34,7 @@ class PermissionSecurityTest {
     }
 
     @Test
-    void institutionStructureManagementRequiresAdministrativeAuthorityOrExplicitPermission() {
+    void institutionStructureManagementRequiresRegistrarOrExplicitPermission() {
         SecurityContextHolder.getContext().setAuthentication(authentication("TEACHER"));
         assertFalse(permissionSecurity.canManageInstitutionStructure());
 
@@ -45,7 +45,7 @@ class PermissionSecurityTest {
         assertTrue(permissionSecurity.canManageInstitutionStructure());
 
         SecurityContextHolder.getContext().setAuthentication(authentication("ADMIN"));
-        assertTrue(permissionSecurity.canManageInstitutionStructure());
+        assertFalse(permissionSecurity.canManageInstitutionStructure());
     }
 
     @Test
@@ -53,6 +53,14 @@ class PermissionSecurityTest {
         SecurityContextHolder.getContext().setAuthentication(authentication("PERM_FINANCE_FEE_MANAGE"));
         assertTrue(permissionSecurity.canManageStudentFees());
         assertFalse(permissionSecurity.canConfirmPayments());
+
+        SecurityContextHolder.getContext().setAuthentication(authentication("ADMIN"));
+        assertFalse(permissionSecurity.canManageStudentFees());
+        assertFalse(permissionSecurity.canManageFinancialHolds());
+        assertFalse(permissionSecurity.canConfirmPayments());
+        assertFalse(permissionSecurity.canRefundPayments());
+        assertFalse(permissionSecurity.canReconcilePayments());
+        assertFalse(permissionSecurity.canApproveFeeWaivers());
     }
 
     @Test
@@ -65,21 +73,25 @@ class PermissionSecurityTest {
         assertFalse(permissionSecurity.canReviewGradeApprovals());
 
         SecurityContextHolder.getContext().setAuthentication(authentication("ADMIN"));
-        assertTrue(permissionSecurity.canReviewGradeApprovals());
+        assertFalse(permissionSecurity.canReviewGradeApprovals());
     }
 
     @Test
-    void onlyAdminCanApproveAndPublishFinalAcademicReports() {
+    void academicAndExamOfficersCanApproveOrPublishOnlyTheirAssignedDecisions() {
         for (String authority : List.of(
                 "PERM_HR_MANAGE", "PERM_REPORTS_APPROVE", "PERM_GRADE_APPROVAL_MANAGE",
-                "PERM_EXAM_RESULT_PUBLISH", "TEACHER")) {
+                "PERM_EXAM_RESULT_PUBLISH", "TEACHER", "ADMIN")) {
             SecurityContextHolder.getContext().setAuthentication(authentication(authority));
             assertFalse(permissionSecurity.canApproveStudentReports(), authority);
             assertFalse(permissionSecurity.canPublishExamResults(), authority);
         }
 
-        SecurityContextHolder.getContext().setAuthentication(authentication("ADMIN"));
+        SecurityContextHolder.getContext().setAuthentication(authentication("ACADEMIC_REGISTRAR"));
         assertTrue(permissionSecurity.canApproveStudentReports());
+        assertFalse(permissionSecurity.canPublishExamResults());
+
+        SecurityContextHolder.getContext().setAuthentication(authentication("EXAMINATION_OFFICER"));
+        assertFalse(permissionSecurity.canApproveStudentReports());
         assertTrue(permissionSecurity.canPublishExamResults());
     }
 
@@ -90,6 +102,9 @@ class PermissionSecurityTest {
 
         SecurityContextHolder.getContext().setAuthentication(authentication("TEACHER"));
         assertFalse(permissionSecurity.canManageEmailCampaigns());
+
+        SecurityContextHolder.getContext().setAuthentication(authentication("ADMIN"));
+        assertTrue(permissionSecurity.canManageEmailCampaigns());
     }
 
     @Test

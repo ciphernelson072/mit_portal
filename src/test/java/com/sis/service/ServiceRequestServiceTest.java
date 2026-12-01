@@ -110,7 +110,7 @@ class ServiceRequestServiceTest {
         student.setFullName("Student Name");
         ServiceRequest request = new ServiceRequest(student, requester, "SUPPORT", "Help", "Need help");
         request.setStatus("OPEN");
-        when(requests.findById(81L)).thenReturn(java.util.Optional.of(request));
+        when(requests.findByIdForUpdate(81L)).thenReturn(java.util.Optional.of(request));
         when(requests.save(any(ServiceRequest.class))).thenAnswer(invocation -> invocation.getArgument(0));
         User admin = new User("admin", "n/a", Role.ADMIN);
         admin.setId(3L);
@@ -118,6 +118,7 @@ class ServiceRequestServiceTest {
 
         service.updateStatus(81L, "IN_PROGRESS", "admin").orElseThrow();
 
+        verify(requests).findByIdForUpdate(81L);
         verify(events).save(argThat(event -> "STATUS_CHANGED".equals(event.getEventType())
                 && "OPEN".equals(event.getFromStatus())
                 && "IN_PROGRESS".equals(event.getToStatus())
@@ -136,13 +137,14 @@ class ServiceRequestServiceTest {
         student.setFullName("Student Name");
         ServiceRequest request = new ServiceRequest(student, new User("student", "n/a", Role.STUDENT),
                 "SUPPORT", "Help", "Need help");
-        when(requests.findById(83L)).thenReturn(java.util.Optional.of(request));
+        when(requests.findByIdForUpdate(83L)).thenReturn(java.util.Optional.of(request));
         ServiceRequestService service = new ServiceRequestService(
                 requests, mock(AuditLogRepository.class), notifications, mock(UserRepository.class),
                 events, mock(NotificationRecipientService.class));
 
         service.updateStatus(83L, "OPEN", "admin").orElseThrow();
 
+        verify(requests).findByIdForUpdate(83L);
         verify(requests, never()).save(any(ServiceRequest.class));
         verify(events, never()).save(any(ServiceRequestEvent.class));
         verify(notifications, never()).create(any(), any(), any());
@@ -162,7 +164,7 @@ class ServiceRequestServiceTest {
         Student student = new Student();
         student.setFullName("Student Name");
         ServiceRequest request = new ServiceRequest(student, requester, "SUPPORT", "Help", "Need help");
-        when(requests.findById(82L)).thenReturn(java.util.Optional.of(request));
+        when(requests.findByIdForUpdate(82L)).thenReturn(java.util.Optional.of(request));
         when(requests.save(any(ServiceRequest.class))).thenAnswer(invocation -> invocation.getArgument(0));
         User admin = new User("admin", "n/a", Role.ADMIN);
         admin.setId(3L);
@@ -173,6 +175,7 @@ class ServiceRequestServiceTest {
 
         ServiceRequestDto updated = service.updateAssignee(82L, 4L, "admin").orElseThrow();
 
+        verify(requests).findByIdForUpdate(82L);
         org.junit.jupiter.api.Assertions.assertEquals(4L, updated.getAssigneeId());
         org.junit.jupiter.api.Assertions.assertEquals("admin2", updated.getAssigneeUsername());
         org.junit.jupiter.api.Assertions.assertNotNull(updated.getAssignedAt());
@@ -211,7 +214,7 @@ class ServiceRequestServiceTest {
         ServiceRequest request = new ServiceRequest(new Student(), new User("student", "n/a", Role.STUDENT),
                 "SUPPORT", "Help", "Need help");
         request.setAssignedAdmin(previousAssignee);
-        when(requests.findById(91L)).thenReturn(java.util.Optional.of(request));
+        when(requests.findByIdForUpdate(91L)).thenReturn(java.util.Optional.of(request));
         when(requests.save(any(ServiceRequest.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(users.findById(5L)).thenReturn(java.util.Optional.of(nextAssignee));
         when(users.findByUsernameNormalized("admin3")).thenReturn(java.util.Optional.of(actor));

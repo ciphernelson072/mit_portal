@@ -75,9 +75,10 @@ test('teacher summary displays all metrics in a responsive card grid', () => {
 });
 
 test('pending actions and system status fail with retryable evidence', () => {
-  assert.match(adminScript, /Retry pending actions/);
+  assert.match(adminScript, /Refresh queue/);
   assert.match(adminScript, /System status could not be retrieved/);
-  assert.match(adminScript, /Partial queue totals: unable to load \$\{escapeHtml\(failedQueues\.join\(', '\)\)\}/);
+  assert.match(adminScript, /Partial queue data: unable to load \$\{escapeHtml\(failedQueues\.join\(', '\)\)\}/);
+  assert.match(adminScript, /pendingActionsRefreshing/);
 });
 
 test('admin API health changes are announced to assistive technology', () => {

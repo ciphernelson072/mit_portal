@@ -4,16 +4,13 @@ import com.sis.service.CustomUserDetailsService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.security.access.hierarchicalroles.RoleHierarchy;
-import org.springframework.security.access.hierarchicalroles.RoleHierarchyImpl;
-import org.springframework.security.access.expression.method.DefaultMethodSecurityExpressionHandler;
-import org.springframework.security.access.expression.method.MethodSecurityExpressionHandler;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.builders.AuthenticationManagerBuilder;
+import org.springframework.http.HttpMethod;
 
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.Cookie;
@@ -31,8 +28,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 
 /**
  * Central security configuration: authentication (JWT, stateless), password hashing
- * (BCrypt), CORS, and the three application roles - ADMIN, TEACHER, STUDENT
- * ({@link com.sis.entity.Role}).
+ * (BCrypt), CORS, and request-level access controls for the application's role assignments.
  * <p>
  * Coarse, path-based role rules live here as defense-in-depth; the authoritative,
  * fine-grained checks are the {@code @PreAuthorize} annotations on each controller
@@ -75,21 +71,6 @@ public class SecurityConfig {
         this.rateLimitFilter = rateLimitFilter;
         this.originValidationFilter = new OriginValidationFilter(Set.copyOf(Arrays.asList(allowedOrigins)));
     }
-
-    @Bean
-    public RoleHierarchy roleHierarchy() {
-        return RoleHierarchyImpl.fromHierarchy(
-                "ADMIN > TEACHER\n" +
-                "ADMIN > STUDENT"
-        );
-    }
-
-        @Bean
-        public static MethodSecurityExpressionHandler methodSecurityExpressionHandler(RoleHierarchy roleHierarchy) {
-                DefaultMethodSecurityExpressionHandler handler = new DefaultMethodSecurityExpressionHandler();
-                handler.setRoleHierarchy(roleHierarchy);
-                return handler;
-        }
 
         private static AuthorizationManager<RequestAuthorizationContext> hasExactAuthority(String authority) {
             return (authentication, context) -> {
@@ -138,8 +119,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // Public pages and APIs only. Dashboard shells are intentionally not
                         // globally open, so the server enforces the role gate before the UI
-                        // renders. The actual role override model is established by the
-                        // role hierarchy: ADMIN can supervise TEACHER and STUDENT access.
+                        // renders. Active role assignments are independent; no hierarchy
+                        // grants one institutional role another role's authorities.
                         .requestMatchers(
                                 "/api/auth/**",
                                 "/api/public/**",
@@ -161,24 +142,73 @@ public class SecurityConfig {
                         // Coarse role gates, kept in sync with (not a replacement for) each
                         // controller's own @PreAuthorize.
                         .requestMatchers("/api/admin/exam-permits/**")
-                        .hasAnyAuthority("ADMIN", "PERM_EXAM_PERMIT_MANAGE")
+                        .hasAnyAuthority("EXAMINATION_OFFICER", "PERM_EXAM_PERMIT_MANAGE")
                         .requestMatchers("/api/admin/grades/**")
-                        .hasAuthority("ADMIN")
+                        .hasAnyAuthority("HOD", "PERM_GRADE_APPROVAL", "PERM_GRADE_APPROVAL_MANAGE")
                         .requestMatchers("/api/admin/email/**")
                         .hasAnyAuthority("ADMIN", "PERM_EMAIL_CAMPAIGN_MANAGE")
-                        .requestMatchers("/api/admin/fees")
-                        .hasAnyAuthority("ADMIN", "PERM_FINANCE_FEE_MANAGE")
+                        .requestMatchers("/api/admin/users", "/api/admin/users/**")
+                        .hasAuthority("ADMIN")
+                        .requestMatchers("/api/admin/fees", "/api/admin/fees/**")
+                        .hasAnyAuthority("BURSAR", "PERM_FINANCE_FEE_MANAGE")
                         .requestMatchers("/api/admin/institution/**")
-                        .hasAnyAuthority("ADMIN", "PERM_ACADEMIC_OPS_MANAGE", "PERM_REGISTRATION_MANAGE")
+                        .hasAnyAuthority("ACADEMIC_REGISTRAR", "HOD", "PERM_ACADEMIC_OPS_MANAGE",
+                                "PERM_REGISTRATION_MANAGE")
+                        .requestMatchers("/api/admin/admissions/**")
+                        .hasAnyAuthority("ADMISSIONS_OFFICER", "PERM_ADMISSIONS_REVIEW")
+                        .requestMatchers(HttpMethod.POST, "/api/admin/students/admit")
+                        .hasAnyAuthority("ADMISSIONS_OFFICER", "PERM_ADMISSIONS_REVIEW")
+                        .requestMatchers(HttpMethod.PATCH,
+                                "/api/admin/students/*/programs/*/semester")
+                        .hasAuthority("ACADEMIC_REGISTRAR")
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/admin/students/*/transfer",
+                                "/api/admin/students/*/status",
+                                "/api/admin/students/*/calculate-cgpa")
+                        .hasAuthority("ACADEMIC_REGISTRAR")
+                        .requestMatchers(HttpMethod.PUT, "/api/admin/students/*")
+                        .hasAuthority("ACADEMIC_REGISTRAR")
+                        .requestMatchers(HttpMethod.DELETE, "/api/admin/students/*")
+                        .hasAuthority("ACADEMIC_REGISTRAR")
+                        .requestMatchers(HttpMethod.POST, "/api/admin/students/*/restore")
+                        .hasAuthority("ACADEMIC_REGISTRAR")
+                        .requestMatchers(HttpMethod.POST, "/api/admin/teachers/hire")
+                        .hasAuthority("ACADEMIC_REGISTRAR")
+                        .requestMatchers(HttpMethod.PUT, "/api/admin/teachers/*")
+                        .hasAuthority("ACADEMIC_REGISTRAR")
+                        .requestMatchers(HttpMethod.DELETE, "/api/admin/teachers/*")
+                        .hasAuthority("ACADEMIC_REGISTRAR")
+                        .requestMatchers(HttpMethod.POST, "/api/admin/teachers/*/restore")
+                        .hasAuthority("ACADEMIC_REGISTRAR")
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/admin/students", "/api/admin/students/**",
+                                "/api/admin/teachers", "/api/admin/teachers/**")
+                        .hasAnyAuthority("ADMIN", "ACADEMIC_REGISTRAR")
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/admin/course-categories", "/api/admin/course-categories/**",
+                                "/api/admin/courses", "/api/admin/courses/**",
+                                "/api/admin/course-units", "/api/admin/course-units/**")
+                        .hasAuthority("ACADEMIC_REGISTRAR")
+                        .requestMatchers(HttpMethod.PUT,
+                                "/api/admin/course-categories/**",
+                                "/api/admin/courses/**",
+                                "/api/admin/course-units/**")
+                        .hasAuthority("ACADEMIC_REGISTRAR")
+                        .requestMatchers(HttpMethod.DELETE, "/api/admin/course-categories/**")
+                        .hasAuthority("ACADEMIC_REGISTRAR")
+                        .requestMatchers("/api/admin/scholarships/**")
+                        .hasAuthority("BURSAR")
+                        .requestMatchers("/api/admin/courses/*/assessment-components")
+                        .hasAuthority("ACADEMIC_REGISTRAR")
                         .requestMatchers("/api/admin/system/**")
                         .hasAnyAuthority("ADMIN", "PERM_PORTAL_SETTINGS_MANAGE")
                         .requestMatchers("/api/admin/**").hasAuthority("ADMIN")
                         .requestMatchers("/api/teacher/**")
-                        .hasAnyAuthority("ADMIN", "TEACHER", "PERM_ACADEMIC_OPS_MANAGE")
+                        .hasAnyAuthority("TEACHER", "HOD", "PERM_ACADEMIC_OPS_MANAGE")
                         .requestMatchers("/api/student/requests/admin/**")
                         .hasAnyAuthority("ADMIN", "PERM_SERVICE_REQUEST_MANAGE")
-                        .requestMatchers("/api/student/requests/**").hasAnyAuthority("ADMIN", "STUDENT", "TEACHER")
-                        .requestMatchers("/api/student/**").hasAnyAuthority("ADMIN", "STUDENT")
+                        .requestMatchers("/api/student/requests/**").hasAnyAuthority("STUDENT", "TEACHER")
+                        .requestMatchers("/api/student/**").hasAuthority("STUDENT")
                         .requestMatchers("/api/files/admin/list", "/api/files/delete")
                         .hasAnyAuthority("ADMIN", "PERM_PORTAL_SETTINGS_MANAGE")
                         .requestMatchers("/api/files/**").hasAnyAuthority("ADMIN", "STUDENT", "TEACHER", "PERM_PORTAL_SETTINGS_MANAGE")
@@ -193,7 +223,7 @@ public class SecurityConfig {
                                 "/support-tickets.html")
                         .access(hasExactAuthority("STUDENT"))
                         .requestMatchers("/admin-dashboard.html").hasAuthority("ADMIN")
-                        .requestMatchers("/teacher-dashboard.html").hasAnyAuthority("ADMIN", "TEACHER")
+                        .requestMatchers("/teacher-dashboard.html").hasAuthority("TEACHER")
                         .requestMatchers("/operations.html").hasAnyAuthority("ADMIN", "TEACHER", "STUDENT")
                         .requestMatchers("/file-management.html").hasAnyAuthority("ADMIN", "PERM_PORTAL_SETTINGS_MANAGE")
                         .anyRequest().authenticated()

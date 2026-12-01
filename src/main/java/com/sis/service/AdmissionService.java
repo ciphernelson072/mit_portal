@@ -12,6 +12,7 @@ import com.sis.dto.EnrollAdmissionRequest;
 import com.sis.entity.AcademicYear;
 import com.sis.entity.AdmissionApplication;
 import com.sis.entity.AdmissionApplicationStatus;
+import com.sis.entity.AuditLog;
 import com.sis.entity.Program;
 import com.sis.entity.Student;
 import com.sis.entity.StudentLifecycleStatus;
@@ -19,10 +20,12 @@ import com.sis.entity.StudentProgram;
 import com.sis.entity.StudentStatusHistory;
 import com.sis.repository.AcademicYearRepository;
 import com.sis.repository.AdmissionApplicationRepository;
+import com.sis.repository.AuditLogRepository;
 import com.sis.repository.ProgramRepository;
 import com.sis.repository.StudentProgramRepository;
 import com.sis.repository.StudentRepository;
 import com.sis.repository.StudentStatusHistoryRepository;
+import com.sis.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,12 +50,15 @@ public class AdmissionService {
     private final StudentStatusHistoryRepository statusHistory;
     private final AdminService adminService;
     private final AutomaticCourseAssignmentService automaticCourseAssignments;
+    private final AuditLogRepository auditLogs;
+    private final UserRepository users;
     private final SecureRandom secureRandom = new SecureRandom();
 
     public AdmissionService(AdmissionApplicationRepository applications, ProgramRepository programs,
                             AcademicYearRepository academicYears, StudentRepository students,
                             StudentProgramRepository studentPrograms, StudentStatusHistoryRepository statusHistory,
-                            AdminService adminService, AutomaticCourseAssignmentService automaticCourseAssignments) {
+                            AdminService adminService, AutomaticCourseAssignmentService automaticCourseAssignments,
+                            AuditLogRepository auditLogs, UserRepository users) {
         this.applications = applications;
         this.programs = programs;
         this.academicYears = academicYears;
@@ -61,6 +67,8 @@ public class AdmissionService {
         this.statusHistory = statusHistory;
         this.adminService = adminService;
         this.automaticCourseAssignments = automaticCourseAssignments;
+        this.auditLogs = auditLogs;
+        this.users = users;
     }
 
     public AdmissionApplication submit(AdmissionApplicationRequest request) {
@@ -109,8 +117,8 @@ public class AdmissionService {
         return Set.copyOf(applications.findEnrolledApplicationIds());
     }
 
-    public AdmissionApplication decide(Long id, AdmissionDecisionRequest request) {
-        AdmissionApplication application = applications.findByIdWithProgramAndAcademicYear(id)
+    public AdmissionApplication decide(Long id, AdmissionDecisionRequest request, String actorUsername) {
+        AdmissionApplication application = applications.findByIdForDecisionWithProgramAndAcademicYear(id)
                 .orElseThrow(() -> new IllegalArgumentException("Application not found"));
         if (application.getStatus() == AdmissionApplicationStatus.ACCEPTED
                 || application.getStatus() == AdmissionApplicationStatus.REJECTED
@@ -121,10 +129,17 @@ public class AdmissionService {
                 && request.getStatus() != AdmissionApplicationStatus.REJECTED) {
             throw new IllegalArgumentException("Decision must be ACCEPTED or REJECTED");
         }
+        var actor = users.findByUsernameIgnoreCase(actorUsername == null ? "" : actorUsername.trim())
+                .orElseThrow(() -> new IllegalStateException("Decision actor could not be resolved for audit."));
+        AdmissionApplicationStatus previousStatus = application.getStatus();
         application.setStatus(request.getStatus());
         application.setReviewerNotes(request.getReviewerNotes());
         application.setDecidedAt(LocalDateTime.now());
-        return applications.save(application);
+        AdmissionApplication saved = applications.save(application);
+        auditLogs.save(new AuditLog(actor.getId(), "ADMISSION_APPLICATION_DECIDED",
+                "Application " + application.getApplicationNumber() + " decision changed from "
+                        + previousStatus + " to " + request.getStatus()));
+        return saved;
     }
 
     @Transactional(readOnly = true)

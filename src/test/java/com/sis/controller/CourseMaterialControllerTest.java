@@ -37,23 +37,18 @@ class CourseMaterialControllerTest {
     }
 
     @Test
-    void administratorCanUploadMaterialToAnyCourse() throws Exception {
+    void administratorCannotUploadMaterialToAnyCourse() throws Exception {
         authenticate("admin", "ADMIN");
         User administrator = user("admin", Role.ADMIN);
         Course course = course(7L);
         when(schoolService.getUserByUsername("admin")).thenReturn(Optional.of(administrator));
         when(schoolService.getCourseById(7L)).thenReturn(Optional.of(course));
-        when(fileUploadService.uploadCourseMaterial(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(7L)))
-                .thenReturn("materials/7/item.pdf");
-        CourseMaterialDto created = new CourseMaterialDto();
-        when(schoolService.createMaterial(course, "Guide", "Description",
-                "materials/7/item.pdf", administrator)).thenReturn(created);
-
         var response = controller.createMaterial(7L, "Guide", "Description",
                 new MockMultipartFile("file", "guide.pdf", "application/pdf", new byte[]{1}));
 
-        assertThat(response.getStatusCode().value()).isEqualTo(201);
-        assertThat(response.getBody()).isSameAs(created);
+        assertThat(response.getStatusCode().value()).isEqualTo(403);
+        verify(fileUploadService, never()).uploadCourseMaterial(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
         verify(schoolService, never()).teacherOwnsCourse("admin", course);
     }
 

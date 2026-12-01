@@ -79,7 +79,22 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
             try {
-                UserDetails userDetails = userDetailsService.loadUserByUsername(username);
+                Long roleAssignmentId = jwtService.getRoleAssignmentId(token);
+                boolean mfaEnrollmentToken = jwtService.isMfaEnrollmentToken(token);
+                if (roleAssignmentId == null && !mfaEnrollmentToken) {
+                    expireAuthCookies(response);
+                    filterChain.doFilter(request, response);
+                    return;
+                }
+                UserDetails userDetails = roleAssignmentId == null
+                        ? userDetailsService.loadUserByUsername(username)
+                        : userDetailsService.loadUserByUsernameAndAssignment(
+                                username, roleAssignmentId, jwtService.getRole(token));
+                if (userDetails == null) {
+                    expireAuthCookies(response);
+                    filterChain.doFilter(request, response);
+                    return;
+                }
                 Integer tokenCredentialVersion = jwtService.getCredentialVersion(token);
                 boolean credentialsAreCurrent = tokenCredentialVersion != null
                         && userDetailsService.getCredentialVersion(username)

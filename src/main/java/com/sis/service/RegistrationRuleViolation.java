@@ -17,6 +17,7 @@ public class RegistrationRuleViolation extends IllegalStateException {
         NO_ACTIVE_PROGRAM,
         COURSE_NOT_IN_CURRICULUM,
         FINANCIAL_HOLD,
+        FINANCIAL_CLEARANCE_REQUIRED,
         ALREADY_REGISTERED,
         TIMETABLE_CONFLICT,
         PREREQUISITE_NOT_COMPLETED,

@@ -19,10 +19,16 @@ public class MfaPolicy {
     }
 
     public boolean isPrivileged(User user) {
-        if (user.getRole() == Role.ADMIN) {
+        return isPrivilegedRole(user.getRole());
+    }
+
+    public boolean isPrivilegedRole(Role role) {
+        if (role == Role.ADMIN || role == Role.BURSAR || role == Role.ACADEMIC_REGISTRAR
+                || role == Role.ADMISSIONS_OFFICER || role == Role.EXAMINATION_OFFICER
+                || role == Role.HOD) {
             return true;
         }
-        return rolePermissionRepository.findByRole(user.getRole()).stream()
+        return rolePermissionRepository.findByRole(role).stream()
                 .map(RolePermission::getPermission)
                 .filter(permission -> Boolean.TRUE.equals(permission.getActive()))
                 .anyMatch(permission -> isFinancePermission(permission.getCode()));
@@ -32,6 +38,11 @@ public class MfaPolicy {
         return authorities.stream()
                 .map(GrantedAuthority::getAuthority)
                 .anyMatch(authority -> "ADMIN".equals(authority)
+                        || "BURSAR".equals(authority)
+                        || "ACADEMIC_REGISTRAR".equals(authority)
+                        || "ADMISSIONS_OFFICER".equals(authority)
+                        || "EXAMINATION_OFFICER".equals(authority)
+                        || "HOD".equals(authority)
                         || authority.startsWith("PERM_FINANCE_"));
     }
 

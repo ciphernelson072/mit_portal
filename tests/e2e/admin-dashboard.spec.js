@@ -40,11 +40,14 @@ test('admin dashboard cards and modules fit their content', async ({ page }) => 
   await expect(dashboard).toHaveCSS('overflow-y', 'visible');
   await expect(dashboard.locator('.dashboard-grid')).toHaveCSS('align-items', 'start');
 
+  const queueTable = page.locator('#pendingActionsTable');
+  await expect(queueTable.getByRole('columnheader', { name: 'Responsible team / owner' })).toBeVisible();
+  await expect(queueTable.getByRole('columnheader', { name: 'Deadline' })).toBeVisible();
+  const queueScroller = page.getByRole('region', { name: 'Operational action queue' });
+  await expect(queueScroller).toHaveAttribute('tabindex', '0');
   const queueAction = page.locator('#pendingActionsList button').first();
   await expect(queueAction).toBeVisible();
-  await expect(queueAction).toHaveCSS('border-top-width', '0px');
-  await expect(queueAction.locator('.task-title')).toHaveCSS('display', 'block');
-  await expect(queueAction.locator('.task-info > span').nth(1)).toHaveCSS('display', 'block');
+  await expect(queueAction).toHaveText('Open review');
 
   await page.setViewportSize({ width: 768, height: 844 });
   const tabletColumns = await dashboard.locator('.stats-grid').evaluate(
@@ -67,6 +70,13 @@ test('admin dashboard cards and modules fit their content', async ({ page }) => 
   expect(phoneCardColumns).toBe(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await expect(page.locator('#backupHealthStatusDetail')).toBeVisible();
+  const mobileQueueLayout = await queueScroller.evaluate(region => ({
+    clientWidth: region.clientWidth,
+    scrollWidth: region.scrollWidth,
+    overflowX: getComputedStyle(region).overflowX,
+  }));
+  expect(mobileQueueLayout.scrollWidth).toBeGreaterThan(mobileQueueLayout.clientWidth);
+  expect(mobileQueueLayout.overflowX).toBe('auto');
 
   await page.setViewportSize({ width: 1280, height: 844 });
   await page.locator('.role-sidebar [data-module="grades"]').click();

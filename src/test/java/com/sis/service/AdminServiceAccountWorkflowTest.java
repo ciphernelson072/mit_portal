@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.Optional;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -66,7 +67,20 @@ class AdminServiceAccountWorkflowTest {
 
         assertThatThrownBy(() -> service.createUser(request))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("managed workflows");
+                .hasMessageContaining("approved role assignment");
+        verify(users, org.mockito.Mockito.never()).save(any(User.class));
+    }
+
+    @Test
+    void institutionalStaffRolesCannotBeCreatedWithoutApprovedAssignment() {
+        CreateUserRequest request = new CreateUserRequest();
+        request.setUsername("registrar-account");
+        request.setPassword("secret12");
+        request.setRole(Role.ACADEMIC_REGISTRAR);
+
+        assertThatThrownBy(() -> service.createUser(request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("approved role assignment");
         verify(users, org.mockito.Mockito.never()).save(any(User.class));
     }
 
@@ -115,35 +129,71 @@ class AdminServiceAccountWorkflowTest {
     }
 
     @Test
-    void studentRoleRequiresAnExistingStudentProfile() {
+    void directRoleChangesRequireApprovedRoleAssignmentRequest() {
         User user = new User("account", "encoded", Role.ADMIN);
         user.setId(9L);
         when(users.findById(9L)).thenReturn(Optional.of(user));
-        when(users.countByRoleAndIsActive(Role.ADMIN, true)).thenReturn(2L);
-        when(students.findByUserId(9L)).thenReturn(Optional.empty());
         UpdateUserRequest request = new UpdateUserRequest();
         request.setRole(Role.STUDENT);
 
         assertThatThrownBy(() -> service.updateUser(9L, request))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("no student profile");
+                .hasMessageContaining("approved role assignment");
     }
 
     @Test
-    void changingToStudentRoleRequiresPasswordChangeAtNextLogin() {
+    void directRoleChangeDoesNotMutateTheLegacyRoleOrRevokeSessions() {
         User user = new User("account", "encoded", Role.ADMIN);
         user.setId(9L);
         when(users.findById(9L)).thenReturn(Optional.of(user));
-        when(users.countByRoleAndIsActive(Role.ADMIN, true)).thenReturn(2L);
-        when(students.findByUserId(9L)).thenReturn(Optional.of(new Student()));
-        when(users.save(user)).thenReturn(user);
         UpdateUserRequest request = new UpdateUserRequest();
         request.setRole(Role.STUDENT);
 
-        service.updateUser(9L, request);
+        assertThatThrownBy(() -> service.updateUser(9L, request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("approved role assignment");
 
-        assertThat(user.getRole()).isEqualTo(Role.STUDENT);
-        assertThat(user.isPasswordChangeRequired()).isTrue();
-        verify(refreshTokens).revokeAllForUser(9L);
+        assertThat(user.getRole()).isEqualTo(Role.ADMIN);
+        assertThat(user.isPasswordChangeRequired()).isFalse();
+        verify(refreshTokens, org.mockito.Mockito.never()).revokeAllForUser(9L);
+    }
+
+    @Test
+    void managedStudentAndTeacherAccountsCannotBeMutatedThroughGenericUpdate() {
+        for (Role role : List.of(Role.STUDENT, Role.TEACHER)) {
+            User user = new User(role.name().toLowerCase(), "encoded", role);
+            user.setId(role == Role.STUDENT ? 10L : 11L);
+            when(users.findById(user.getId())).thenReturn(Optional.of(user));
+
+            assertThatThrownBy(() -> service.updateUser(user.getId(), new UpdateUserRequest()))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("managed workflows");
+        }
+    }
+
+    @Test
+    void managedStudentAndTeacherAccountsCannotBeDeactivatedGenerically() {
+        for (Role role : List.of(Role.STUDENT, Role.TEACHER)) {
+            User user = new User(role.name().toLowerCase(), "encoded", role);
+            user.setId(role == Role.STUDENT ? 12L : 13L);
+            when(users.findById(user.getId())).thenReturn(Optional.of(user));
+
+            assertThatThrownBy(() -> service.removeUser(user.getId()))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("managed workflows");
+        }
+    }
+
+    @Test
+    void managedStudentAndTeacherAccountsCannotBeRestoredGenerically() {
+        for (Role role : List.of(Role.STUDENT, Role.TEACHER)) {
+            User user = new User(role.name().toLowerCase(), "encoded", role);
+            user.setId(role == Role.STUDENT ? 14L : 15L);
+            when(users.findById(user.getId())).thenReturn(Optional.of(user));
+
+            assertThatThrownBy(() -> service.restoreUser(user.getId()))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("managed workflows");
+        }
     }
 }

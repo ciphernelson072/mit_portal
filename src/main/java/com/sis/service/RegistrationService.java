@@ -27,7 +27,7 @@ public class RegistrationService {
     private final CurriculumCourseRepository curriculumCourses;
     private final CoursePrerequisiteRepository prerequisites;
     private final GradeRepository grades;
-    private final FinancialHoldService financialHolds;
+    private final AcademicClearanceService academicClearance;
     private final TimetableEntryRepository timetableEntries;
 
     public RegistrationService(CourseSectionRepository sections, CourseRegistrationRepository registrations,
@@ -35,7 +35,7 @@ public class RegistrationService {
                                StudentRepository students, StudentProgramRepository studentPrograms,
                                CurriculumCourseRepository curriculumCourses,
                                CoursePrerequisiteRepository prerequisites, GradeRepository grades,
-                               FinancialHoldService financialHolds,
+                               AcademicClearanceService academicClearance,
                                TimetableEntryRepository timetableEntries) {
         this.sections = sections;
         this.registrations = registrations;
@@ -46,7 +46,7 @@ public class RegistrationService {
         this.curriculumCourses = curriculumCourses;
         this.prerequisites = prerequisites;
         this.grades = grades;
-        this.financialHolds = financialHolds;
+        this.academicClearance = academicClearance;
         this.timetableEntries = timetableEntries;
     }
 
@@ -201,9 +201,13 @@ public class RegistrationService {
             throw new RegistrationRuleViolation(RegistrationRuleViolation.Rule.COURSE_NOT_IN_CURRICULUM,
                     "Course is not part of the student's active program curriculum");
         }
-        if (financialHolds.hasActiveHold(student.getId())) {
+        if (academicClearance.hasActiveFinancialHold(student.getId())) {
             throw new RegistrationRuleViolation(RegistrationRuleViolation.Rule.FINANCIAL_HOLD,
                     "Registration is blocked by an active financial hold");
+        }
+        if (academicClearance.hasOutstandingFees(student.getId())) {
+            throw new RegistrationRuleViolation(RegistrationRuleViolation.Rule.FINANCIAL_CLEARANCE_REQUIRED,
+                    "Registration requires full financial clearance");
         }
         Teacher teacher = section.getCourse().getTeacher();
         if (teacher == null || teacher.getUser() == null || !Boolean.TRUE.equals(teacher.getUser().getIsActive())) {

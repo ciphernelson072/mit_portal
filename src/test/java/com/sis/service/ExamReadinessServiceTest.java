@@ -17,10 +17,10 @@ import static org.mockito.Mockito.when;
 class ExamReadinessServiceTest {
     private final ExamRepository exams = mock(ExamRepository.class);
     private final AttendanceRepository attendance = mock(AttendanceRepository.class);
-    private final FinancialHoldService financialHolds = mock(FinancialHoldService.class);
+    private final AcademicClearanceService academicClearance = mock(AcademicClearanceService.class);
     private final SchoolService schoolService = mock(SchoolService.class);
     private final ExamReadinessService service =
-            new ExamReadinessService(exams, attendance, financialHolds, schoolService);
+            new ExamReadinessService(exams, attendance, academicClearance, schoolService);
 
     @Test
     void reportsAttendanceAndFinancialWarningsWithoutBlockingPermitReadiness() {
@@ -32,7 +32,8 @@ class ExamReadinessServiceTest {
         when(exams.findById(12L)).thenReturn(Optional.of(exam));
         when(schoolService.studentEnrolledInCourse(21L, 5L)).thenReturn(true);
         when(attendance.findByStudentIdAndCourseId(21L, 5L)).thenReturn(List.of(present, absent));
-        when(financialHolds.hasActiveHold(21L)).thenReturn(true);
+        when(academicClearance.hasActiveFinancialHold(21L)).thenReturn(true);
+        when(academicClearance.hasOutstandingFees(21L)).thenReturn(false);
 
         var result = service.assess(21L, 12L);
 
@@ -48,13 +49,28 @@ class ExamReadinessServiceTest {
         when(exams.findById(12L)).thenReturn(Optional.of(exam()));
         when(schoolService.studentEnrolledInCourse(21L, 5L)).thenReturn(true);
         when(attendance.findByStudentIdAndCourseId(21L, 5L)).thenReturn(List.of());
-        when(financialHolds.hasActiveHold(21L)).thenReturn(false);
+        when(academicClearance.hasActiveFinancialHold(21L)).thenReturn(false);
+        when(academicClearance.hasOutstandingFees(21L)).thenReturn(false);
 
         var result = service.assess(21L, 12L);
 
         assertThat(result.hasAttendanceRecords()).isFalse();
         assertThat(result.belowAttendanceThreshold()).isFalse();
         assertThat(result.warnings()).containsExactly("Attendance has not yet been recorded for this course.");
+    }
+
+    @Test
+    void warnsWhenOutstandingFeesPreventExamPermitApproval() {
+        when(exams.findById(12L)).thenReturn(Optional.of(exam()));
+        when(schoolService.studentEnrolledInCourse(21L, 5L)).thenReturn(true);
+        when(attendance.findByStudentIdAndCourseId(21L, 5L)).thenReturn(List.of());
+        when(academicClearance.hasActiveFinancialHold(21L)).thenReturn(false);
+        when(academicClearance.hasOutstandingFees(21L)).thenReturn(true);
+
+        var result = service.assess(21L, 12L);
+
+        assertThat(result.warnings()).contains(
+                "Outstanding fees require full financial clearance before the exam permit can be approved.");
     }
 
     private Exam exam() {

@@ -1,13 +1,16 @@
 package com.sis.service;
 
 import com.sis.dto.CreatePermissionRequest;
+import com.sis.dto.AssignPermissionRequest;
 import com.sis.repository.AuditLogRepository;
 import com.sis.repository.PermissionRepository;
 import com.sis.repository.RolePermissionRepository;
 import com.sis.repository.UserRepository;
+import com.sis.repository.UserRoleAssignmentRepository;
 import com.sis.entity.Permission;
 import com.sis.entity.Role;
 import com.sis.entity.RolePermission;
+import com.sis.entity.UserRoleAssignment;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -40,10 +43,64 @@ class PermissionServiceTest {
     }
 
     @Test
+    void cannotGrantDelegatedPermissionsToSystemAdminRole() {
+        AssignPermissionRequest request = new AssignPermissionRequest();
+        request.setRole(Role.ADMIN);
+        request.setPermissionId(1L);
+
+        assertThatThrownBy(() -> service.assign(request, "admin"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("System Admin role");
+
+        verify(assignments, never()).save(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void legacyDelegatedPermissionsAreNotLoadedForSystemAdmin() {
+        UserRepository users = mock(UserRepository.class);
+        RolePermissionRepository assignments = mock(RolePermissionRepository.class);
+        UserRoleAssignmentRepository roleAssignments = mock(UserRoleAssignmentRepository.class);
+        CustomUserDetailsService details = new CustomUserDetailsService(
+                users, assignments, roleAssignments);
+        com.sis.entity.User user = new com.sis.entity.User("admin", "encoded", Role.ADMIN);
+        user.setId(42L);
+        when(users.findByUsernameIgnoreCase("admin")).thenReturn(java.util.Optional.of(user));
+        when(roleAssignments.findByUserIdAndActiveTrueOrderByRoleAscScopeTypeAscScopeIdAsc(42L))
+                .thenReturn(List.of());
+
+        var authorities = details.loadUserByUsername("admin").getAuthorities();
+
+        assertThat(authorities).extracting("authority")
+                .contains("ADMIN")
+                .doesNotContain("PERM_FINANCE_RECONCILIATION");
+        verify(assignments, never()).findByRole(Role.ADMIN);
+    }
+
+    @Test
+    void rejectsAuthenticationForLegacyAdminWithAnActiveBusinessRole() {
+        UserRepository users = mock(UserRepository.class);
+        UserRoleAssignmentRepository roleAssignments = mock(UserRoleAssignmentRepository.class);
+        CustomUserDetailsService details = new CustomUserDetailsService(
+                users, mock(RolePermissionRepository.class), roleAssignments);
+        com.sis.entity.User user = new com.sis.entity.User("admin", "encoded", Role.ADMIN);
+        user.setId(42L);
+        UserRoleAssignment bursar = mock(UserRoleAssignment.class);
+        when(bursar.getRole()).thenReturn(Role.BURSAR);
+        when(users.findByUsernameIgnoreCase("admin")).thenReturn(java.util.Optional.of(user));
+        when(roleAssignments.findByUserIdAndActiveTrueOrderByRoleAscScopeTypeAscScopeIdAsc(42L))
+                .thenReturn(List.of(bursar));
+
+        assertThatThrownBy(() -> details.loadUserByUsername("admin"))
+                .isInstanceOf(org.springframework.security.core.userdetails.UsernameNotFoundException.class)
+                .hasMessageContaining("cannot hold");
+    }
+
+    @Test
     void legacyRoleAliasPermissionsAreNotLoadedAsDelegatedAuthorities() {
         UserRepository users = mock(UserRepository.class);
         RolePermissionRepository assignments = mock(RolePermissionRepository.class);
-        CustomUserDetailsService details = new CustomUserDetailsService(users, assignments);
+        CustomUserDetailsService details = new CustomUserDetailsService(
+                users, assignments, mock(UserRoleAssignmentRepository.class));
         com.sis.entity.User user = new com.sis.entity.User("teacher", "encoded", Role.TEACHER);
         Permission adminAlias = permission("ADMIN");
         Permission validPermission = permission("ATTENDANCE_MANAGE");
@@ -56,6 +113,49 @@ class PermissionServiceTest {
         assertThat(authorities).extracting("authority")
                 .contains("TEACHER", "PERM_ATTENDANCE_MANAGE")
                 .doesNotContain("PERM_ADMIN");
+    }
+
+    @Test
+    void accessTokenRoleAssignmentOverridesLegacyPrimaryRole() {
+        UserRepository users = mock(UserRepository.class);
+        RolePermissionRepository assignments = mock(RolePermissionRepository.class);
+        UserRoleAssignmentRepository roleAssignments = mock(UserRoleAssignmentRepository.class);
+        CustomUserDetailsService details = new CustomUserDetailsService(users, assignments, roleAssignments);
+        com.sis.entity.User user = new com.sis.entity.User("staff", "encoded", Role.STUDENT);
+        user.setId(42L);
+        UserRoleAssignment bursar = mock(UserRoleAssignment.class);
+        when(bursar.getRole()).thenReturn(Role.BURSAR);
+        when(bursar.getScopeType()).thenReturn("GLOBAL");
+        when(bursar.getScopeId()).thenReturn(0L);
+        when(users.findByUsernameIgnoreCase("staff")).thenReturn(java.util.Optional.of(user));
+        when(roleAssignments.findByIdAndUserIdAndActiveTrue(9L, 42L))
+                .thenReturn(java.util.Optional.of(bursar));
+        when(assignments.findByRole(Role.BURSAR)).thenReturn(List.of(assignment(permission("FINANCE_RECONCILIATION"))));
+
+        var authorities = details.loadUserByUsernameAndAssignment("staff", 9L, "BURSAR").getAuthorities();
+
+        assertThat(authorities).extracting("authority")
+                .contains("BURSAR", "SCOPE_TYPE_GLOBAL", "SCOPE_ID_0", "PERM_FINANCE_RECONCILIATION")
+                .doesNotContain("STUDENT");
+    }
+
+    @Test
+    void refusesAssignmentThatDoesNotMatchTheSignedRoleClaim() {
+        UserRepository users = mock(UserRepository.class);
+        RolePermissionRepository permissions = mock(RolePermissionRepository.class);
+        UserRoleAssignmentRepository roleAssignments = mock(UserRoleAssignmentRepository.class);
+        CustomUserDetailsService details = new CustomUserDetailsService(users, permissions, roleAssignments);
+        com.sis.entity.User user = new com.sis.entity.User("staff", "encoded", Role.STUDENT);
+        user.setId(42L);
+        UserRoleAssignment assignment = mock(UserRoleAssignment.class);
+        when(assignment.getRole()).thenReturn(Role.BURSAR);
+        when(users.findByUsernameIgnoreCase("staff")).thenReturn(java.util.Optional.of(user));
+        when(roleAssignments.findByIdAndUserIdAndActiveTrue(9L, 42L))
+                .thenReturn(java.util.Optional.of(assignment));
+
+        assertThatThrownBy(() -> details.loadUserByUsernameAndAssignment("staff", 9L, "ADMIN"))
+                .isInstanceOf(org.springframework.security.core.userdetails.UsernameNotFoundException.class)
+                .hasMessageContaining("does not match");
     }
 
     private Permission permission(String code) {

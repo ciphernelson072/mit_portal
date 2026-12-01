@@ -11,58 +11,58 @@ import java.util.Locale;
 public class PermissionSecurity {
 
     public boolean canManageFinancialHolds() {
-        return hasAnyAuthority("ADMIN", "FINANCE_HOLD_MANAGE", "PERM_FINANCE_HOLD_MANAGE");
+        return hasAnyAuthority("BURSAR", "FINANCE_HOLD_MANAGE", "PERM_FINANCE_HOLD_MANAGE");
     }
 
     public boolean canManageStudentFees() {
-        return hasAnyAuthority("ADMIN", "FINANCE_FEE_MANAGE", "PERM_FINANCE_FEE_MANAGE");
+        return hasAnyAuthority("BURSAR", "FINANCE_FEE_MANAGE", "PERM_FINANCE_FEE_MANAGE");
     }
 
     public boolean canConfirmPayments() {
-        return hasAnyAuthority("ADMIN", "FINANCE_PAYMENT_CONFIRM", "PERM_FINANCE_PAYMENT_CONFIRM");
+        return hasAnyAuthority("BURSAR", "FINANCE_PAYMENT_CONFIRM", "PERM_FINANCE_PAYMENT_CONFIRM");
     }
 
     public boolean canRefundPayments() {
-        return hasAnyAuthority("ADMIN", "FINANCE_REFUND", "PERM_FINANCE_REFUND");
+        return hasAnyAuthority("BURSAR", "FINANCE_REFUND", "PERM_FINANCE_REFUND");
     }
 
     public boolean canReconcilePayments() {
-        return hasAnyAuthority("ADMIN", "FINANCE_RECONCILIATION", "PERM_FINANCE_RECONCILIATION");
+        return hasAnyAuthority("BURSAR", "FINANCE_RECONCILIATION", "PERM_FINANCE_RECONCILIATION");
     }
 
     public boolean canApproveFeeWaivers() {
-        return hasAnyAuthority("ADMIN", "FINANCE_WAIVER", "PERM_FINANCE_WAIVER");
+        return hasAnyAuthority("BURSAR", "FINANCE_WAIVER", "PERM_FINANCE_WAIVER");
     }
 
     public boolean canReviewAdmissions() {
-        return hasAnyAuthority("ADMIN", "ADMISSIONS_REVIEW", "PERM_ADMISSIONS_REVIEW");
+        return hasAnyAuthority("ADMISSIONS_OFFICER", "ADMISSIONS_REVIEW", "PERM_ADMISSIONS_REVIEW");
     }
 
     public boolean canManageRegistration() {
-        return hasAnyAuthority("ADMIN", "REGISTRATION_MANAGE", "PERM_REGISTRATION_MANAGE");
+        return hasAnyAuthority("ACADEMIC_REGISTRAR", "REGISTRATION_MANAGE", "PERM_REGISTRATION_MANAGE");
     }
 
     public boolean canManageInstitutionStructure() {
-        return hasAnyAuthority("ADMIN", "ACADEMIC_OPS_MANAGE", "PERM_ACADEMIC_OPS_MANAGE",
+        return hasAnyAuthority("ACADEMIC_REGISTRAR", "ACADEMIC_OPS_MANAGE", "PERM_ACADEMIC_OPS_MANAGE",
                 "REGISTRATION_MANAGE", "PERM_REGISTRATION_MANAGE");
     }
 
     public boolean canViewRegistrationSections() {
-        return hasAnyAuthority("STUDENT", "ADMIN", "TEACHER",
+        return hasAnyAuthority("STUDENT", "TEACHER", "ACADEMIC_REGISTRAR", "HOD",
                 "REGISTRATION_MANAGE", "ACADEMIC_OPS_MANAGE",
                 "PERM_REGISTRATION_MANAGE", "PERM_ACADEMIC_OPS_MANAGE");
     }
 
     public boolean canManageExamPermits() {
-        return hasAnyAuthority("ADMIN", "EXAM_PERMIT_MANAGE", "PERM_EXAM_PERMIT_MANAGE");
+        return hasAnyAuthority("EXAMINATION_OFFICER", "EXAM_PERMIT_MANAGE", "PERM_EXAM_PERMIT_MANAGE");
     }
 
     public boolean canPublishExamResults() {
-        return hasAnyAuthority("ADMIN");
+        return hasAnyAuthority("EXAMINATION_OFFICER", "PERM_EXAM_RESULTS_PUBLISH");
     }
 
     public boolean canReviewGradeApprovals() {
-        return hasAnyAuthority("ADMIN");
+        return hasAnyAuthority("HOD", "PERM_GRADE_APPROVAL");
     }
 
     public boolean canManageEmailCampaigns() {
@@ -74,7 +74,7 @@ public class PermissionSecurity {
     }
 
     public boolean canManageProcurement() {
-        return hasAnyAuthority("ADMIN", "PROCUREMENT_MANAGE", "PERM_PROCUREMENT_MANAGE");
+        return hasAnyAuthority("PROCUREMENT_MANAGE", "PERM_PROCUREMENT_MANAGE");
     }
 
     public boolean canManageHumanResources() {
@@ -82,23 +82,23 @@ public class PermissionSecurity {
     }
 
     public boolean canManageLibrary() {
-        return hasAnyAuthority("ADMIN", "LIBRARY_MANAGE", "PERM_LIBRARY_MANAGE");
+        return hasAnyAuthority("LIBRARY_MANAGE", "PERM_LIBRARY_MANAGE");
     }
 
     public boolean canManageAccommodation() {
-        return hasAnyAuthority("ADMIN", "ACCOMMODATION_MANAGE", "PERM_ACCOMMODATION_MANAGE");
+        return hasAnyAuthority("ACCOMMODATION_MANAGE", "PERM_ACCOMMODATION_MANAGE");
     }
 
     public boolean canReviewQuality() {
-        return hasAnyAuthority("ADMIN", "QUALITY_REVIEW", "PERM_QUALITY_REVIEW");
+        return hasAnyAuthority("QUALITY_REVIEW", "PERM_QUALITY_REVIEW");
     }
 
     public boolean canReviewResearch() {
-        return hasAnyAuthority("ADMIN", "RESEARCH_REVIEW", "PERM_RESEARCH_REVIEW");
+        return hasAnyAuthority("RESEARCH_REVIEW", "PERM_RESEARCH_REVIEW");
     }
 
     public boolean canManageAssignments() {
-        return hasAnyAuthority("ADMIN", "TEACHER", "ASSIGNMENT_MANAGE", "PERM_ASSIGNMENT_MANAGE");
+        return hasAnyAuthority("TEACHER", "ASSIGNMENT_MANAGE", "PERM_ASSIGNMENT_MANAGE");
     }
 
     public boolean canManagePortalSettings() {
@@ -110,35 +110,36 @@ public class PermissionSecurity {
     }
 
     public boolean canManageExams() {
-        return hasAnyAuthority("ADMIN", "EXAM_MANAGE", "PERM_EXAM_MANAGE");
+        return hasAnyAuthority("EXAMINATION_OFFICER", "EXAM_MANAGE", "PERM_EXAM_MANAGE");
     }
 
     public boolean canViewInstitutionalReports() {
-        return hasAnyAuthority("ADMIN", "REPORTS_VIEW", "PERM_REPORTS_VIEW");
+        return hasAnyAuthority("ACADEMIC_REGISTRAR", "BURSAR", "REPORTS_VIEW", "PERM_REPORTS_VIEW");
     }
 
     public boolean canApproveStudentReports() {
-        return hasAnyAuthority("ADMIN");
+        return hasAnyAuthority("ACADEMIC_REGISTRAR");
     }
 
     public boolean canManageAnnouncements() {
-        return hasAnyAuthority("ADMIN", "TEACHER", "ANNOUNCEMENT_MANAGE", "PERM_ANNOUNCEMENT_MANAGE");
+        return hasAnyAuthority("TEACHER", "ANNOUNCEMENT_MANAGE", "PERM_ANNOUNCEMENT_MANAGE");
     }
 
     public boolean canManageAcademicOperations() {
-        return hasAnyAuthority("ADMIN", "TEACHER", "ACADEMIC_OPS_MANAGE", "PERM_ACADEMIC_OPS_MANAGE");
+        return hasAnyAuthority("TEACHER", "ACADEMIC_REGISTRAR", "HOD",
+                "ACADEMIC_OPS_MANAGE", "PERM_ACADEMIC_OPS_MANAGE");
     }
 
     public boolean canManageCourseMaterials() {
-        return hasAnyAuthority("ADMIN", "TEACHER", "COURSE_MATERIAL_MANAGE", "PERM_COURSE_MATERIAL_MANAGE");
+        return hasAnyAuthority("TEACHER", "COURSE_MATERIAL_MANAGE", "PERM_COURSE_MATERIAL_MANAGE");
     }
 
     public boolean canManageAttendance() {
-        return hasAnyAuthority("ADMIN", "TEACHER", "ATTENDANCE_MANAGE", "PERM_ATTENDANCE_MANAGE");
+        return hasAnyAuthority("TEACHER", "ATTENDANCE_MANAGE", "PERM_ATTENDANCE_MANAGE");
     }
 
     public boolean canRequestLeave() {
-        return hasAnyAuthority("ADMIN", "TEACHER", "LEAVE_REQUEST", "PERM_LEAVE_REQUEST");
+        return hasAnyAuthority("TEACHER", "LEAVE_REQUEST", "PERM_LEAVE_REQUEST");
     }
 
     private boolean hasAnyAuthority(String... authorities) {

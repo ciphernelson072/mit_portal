@@ -127,7 +127,7 @@ public class ServiceRequestService {
     }
 
     public Optional<ServiceRequestDto> updateStatus(Long id, String status, String updatedBy) {
-        return repository.findById(id).map(request -> {
+        return repository.findByIdForUpdate(id).map(request -> {
             String previousStatus = request.getStatus();
             if (previousStatus.equals(status)) {
                 return toAdminDto(request);
@@ -149,7 +149,7 @@ public class ServiceRequestService {
     }
 
     public Optional<ServiceRequestDto> updateAssignee(Long id, Long assigneeId, String updatedBy) {
-        return repository.findById(id).map(request -> {
+        return repository.findByIdForUpdate(id).map(request -> {
             User nextAssignee = assigneeId == null ? null : users.findById(assigneeId)
                     .filter(user -> user.getRole() == Role.ADMIN && Boolean.TRUE.equals(user.getIsActive()))
                     .orElseThrow(() -> new ResponseStatusException(

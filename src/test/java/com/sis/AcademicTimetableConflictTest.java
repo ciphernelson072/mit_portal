@@ -47,8 +47,10 @@ class AcademicTimetableConflictTest {
 
     @Test
     void rejectsOverlappingBookingForSameVenueAndTerm() {
-        authenticateAsAdmin();
+        authenticateAsTeacher();
         when(schoolService.getCourseById(10L)).thenReturn(Optional.of(course(10L)));
+        when(schoolService.teacherOwnsCourse(org.mockito.ArgumentMatchers.eq("teacher"),
+                any(Course.class))).thenReturn(true);
         when(terms.findByIdForUpdate(3L)).thenReturn(Optional.of(term(3L)));
         when(timetable.findByDayOfWeekIgnoreCase("monday"))
                 .thenReturn(List.of(entry(3L, "  room 1 ", "09:00", "10:00")));
@@ -61,8 +63,10 @@ class AcademicTimetableConflictTest {
 
     @Test
     void permitsSameVenueAtTouchingBoundaryAndInDifferentTerm() {
-        authenticateAsAdmin();
+        authenticateAsTeacher();
         when(schoolService.getCourseById(10L)).thenReturn(Optional.of(course(10L)));
+        when(schoolService.teacherOwnsCourse(org.mockito.ArgumentMatchers.eq("teacher"),
+                any(Course.class))).thenReturn(true);
         when(terms.findByIdForUpdate(3L)).thenReturn(Optional.of(term(3L)));
         when(timetable.findByDayOfWeekIgnoreCase("monday"))
                 .thenReturn(List.of(entry(3L, "Room 1", "09:00", "10:00"),
@@ -77,10 +81,10 @@ class AcademicTimetableConflictTest {
         verify(timetable).save(any(TimetableEntry.class));
     }
 
-    private void authenticateAsAdmin() {
+    private void authenticateAsTeacher() {
         org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
-                new UsernamePasswordAuthenticationToken("admin", "n/a",
-                        List.of(new SimpleGrantedAuthority("ADMIN"))));
+                new UsernamePasswordAuthenticationToken("teacher", "n/a",
+                        List.of(new SimpleGrantedAuthority("TEACHER"))));
     }
 
     private Course course(Long id) {

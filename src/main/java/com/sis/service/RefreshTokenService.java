@@ -4,6 +4,8 @@ import com.sis.entity.RefreshToken;
 import com.sis.entity.User;
 import com.sis.repository.RefreshTokenRepository;
 import com.sis.repository.UserRepository;
+import com.sis.entity.UserRoleAssignment;
+import com.sis.exception.MfaVerificationRequiredException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.stereotype.Service;
@@ -31,14 +33,17 @@ public class RefreshTokenService {
 
     private final RefreshTokenRepository refreshTokenRepository;
     private final UserRepository userRepository;
+    private final UserRoleAssignmentService roleAssignments;
     private final SecureRandom secureRandom = new SecureRandom();
 
     @Value("${jwt.refresh-expiration-ms}")
     private long refreshExpirationMs;
 
-    public RefreshTokenService(RefreshTokenRepository refreshTokenRepository, UserRepository userRepository) {
+    public RefreshTokenService(RefreshTokenRepository refreshTokenRepository, UserRepository userRepository,
+                               UserRoleAssignmentService roleAssignments) {
         this.refreshTokenRepository = refreshTokenRepository;
         this.userRepository = userRepository;
+        this.roleAssignments = roleAssignments;
     }
 
     /**
@@ -55,8 +60,10 @@ public class RefreshTokenService {
             throw new DisabledException("User account is disabled");
         }
 
+        UserRoleAssignment assignment = roleAssignments.ensureLegacyDefault(user);
         refreshTokenRepository.revokeAllForUser(userId);
-        return new IssuedSession(createToken(user, mfaVerified), user.getCredentialVersion());
+        return new IssuedSession(createToken(user, mfaVerified, assignment),
+                user.getCredentialVersion(), assignment);
     }
 
     /** Returns the associated user if the raw token is valid (exists, unexpired, unrevoked). */
@@ -88,8 +95,44 @@ public class RefreshTokenService {
             return Optional.empty();
         }
 
-        String replacement = createToken(user, current.isMfaVerified());
-        return Optional.of(new Rotation(user, replacement, current.isMfaVerified()));
+        UserRoleAssignment assignment = current.getActiveRoleAssignment();
+        if (assignment == null || !assignment.isActive()
+                || !user.getId().equals(assignment.getUser().getId())) {
+            return Optional.empty();
+        }
+        String replacement = createToken(user, current.isMfaVerified(), assignment);
+        return Optional.of(new Rotation(user, replacement, current.isMfaVerified(), assignment));
+    }
+
+    /**
+     * Changes the active role for the user's current single-session login. Advancing
+     * the credential version invalidates access tokens issued under the old role.
+     */
+    public IssuedSession switchActiveRole(Long userId, Long assignmentId, String rawRefreshToken,
+                                          boolean mfaRequiredForRole) {
+        if (rawRefreshToken == null || rawRefreshToken.isBlank()) {
+            throw new IllegalArgumentException("An active refresh session is required");
+        }
+        String tokenHash = hash(rawRefreshToken);
+        RefreshToken existing = refreshTokenRepository.findByTokenHash(tokenHash)
+                .filter(RefreshToken::isValid)
+                .orElseThrow(() -> new IllegalArgumentException("Active refresh session not found"));
+        User user = userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+        if (!user.getId().equals(existing.getUser().getId()) || !Boolean.TRUE.equals(user.getIsActive())) {
+            throw new IllegalArgumentException("Active refresh session does not belong to this user");
+        }
+
+        RefreshToken current = refreshTokenRepository.findByTokenHash(tokenHash)
+                .filter(RefreshToken::isValid)
+                .orElseThrow(() -> new IllegalArgumentException("Active refresh session not found"));
+        if (mfaRequiredForRole && !current.isMfaVerified()) {
+            throw new MfaVerificationRequiredException();
+        }
+        UserRoleAssignment assignment = roleAssignments.requireActiveAssignment(userId, assignmentId);
+        int credentialVersion = revokeAllSessions(userId);
+        return new IssuedSession(createToken(user, current.isMfaVerified(), assignment),
+                credentialVersion, assignment);
     }
 
     /** Revokes the current session and invalidates its access tokens immediately. */
@@ -133,10 +176,11 @@ public class RefreshTokenService {
         }
     }
 
-    private String createToken(User user, boolean mfaVerified) {
+    private String createToken(User user, boolean mfaVerified, UserRoleAssignment assignment) {
         String rawToken = generateRawToken();
         RefreshToken entity = new RefreshToken(
-                hash(rawToken), user, LocalDateTime.now().plusNanos(refreshExpirationMs * 1_000_000L), mfaVerified);
+                hash(rawToken), user, LocalDateTime.now().plusNanos(refreshExpirationMs * 1_000_000L),
+                mfaVerified, assignment);
         refreshTokenRepository.save(entity);
         return rawToken;
     }
@@ -160,10 +204,13 @@ public class RefreshTokenService {
     public static final class IssuedSession {
         private final String refreshToken;
         private final int credentialVersion;
+        private final UserRoleAssignment activeRoleAssignment;
 
-        private IssuedSession(String refreshToken, int credentialVersion) {
+        private IssuedSession(String refreshToken, int credentialVersion,
+                              UserRoleAssignment activeRoleAssignment) {
             this.refreshToken = refreshToken;
             this.credentialVersion = credentialVersion;
+            this.activeRoleAssignment = activeRoleAssignment;
         }
 
         public String getRefreshToken() {
@@ -173,17 +220,28 @@ public class RefreshTokenService {
         public int getCredentialVersion() {
             return credentialVersion;
         }
+
+        public UserRoleAssignment getActiveRoleAssignment() {
+            return activeRoleAssignment;
+        }
+
+        public Long getActiveRoleAssignmentId() {
+            return activeRoleAssignment.getId();
+        }
     }
 
     public static final class Rotation {
         private final User user;
         private final String refreshToken;
         private final boolean mfaVerified;
+        private final UserRoleAssignment activeRoleAssignment;
 
-        private Rotation(User user, String refreshToken, boolean mfaVerified) {
+        private Rotation(User user, String refreshToken, boolean mfaVerified,
+                         UserRoleAssignment activeRoleAssignment) {
             this.user = user;
             this.refreshToken = refreshToken;
             this.mfaVerified = mfaVerified;
+            this.activeRoleAssignment = activeRoleAssignment;
         }
 
         public User getUser() {
@@ -196,6 +254,14 @@ public class RefreshTokenService {
 
         public boolean isMfaVerified() {
             return mfaVerified;
+        }
+
+        public UserRoleAssignment getActiveRoleAssignment() {
+            return activeRoleAssignment;
+        }
+
+        public Long getActiveRoleAssignmentId() {
+            return activeRoleAssignment.getId();
         }
     }
 }

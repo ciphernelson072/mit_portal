@@ -1,9 +1,13 @@
 package com.sis.service;
 
 import com.sis.entity.User;
+import com.sis.entity.Role;
+import com.sis.entity.UserRoleAssignment;
 import com.sis.repository.UserRepository;
 import com.sis.repository.RolePermissionRepository;
+import com.sis.repository.UserRoleAssignmentRepository;
 import com.sis.security.PermissionAuthorityPolicy;
+import com.sis.security.RoleSeparationPolicy;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -16,10 +20,13 @@ public class CustomUserDetailsService implements UserDetailsService {
 
     private final UserRepository userRepository;
     private final RolePermissionRepository rolePermissionRepository;
+    private final UserRoleAssignmentRepository userRoleAssignmentRepository;
 
-    public CustomUserDetailsService(UserRepository userRepository, RolePermissionRepository rolePermissionRepository) {
+    public CustomUserDetailsService(UserRepository userRepository, RolePermissionRepository rolePermissionRepository,
+                                   UserRoleAssignmentRepository userRoleAssignmentRepository) {
         this.userRepository = userRepository;
         this.rolePermissionRepository = rolePermissionRepository;
+        this.userRoleAssignmentRepository = userRoleAssignmentRepository;
     }
 
     @Override
@@ -28,17 +35,50 @@ public class CustomUserDetailsService implements UserDetailsService {
         User user = userRepository.findByUsernameIgnoreCase(normalizedUsername)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found: " + username));
 
+        return toUserDetails(user, user.getRole(), null);
+    }
+
+    public UserDetails loadUserByUsernameAndAssignment(String username, Long assignmentId, String expectedRole)
+            throws UsernameNotFoundException {
+        String normalizedUsername = username == null ? null : username.trim();
+        User user = userRepository.findByUsernameIgnoreCase(normalizedUsername)
+                .orElseThrow(() -> new UsernameNotFoundException("User not found: " + username));
+        UserRoleAssignment assignment = userRoleAssignmentRepository
+                .findByIdAndUserIdAndActiveTrue(assignmentId, user.getId())
+                .orElseThrow(() -> new UsernameNotFoundException("Active role assignment not found"));
+        if (assignment.getRole() == null || !assignment.getRole().name().equals(expectedRole)) {
+            throw new UsernameNotFoundException("Role assignment does not match the access token");
+        }
+        return toUserDetails(user, assignment.getRole(), assignment);
+    }
+
+    private UserDetails toUserDetails(User user, Role role, UserRoleAssignment assignment) {
+        java.util.List<Role> activeRoles = userRoleAssignmentRepository
+                .findByUserIdAndActiveTrueOrderByRoleAscScopeTypeAscScopeIdAsc(user.getId()).stream()
+                .map(UserRoleAssignment::getRole)
+                .toList();
+        if (RoleSeparationPolicy.conflictsWithAdmin(user.getRole(), activeRoles)) {
+            throw new UsernameNotFoundException(
+                    "System Admin cannot hold academic or finance decision role assignments");
+        }
+
         java.util.List<String> authorities = new java.util.ArrayList<>();
         if (user.isPasswordChangeRequired()) {
             authorities.add("PASSWORD_CHANGE_REQUIRED");
         } else {
-            authorities.add(user.getRole().name());
-            rolePermissionRepository.findByRole(user.getRole()).stream()
-                .filter(assignment -> Boolean.TRUE.equals(assignment.getPermission().getActive()))
-                .filter(assignment -> !PermissionAuthorityPolicy.isReservedRoleAuthority(
-                        assignment.getPermission().getCode()))
-                .map(assignment -> "PERM_" + assignment.getPermission().getCode())
-                .forEach(authorities::add);
+            authorities.add(role.name());
+            if (assignment != null) {
+                authorities.add("SCOPE_TYPE_" + assignment.getScopeType());
+                authorities.add("SCOPE_ID_" + assignment.getScopeId());
+            }
+            if (role != Role.ADMIN) {
+                rolePermissionRepository.findByRole(role).stream()
+                        .filter(item -> Boolean.TRUE.equals(item.getPermission().getActive()))
+                        .filter(item -> !PermissionAuthorityPolicy.isReservedRoleAuthority(
+                                item.getPermission().getCode()))
+                        .map(item -> "PERM_" + item.getPermission().getCode())
+                        .forEach(authorities::add);
+            }
         }
 
         return org.springframework.security.core.userdetails.User.builder()

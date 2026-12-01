@@ -81,7 +81,7 @@ public class FileUploadController {
      * @return success response with file path
      */
     @PostMapping("/student/{studentId}/profile-image")
-    @PreAuthorize("hasAuthority('ADMIN') or @studentAccessService.isOwnStudent(#studentId)")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR') or @studentAccessService.isOwnStudent(#studentId)")
     public ResponseEntity<String> uploadStudentProfileImage(
             @PathVariable Long studentId,
             @RequestParam("file") MultipartFile file) {
@@ -114,7 +114,7 @@ public class FileUploadController {
      * @return success response with file path
      */
     @PostMapping("/teacher/{teacherId}/profile-image")
-    @PreAuthorize("hasAuthority('ADMIN') or @teacherAccessService.isOwnTeacher(#teacherId)")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR') or @teacherAccessService.isOwnTeacher(#teacherId)")
     public ResponseEntity<String> uploadTeacherProfileImage(
             @PathVariable Long teacherId,
             @RequestParam("file") MultipartFile file) {
@@ -145,7 +145,7 @@ public class FileUploadController {
      * @return file as binary data
      */
     @GetMapping("/download")
-    @PreAuthorize("hasAuthority('ADMIN') or @fileAccessService.isOwnFile(#filePath)")
+    @PreAuthorize("@fileAccessService.isOwnFile(#filePath)")
     public ResponseEntity<Resource> downloadFile(@RequestParam String filePath) {
         try {
             String normalizedPath = fileUploadService.normalizeRelativePath(filePath);
@@ -207,7 +207,7 @@ public class FileUploadController {
      * @return true if file exists
      */
     @GetMapping("/exists")
-    @PreAuthorize("hasAuthority('ADMIN') or @fileAccessService.isOwnFile(#filePath)")
+    @PreAuthorize("@fileAccessService.isOwnFile(#filePath)")
     public ResponseEntity<Boolean> fileExists(@RequestParam String filePath) {
         boolean exists = fileUploadService.fileExists(filePath);
         return ResponseEntity.ok(exists);
@@ -219,7 +219,7 @@ public class FileUploadController {
      * @return file size in bytes
      */
     @GetMapping("/info")
-    @PreAuthorize("hasAuthority('ADMIN') or @fileAccessService.isOwnFile(#filePath)")
+    @PreAuthorize("@fileAccessService.isOwnFile(#filePath)")
     public ResponseEntity<Long> getFileInfo(@RequestParam String filePath) {
         long fileSize = fileUploadService.getFileSize(filePath);
         return ResponseEntity.ok(fileSize);

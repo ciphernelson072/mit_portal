@@ -97,7 +97,7 @@ public class AcademicController {
     }
 
     @GetMapping("/teacher/timetable")
-    @PreAuthorize("hasAnyAuthority('TEACHER', 'ADMIN')")
+    @PreAuthorize("hasAuthority('TEACHER')")
     public ResponseEntity<List<TimetableEntryDto>> teacherTimetable() {
         String username = SecurityContextHolder.getContext().getAuthentication().getName();
         return ResponseEntity.ok(toTimetableDtos(timetable.findCurrentTeacherEntries(
@@ -245,9 +245,6 @@ public class AcademicController {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         Course course = schoolService.getCourseById(courseId)
             .orElseThrow(() -> new IllegalArgumentException("Course not found"));
-        if (authentication.getAuthorities().stream().anyMatch(authority -> "ADMIN".equals(authority.getAuthority()))) {
-            return;
-        }
         if (!schoolService.teacherOwnsCourse(authentication.getName(), course)) {
             throw new org.springframework.security.access.AccessDeniedException("Teacher does not own this course");
         }

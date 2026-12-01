@@ -44,7 +44,7 @@ test('admin sidebar buttons open their matching modules and external workspaces'
   }
 });
 
-test('admin can create a user account from user management', async ({ page }) => {
+test('admin can create an admin account from user management', async ({ page }) => {
   await loginAdmin(page);
   const users = [{ id: 1, username: 'admin', role: 'ADMIN', isActive: true }];
   let submittedUser;
@@ -65,18 +65,48 @@ test('admin can create a user account from user management', async ({ page }) =>
 
   await page.locator('.sidebar-nav .nav-item').filter({ hasText: 'Users' }).click();
   await page.getByRole('button', { name: 'Add User' }).click();
-  await page.locator('#userForm [name="username"]').fill('new-student');
+  await page.locator('#userForm [name="username"]').fill('new-admin');
   await page.locator('#userForm [name="password"]').fill('temporary-pass-123');
-  await page.locator('#userForm [name="role"]').selectOption('STUDENT');
-  await page.locator('#userForm [name="email"]').fill('new-student@example.test');
+  await page.locator('#userForm [name="role"]').selectOption('ADMIN');
+  await page.locator('#userForm [name="email"]').fill('new-admin@example.test');
   await page.getByRole('button', { name: 'Save' }).click();
 
-  await expect(page.locator('#usersModule tbody')).toContainText('new-student');
+  await expect(page.locator('#usersModule tbody')).toContainText('new-admin');
   expect(submittedUser).toMatchObject({
-    username: 'new-student',
-    role: 'STUDENT',
-    email: 'new-student@example.test',
+    username: 'new-admin',
+    role: 'ADMIN',
+    email: 'new-admin@example.test',
   });
+});
+
+test('managed student and teacher users cannot use generic account actions', async ({ page }) => {
+  await loginAdmin(page);
+  await routeApiWithCsrf(page, async route => {
+    const url = new URL(route.request().url());
+    if (url.pathname === '/api/admin/users' && route.request().method() === 'GET') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([
+          { id: 1, username: 'admin', role: 'ADMIN', isActive: true },
+          { id: 2, username: 'managed-student', role: 'STUDENT', isActive: true },
+          { id: 3, username: 'managed-teacher', role: 'TEACHER', isActive: true },
+        ]),
+      });
+      return;
+    }
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+  });
+
+  await page.locator('.sidebar-nav .nav-item').filter({ hasText: 'Users' }).click();
+
+  for (const username of ['managed-student', 'managed-teacher']) {
+    const row = page.locator('#usersModule tbody tr').filter({ hasText: username });
+    await expect(row).toContainText('Managed lifecycle');
+    await expect(row).toContainText('Use the managed workflow');
+    await expect(row.getByRole('button', { name: 'Edit' })).toHaveCount(0);
+    await expect(row.getByRole('button', { name: 'Deactivate' })).toHaveCount(0);
+  }
 });
 
 test('cancelling announcement audience prompt does not publish to everyone', async ({ page }) => {

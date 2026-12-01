@@ -1960,9 +1960,11 @@ test('admin dashboard pending actions link to decision queues and support admiss
 
   await page.reload();
   await expect(page.locator('#pendingTaskCount')).toHaveText('2');
-  await expect(page.locator('#pendingActionsList')).toContainText('1 grade approval');
-  await expect(page.locator('#pendingActionsList')).toContainText('1 admission application');
-  await page.getByRole('button', { name: /1 admission application/ }).click();
+  await expect(page.locator('#pendingActionsList')).toContainText('Grade #51');
+  await expect(page.locator('#pendingActionsList')).toContainText('Application APP-41');
+  await expect(page.locator('#pendingActionsList')).toContainText('Admissions team');
+  await page.locator('#pendingActionsList tr').filter({ hasText: 'APP-41' })
+    .getByRole('button', { name: 'Open Admission application workflow' }).click();
   await expect(page.locator('#admissionsTable tbody')).toContainText('Amina Applicant');
   await expect(page.locator('#admissionsNavCount')).toHaveText('1');
   await expect(page.locator('#admissionsTable tbody')).toContainText('2027 Academic Year');

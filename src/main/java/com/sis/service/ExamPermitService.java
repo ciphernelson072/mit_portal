@@ -23,14 +23,17 @@ public class ExamPermitService {
     private final SchoolService schoolService;
     private final AuditLogRepository auditLogs;
     private final UserRepository users;
+    private final AcademicClearanceService academicClearance;
 
     public ExamPermitService(ExamPermitRepository repository, ExamRepository exams, SchoolService schoolService,
-                            AuditLogRepository auditLogs, UserRepository users) {
+                            AuditLogRepository auditLogs, UserRepository users,
+                            AcademicClearanceService academicClearance) {
         this.repository = repository;
         this.exams = exams;
         this.schoolService = schoolService;
         this.auditLogs = auditLogs;
         this.users = users;
+        this.academicClearance = academicClearance;
     }
 
     public ExamPermit requestPermit(Long studentId, Long examId) {
@@ -42,6 +45,7 @@ public class ExamPermitService {
         if (!schoolService.studentEnrolledInCourse(studentId, exam.getCourseId())) {
             throw new IllegalArgumentException("Student is not enrolled in the exam course");
         }
+        requireFinancialClearance(studentId);
 
         return repository.findByExamIdAndStudentId(examId, studentId).map(existing -> {
             if (existing.getStatus() == ExamPermitStatus.APPROVED) {
@@ -84,6 +88,7 @@ public class ExamPermitService {
         if (permit.getStatus() != ExamPermitStatus.PENDING) {
             throw new IllegalStateException("Only pending permits can be approved");
         }
+        requireFinancialClearance(permit.getStudentId());
         permit.setStatus(ExamPermitStatus.APPROVED);
         permit.setApprovedAt(LocalDateTime.now());
         permit.setApprovedBy(approvedBy);
@@ -121,8 +126,18 @@ public class ExamPermitService {
 
     @Transactional(readOnly = true)
     public boolean hasApprovedPermit(Long studentId, Long examId) {
+        if (!academicClearance.isFinanciallyCleared(studentId)) {
+            return false;
+        }
         return repository.findByExamIdAndStudentId(examId, studentId)
                 .map(permit -> permit.getStatus() == ExamPermitStatus.APPROVED)
                 .orElse(false);
+    }
+
+    private void requireFinancialClearance(Long studentId) {
+        if (!academicClearance.isFinanciallyCleared(studentId)) {
+            throw new IllegalStateException(
+                    "Exam permit requires full financial clearance and no active financial hold");
+        }
     }
 }

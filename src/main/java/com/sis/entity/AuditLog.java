@@ -18,4 +18,14 @@ public class AuditLog {
     public String getAction() { return action; }
     public String getDetails() { return details; }
     public LocalDateTime getCreatedAt() { return createdAt; }
+
+    @PreUpdate
+    private void preventUpdate() {
+        throw new IllegalStateException("Audit log entries are append-only");
+    }
+
+    @PreRemove
+    private void preventDelete() {
+        throw new IllegalStateException("Audit log entries are append-only");
+    }
 }

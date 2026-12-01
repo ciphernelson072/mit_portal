@@ -22,12 +22,12 @@ class RegistrationServiceTest {
     private final CurriculumCourseRepository curriculumCourses = mock(CurriculumCourseRepository.class);
     private final CoursePrerequisiteRepository prerequisites = mock(CoursePrerequisiteRepository.class);
     private final GradeRepository grades = mock(GradeRepository.class);
-    private final FinancialHoldService financialHolds = mock(FinancialHoldService.class);
+    private final AcademicClearanceService academicClearance = mock(AcademicClearanceService.class);
     private final TimetableEntryRepository timetables = mock(TimetableEntryRepository.class);
     private final RegistrationService service = new RegistrationService(
             sections, registrations, mock(CourseRepository.class), mock(AcademicTermRepository.class),
             students, studentPrograms, curriculumCourses,
-            prerequisites, grades, financialHolds, timetables);
+            prerequisites, grades, academicClearance, timetables);
 
     @Test
     void registrationRequiresPrerequisiteGradePointsAtLeastTwo() {
@@ -60,7 +60,8 @@ class RegistrationServiceTest {
                 42L, 2026L, StudentLifecycleStatus.ACTIVE)).thenReturn(true);
         when(studentPrograms.existsActiveProgramCourse(
                 42L, 2026L, StudentLifecycleStatus.ACTIVE, 100L)).thenReturn(true);
-        when(financialHolds.hasActiveHold(42L)).thenReturn(false);
+        when(academicClearance.hasActiveFinancialHold(42L)).thenReturn(false);
+        when(academicClearance.hasOutstandingFees(42L)).thenReturn(false);
         when(registrations.findByStudentIdAndSectionAcademicTermIdAndStatus(
                 42L, 8L, RegistrationStatus.REGISTERED)).thenReturn(List.of());
         when(timetables.findByCourseIdIn(List.of(100L))).thenReturn(List.of());
@@ -75,6 +76,40 @@ class RegistrationServiceTest {
                 .hasMessageContaining("Prerequisite not completed");
         verify(grades).existsByStudentIdAndCourseIdAndStatusAndGpaScoreGreaterThanEqual(
                 42L, 99L, GradeStatus.APPROVED, UgandanTertiaryGradingPolicy.PASS_GRADE_POINT);
+    }
+
+    @Test
+    void registrationRequiresFullFinancialClearance() {
+        Student student = new Student();
+        student.setId(42L);
+        AcademicYear year = new AcademicYear();
+        year.setId(2026L);
+        AcademicTerm term = new AcademicTerm();
+        term.setId(8L);
+        term.setAcademicYear(year);
+        term.setRegistrationOpen(true);
+        Course course = new Course();
+        course.setId(100L);
+        CourseSection section = new CourseSection();
+        section.setId(200L);
+        section.setAcademicTerm(term);
+        section.setCourse(course);
+
+        when(students.findByUserUsernameForUpdate("student")).thenReturn(Optional.of(student));
+        when(sections.findActiveByIdForUpdate(200L)).thenReturn(Optional.of(section));
+        when(studentPrograms.existsByStudentIdAndAcademicYearIdAndStatus(
+                42L, 2026L, StudentLifecycleStatus.ACTIVE)).thenReturn(true);
+        when(studentPrograms.existsActiveProgramCourse(
+                42L, 2026L, StudentLifecycleStatus.ACTIVE, 100L)).thenReturn(true);
+        when(academicClearance.hasActiveFinancialHold(42L)).thenReturn(false);
+        when(academicClearance.hasOutstandingFees(42L)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.register("student", 200L))
+                .isInstanceOf(RegistrationRuleViolation.class)
+                .hasMessageContaining("full financial clearance")
+                .satisfies(error -> assertThat(((RegistrationRuleViolation) error).getRule())
+                        .isEqualTo(RegistrationRuleViolation.Rule.FINANCIAL_CLEARANCE_REQUIRED));
+        verify(registrations, never()).save(any(CourseRegistration.class));
     }
 
     @Test

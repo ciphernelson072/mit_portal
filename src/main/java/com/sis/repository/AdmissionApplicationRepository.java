@@ -2,8 +2,10 @@ package com.sis.repository;
 
 import com.sis.entity.AdmissionApplication;
 import com.sis.entity.AdmissionApplicationStatus;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.util.List;
@@ -30,6 +32,11 @@ public interface AdmissionApplicationRepository extends JpaRepository<AdmissionA
     @EntityGraph(attributePaths = {"program", "academicYear"})
     @Query("select application from AdmissionApplication application where application.id = :id")
     Optional<AdmissionApplication> findByIdWithProgramAndAcademicYear(@Param("id") Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @EntityGraph(attributePaths = {"program", "academicYear"})
+    @Query("select application from AdmissionApplication application where application.id = :id")
+    Optional<AdmissionApplication> findByIdForDecisionWithProgramAndAcademicYear(@Param("id") Long id);
 
     @Query("select distinct application.id from AdmissionApplication application, StudentProgram enrollment "
             + "where enrollment.program = application.program "

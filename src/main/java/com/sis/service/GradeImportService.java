@@ -15,6 +15,10 @@ import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -105,6 +109,7 @@ public class GradeImportService {
                 .orElseThrow(() -> new ResourceNotFoundException("Student not found: " + row.getStudentId()));
         Course course = schoolService.getCourseById(row.getCourseId())
                 .orElseThrow(() -> new ResourceNotFoundException("Course not found: " + row.getCourseId()));
+        ensureHodDepartmentScope(course);
         if (!schoolService.studentEnrolledInCourse(student.getId(), course.getId())) {
             throw new IllegalArgumentException("Student " + student.getId()
                     + " is not enrolled in course " + course.getId() + ".");
@@ -115,6 +120,32 @@ public class GradeImportService {
         }
         row.setGradeValue(row.getGradeValue().trim().toUpperCase(Locale.ROOT));
         return new PreparedImport(row, student, course);
+    }
+
+    private void ensureHodDepartmentScope(Course course) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null) {
+            return;
+        }
+        boolean hod = authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .anyMatch("HOD"::equals);
+        if (!hod) {
+            return;
+        }
+        Long departmentId = authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .filter(authority -> authority.startsWith("SCOPE_ID_"))
+                .map(authority -> authority.substring("SCOPE_ID_".length()))
+                .map(Long::valueOf)
+                .findFirst()
+                .orElse(null);
+        Long courseDepartmentId = course.getTeacher() != null
+                && course.getTeacher().getHomeDepartment() != null
+                ? course.getTeacher().getHomeDepartment().getId() : null;
+        if (departmentId == null || !departmentId.equals(courseDepartmentId)) {
+            throw new AccessDeniedException("The HOD role cannot import grades outside its department scope.");
+        }
     }
 
     private Grade saveImportedGrade(PreparedImport prepared, String importedBy) {

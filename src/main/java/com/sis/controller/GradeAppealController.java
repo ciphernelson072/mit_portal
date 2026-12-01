@@ -67,7 +67,7 @@ public class GradeAppealController {
     }
 
     @GetMapping("/api/teacher/grade-appeals")
-    @PreAuthorize("hasAuthority('TEACHER') or hasAuthority('ADMIN')")
+    @PreAuthorize("hasAuthority('TEACHER')")
     public ResponseEntity<List<GradeAppealDto>> teacherAppeals() {
         String username = username();
         var teacher = school.getTeacherByUsername(username)

@@ -12,6 +12,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,8 +26,8 @@ import java.util.logging.Logger;
 
 /**
  * Admin Controller - Handles all administrative operations.
- * Full CRUD operations for users, students, teachers with soft delete support.
- * All endpoints require ADMIN role authority.
+ * Administrative operations. Most endpoints require ADMIN; academic and admissions
+ * decisions are explicitly assigned to their institutional roles.
  * <p>
  * Every request/response here is a DTO - entities (User/Student/Teacher) never cross
  * this boundary. That matters even for admin-only endpoints: entities carry internal
@@ -35,7 +36,6 @@ import java.util.logging.Logger;
  */
 @RestController
 @RequestMapping("/api/admin")
-@PreAuthorize("hasAuthority('ADMIN')")
 public class AdminController {
 
     private static final Logger logger = Logger.getLogger(AdminController.class.getName());
@@ -87,6 +87,7 @@ public class AdminController {
 
     @PostMapping("/users")
     @Transactional
+    @PreAuthorize("hasAuthority('ADMIN')")
     public ResponseEntity<UserDto> createUser(@Valid @RequestBody CreateUserRequest request) {
         UserDto created = adminService.createUser(request);
         auditAdminAccountChange("ADMIN_USER_CREATED", created.getId(),
@@ -96,11 +97,13 @@ public class AdminController {
 
     @PutMapping("/users/{id}")
     @Transactional
+    @PreAuthorize("hasAuthority('ADMIN')")
     public ResponseEntity<UserDto> updateUser(@PathVariable Long id, @Valid @RequestBody UpdateUserRequest request) {
         if (id.equals(currentAdminId())) {
             throw new IllegalArgumentException("Administrators cannot change their own account role here");
         }
         UserDto before = adminService.getUserById(id);
+        rejectManagedAccountRoute("updated", before.getRole());
         UserDto updated = adminService.updateUser(id, request);
         List<String> changedFields = new ArrayList<>();
         if (!Objects.equals(before.getRole(), updated.getRole())) {
@@ -131,11 +134,13 @@ public class AdminController {
     /** Soft delete user (deactivate account). */
     @DeleteMapping("/users/{id}")
     @Transactional
+    @PreAuthorize("hasAuthority('ADMIN')")
     public ResponseEntity<String> removeUser(@PathVariable Long id) {
         if (id.equals(currentAdminId())) {
             throw new IllegalArgumentException("Administrators cannot deactivate their own account");
         }
         UserDto target = adminService.getUserById(id);
+        rejectManagedAccountRoute("deactivated", target.getRole());
         adminService.removeUser(id);
         auditAdminAccountChange("ADMIN_USER_DEACTIVATED", id,
                 "Deactivated account with role " + target.getRole());
@@ -144,23 +149,22 @@ public class AdminController {
 
     @PostMapping("/users/{id}/restore")
     @Transactional
+    @PreAuthorize("hasAuthority('ADMIN')")
     public ResponseEntity<String> restoreUser(@PathVariable Long id) {
         UserDto target = adminService.getUserById(id);
+        rejectManagedAccountRoute("restored", target.getRole());
         adminService.restoreUser(id);
-        if (Role.STUDENT.name().equals(target.getRole())) {
-            Student student = studentRepository.findByUserId(id)
-                    .orElseThrow(() -> new IllegalStateException(
-                            "Restored student account has no student profile"));
-            automaticCourseAssignments.assignStudentForOpenTerms(student.getId());
-        } else if (Role.TEACHER.name().equals(target.getRole())) {
-            Teacher teacher = teacherRepository.findByUserId(id)
-                    .orElseThrow(() -> new IllegalStateException(
-                            "Restored teacher account has no teacher profile"));
-            automaticCourseAssignments.assignActiveStudentsForTeacher(teacher.getId());
-        }
         auditAdminAccountChange("ADMIN_USER_RESTORED", id,
                 "Restored account with role " + target.getRole());
         return ResponseEntity.ok("User account restored successfully");
+    }
+
+    private void rejectManagedAccountRoute(String action, String role) {
+        if (Role.STUDENT.name().equals(role) || Role.TEACHER.name().equals(role)) {
+            throw new AccessDeniedException(
+                    "Student and teacher accounts must be " + action
+                            + " through their registrar-controlled managed routes.");
+        }
     }
 
     @GetMapping("/deleted-users")
@@ -198,6 +202,7 @@ public class AdminController {
     }
 
     @PatchMapping("/students/{studentId}/programs/{programEnrollmentId}/semester")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<java.util.Map<String, Object>> updateStudentProgramSemester(
             @PathVariable Long studentId,
             @PathVariable Long programEnrollmentId,
@@ -226,6 +231,7 @@ public class AdminController {
     }
 
     @PostMapping("/students/{id}/transfer")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<java.util.Map<String, Object>> transferStudentProgram(
             @PathVariable Long id,
             @Valid @RequestBody com.sis.dto.CreateStudentProgramTransferRequest request) {
@@ -242,12 +248,14 @@ public class AdminController {
 
     /** Admit (create) a new student - creates both the student and its user account. */
     @PostMapping("/students/admit")
+    @PreAuthorize("@permissionSecurity.canReviewAdmissions()")
     public ResponseEntity<AdminStudentDto> admitStudent(@Valid @RequestBody CreateStudentRequest request) {
         AdminStudentDto admitted = adminService.admitStudent(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(admitted);
     }
 
     @PutMapping("/students/{id}")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<AdminStudentDto> updateStudent(@PathVariable Long id,
                                                            @Valid @RequestBody UpdateStudentRequest request) {
         return ResponseEntity.ok(adminService.updateStudent(id, request));
@@ -255,12 +263,14 @@ public class AdminController {
 
     /** Soft delete (remove) student - marks the student's account as inactive. */
     @DeleteMapping("/students/{id}")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<String> removeStudent(@PathVariable Long id) {
         adminService.removeStudent(id);
         return ResponseEntity.ok("Student removed successfully");
     }
 
     @PostMapping("/students/{id}/restore")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<java.util.Map<String, Object>> restoreStudent(@PathVariable Long id) {
         adminService.restoreStudent(id);
         AutomaticCourseAssignmentSummary assignments = automaticCourseAssignments.assignStudentForOpenTerms(id);
@@ -280,12 +290,14 @@ public class AdminController {
     }
 
     @PostMapping("/students/{id}/calculate-cgpa")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<String> recalculateCGPA(@PathVariable Long id) {
         studentService.calculateCGPA(id);
         return ResponseEntity.ok("CGPA recalculated successfully");
     }
 
     @PostMapping("/students/{id}/status")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<java.util.Map<String, Object>> changeStudentStatus(
             @PathVariable Long id, @Valid @RequestBody com.sis.dto.ChangeStudentStatusRequest request) {
         String changedBy = SecurityContextHolder.getContext().getAuthentication().getName();
@@ -315,6 +327,7 @@ public class AdminController {
 
     /** Hire (create) a new teacher - creates both the teacher and its user account. */
     @PostMapping("/teachers/hire")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<AdminTeacherDto> hireTeacher(@Valid @RequestBody CreateTeacherRequest request) {
         AdminTeacherDto hired = adminService.hireTeacher(request);
         String accountEmail = hired.getEmail();
@@ -343,6 +356,7 @@ public class AdminController {
     }
 
     @PutMapping("/teachers/{id}")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<AdminTeacherDto> updateTeacher(@PathVariable Long id,
                                                            @Valid @RequestBody UpdateTeacherRequest request) {
         return ResponseEntity.ok(adminService.updateTeacher(id, request));
@@ -350,12 +364,14 @@ public class AdminController {
 
     /** Soft delete (remove) teacher - marks the teacher's account as inactive. */
     @DeleteMapping("/teachers/{id}")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<String> removeTeacher(@PathVariable Long id) {
         adminService.removeTeacher(id);
         return ResponseEntity.ok("Teacher removed successfully");
     }
 
     @PostMapping("/teachers/{id}/restore")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<java.util.Map<String, Object>> restoreTeacher(@PathVariable Long id) {
         adminService.restoreTeacher(id);
         return ResponseEntity.ok(java.util.Map.of(
@@ -420,6 +436,7 @@ public class AdminController {
     }
 
     @PostMapping("/grades/import")
+    @PreAuthorize("hasAnyAuthority('HOD','PERM_GRADE_APPROVAL','PERM_GRADE_APPROVAL_MANAGE')")
     public ResponseEntity<AdminGradeDto> importGrade(@Valid @RequestBody AdminGradeImportRequest request) {
         String importedBy = SecurityContextHolder.getContext().getAuthentication().getName();
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -427,6 +444,7 @@ public class AdminController {
     }
 
     @PostMapping("/grades/import-file")
+    @PreAuthorize("hasAnyAuthority('HOD','PERM_GRADE_APPROVAL','PERM_GRADE_APPROVAL_MANAGE')")
     public ResponseEntity<List<AdminGradeDto>> importGradesFile(@RequestParam("file") MultipartFile file) {
         String importedBy = SecurityContextHolder.getContext().getAuthentication().getName();
         List<AdminGradeDto> imported = gradeImportService.importGrades(file, importedBy);
@@ -434,6 +452,7 @@ public class AdminController {
     }
 
     @PostMapping("/email/test")
+    @PreAuthorize("hasAuthority('ADMIN')")
     public ResponseEntity<Void> testEmail(@Valid @RequestBody TestEmailRequest request) {
         emailService.sendTestEmail(request.getRecipient());
         return ResponseEntity.ok().build();
@@ -447,22 +466,26 @@ public class AdminController {
     }
 
     @PostMapping("/course-categories")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<CourseCategoryDto> createCourseCategory(@Valid @RequestBody CreateCourseCategoryRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(schoolService.createCourseCategory(request));
     }
 
     @PostMapping("/course-categories/{id}/active")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<CourseCategoryDto> setCourseCategoryActive(@PathVariable Long id, @RequestParam boolean active) {
         return ResponseEntity.ok(schoolService.setCourseCategoryActive(id, active));
     }
 
     @PutMapping("/course-categories/{id}")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<CourseCategoryDto> updateCourseCategory(@PathVariable Long id,
                                                                     @Valid @RequestBody CreateCourseCategoryRequest request) {
         return ResponseEntity.ok(schoolService.updateCourseCategory(id, request));
     }
 
     @DeleteMapping("/course-categories/{id}")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<Void> deleteCourseCategory(@PathVariable Long id) {
         schoolService.deleteCourseCategory(id);
         return ResponseEntity.noContent().build();
@@ -475,11 +498,13 @@ public class AdminController {
     }
 
     @PostMapping("/courses")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<AdminCourseDto> createCourse(@Valid @RequestBody CreateCourseRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(schoolService.createCourseDto(request));
     }
 
     @PutMapping("/courses/{id}")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<AdminCourseDto> updateCourse(@PathVariable Long id,
                                                         @Valid @RequestBody UpdateCourseRequest request) {
         boolean instructorChanged = !schoolService.isCourseAssignedToTeacher(id, request.getTeacherId());
@@ -496,17 +521,20 @@ public class AdminController {
     }
 
     @PostMapping("/course-units")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<CourseUnitDto> createCourseUnit(@Valid @RequestBody CreateCourseUnitRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(schoolService.createCourseUnit(request));
     }
 
     @PutMapping("/course-units/{id}/teacher")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<CourseUnitDto> assignCourseUnitTeacher(@PathVariable Long id,
                                                                    @RequestParam Long teacherId) {
         return ResponseEntity.ok(schoolService.assignCourseUnitTeacher(id, teacherId));
     }
 
     @PutMapping("/course-units/{id}/students")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<CourseUnitDto> enrollCourseUnitStudents(@PathVariable Long id,
                                                                    @RequestBody List<Long> studentIds) {
         if (studentIds != null && studentIds.stream().anyMatch(idValue -> idValue == null || idValue <= 0)) {

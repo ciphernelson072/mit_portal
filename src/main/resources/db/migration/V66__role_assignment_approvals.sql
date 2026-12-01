@@ -1,0 +1,23 @@
+CREATE TABLE role_assignment_changes (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    target_user_id BIGINT NOT NULL,
+    assignment_id BIGINT NULL,
+    action VARCHAR(16) NOT NULL,
+    role_code VARCHAR(50) NULL,
+    scope_type VARCHAR(30) NULL,
+    scope_id BIGINT NULL,
+    reason VARCHAR(1000) NOT NULL,
+    review_note VARCHAR(1000) NULL,
+    status VARCHAR(16) NOT NULL DEFAULT 'PENDING',
+    proposed_by BIGINT NOT NULL,
+    approved_by BIGINT NULL,
+    proposed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    resolved_at DATETIME NULL,
+    CONSTRAINT fk_role_change_target FOREIGN KEY (target_user_id) REFERENCES users(id),
+    CONSTRAINT fk_role_change_assignment FOREIGN KEY (assignment_id) REFERENCES user_role_assignments(id),
+    CONSTRAINT fk_role_change_role FOREIGN KEY (role_code) REFERENCES roles(code),
+    CONSTRAINT fk_role_change_proposer FOREIGN KEY (proposed_by) REFERENCES users(id),
+    CONSTRAINT fk_role_change_approver FOREIGN KEY (approved_by) REFERENCES users(id),
+    INDEX idx_role_change_status_time (status, proposed_at),
+    INDEX idx_role_change_target_status (target_user_id, status)
+);

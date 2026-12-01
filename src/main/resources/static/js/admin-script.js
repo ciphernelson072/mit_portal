@@ -5,6 +5,7 @@ let currentTeachers = []; // cached for the "assign teacher" dropdown on Create 
 let pendingAdminInputResolver = null;
 let adminToastTimer;
 let systemStatusRefreshing = false;
+let pendingActionsRefreshing = false;
 
 // ===== INITIALIZATION =====
 document.addEventListener('DOMContentLoaded', function() {
@@ -864,20 +865,35 @@ async function loadUsers() {
     tbody.innerHTML = users.length ? users.map(user => {
       const active = user.isActive ?? user.active;
       const isCurrentUser = user.username === localStorage.getItem('mitUsername');
-      const statusAction = active
-        ? (isCurrentUser ? '<span class="muted">Current account</span>' : `<button class="btn-small delete" data-csp-action="deactivateUser" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([(user.id)]))}">Deactivate</button>`)
-        : `<button class="btn-small" data-csp-action="restoreUser" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([(user.id)]))}">Restore</button>`;
+      const role = String(user.role || '').toUpperCase();
+      const managedRole = role === 'STUDENT' || role === 'TEACHER';
+      const statusAction = managedRole
+        ? '<span class="muted">Managed lifecycle</span>'
+        : active
+          ? (isCurrentUser ? '<span class="muted">Current account</span>' : `<button class="btn-small delete" data-csp-action="deactivateUser" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([(user.id)]))}">Deactivate</button>`)
+          : `<button class="btn-small" data-csp-action="restoreUser" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([(user.id)]))}">Restore</button>`;
+      const editAction = managedRole
+        ? '<span class="muted">Use the managed workflow</span>'
+        : `<button class="btn-small" data-csp-action="editUser" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([(user.id)]))}">Edit</button>`;
       const emailStatus = user.email
         ? (user.emailVerified ? 'Verified' : 'Verification pending')
         : 'No email';
-      return `<tr><td>#${user.id}</td><td>${escapeHtml(user.username)}</td><td>${escapeHtml(user.role)}</td><td>${escapeHtml(user.email || '—')}<br><small>${emailStatus}</small></td><td>${active ? 'Active' : 'Deactivated'}</td><td><button class="btn-small" data-csp-action="editUser" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([(user.id)]))}">Edit</button>${statusAction}</td></tr>`;
+      return `<tr><td>#${user.id}</td><td>${escapeHtml(user.username)}</td><td>${escapeHtml(user.role)}</td><td>${escapeHtml(user.email || '—')}<br><small>${emailStatus}</small></td><td>${active ? 'Active' : 'Deactivated'}</td><td>${editAction}${statusAction}</td></tr>`;
     }).join('') : '<tr><td colspan="6">No users found.</td></tr>';
   } catch (err) { tbody.innerHTML = `<tr><td colspan="6">${escapeHtml(err.message)}</td></tr>`; }
 }
 
 function openUserForm(user = null) {
-  const roleOptions = ['STUDENT', 'TEACHER', 'ADMIN'].map(role =>
-    `<option value="${role}" ${user?.role === role ? 'selected' : ''}>${role}</option>`).join('');
+  if (user) {
+    const role = String(user.role || '').toUpperCase();
+    if (role === 'STUDENT' || role === 'TEACHER') {
+      alert('Student and teacher accounts must be managed through their Student or Staff workflows.');
+      return;
+    }
+  }
+  const roleOptions = user
+    ? `<option value="${escapeHtml(user.role)}" selected>${escapeHtml(user.role)}</option>`
+    : '<option value="ADMIN" selected>ADMIN</option>';
   openModal(`<span class="modal-close" data-csp-action="closeModal" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([]))}">&times;</span><h2>${user ? 'Edit' : 'Add Administrator'}</h2><form id="userForm"><div class="modal-field"><label>Username</label><input name="username" value="${escapeHtml(user?.username || '')}" required ${user ? 'readonly' : ''}></div><div class="modal-field"><label>Password</label><input name="password" type="password" ${user ? '' : 'required'}></div><div class="modal-field"><label>Role</label><select name="role">${roleOptions}</select></div><div class="modal-field"><label>Account Email</label><input name="email" type="email" maxlength="254" autocomplete="email" value="${escapeHtml(user?.email || '')}"><small>Used for sign-in and password recovery. Student and teacher contact email is managed separately in their profiles.</small></div><div class="modal-field"><label>Phone</label><input name="phone" value="${escapeHtml(user?.phone || '')}"></div><div class="modal-actions"><button type="button" class="btn-secondary" data-csp-action="closeModal" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([]))}">Cancel</button><button class="btn-primary">Save</button></div></form>`);
   document.getElementById('userForm').addEventListener('submit', async event => {
     event.preventDefault();
@@ -1157,7 +1173,14 @@ async function loadDeletedUsers() {
   try {
     const users = await apiGet('/admin/deleted-users');
     window._usersCache = users;
-    tbody.innerHTML = users.length ? users.map(user => `<tr><td>#${user.id}</td><td>${escapeHtml(user.username)}</td><td>${escapeHtml(user.role)}</td><td>${escapeHtml(user.email || '—')}</td><td>Deactivated</td><td><button class="btn-small" data-csp-action="restoreUser" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([(user.id)]))}">Restore</button></td></tr>`).join('') : '<tr><td colspan="6">No deleted users found.</td></tr>';
+    tbody.innerHTML = users.length ? users.map(user => {
+      const role = String(user.role || '').toUpperCase();
+      const managedRole = role === 'STUDENT' || role === 'TEACHER';
+      const action = managedRole
+        ? '<span class="muted">Use the managed workflow</span>'
+        : `<button class="btn-small" data-csp-action="restoreUser" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([(user.id)]))}">Restore</button>`;
+      return `<tr><td>#${user.id}</td><td>${escapeHtml(user.username)}</td><td>${escapeHtml(user.role)}</td><td>${escapeHtml(user.email || '—')}</td><td>Deactivated</td><td>${action}</td></tr>`;
+    }).join('') : '<tr><td colspan="6">No deleted users found.</td></tr>';
   } catch (err) { tbody.innerHTML = `<tr><td colspan="6">${escapeHtml(err.message)}</td></tr>`; }
 }
 
@@ -1625,81 +1648,214 @@ async function loadDashboard() {
   }
 }
 
+function formatPendingActionDate(value, emptyLabel) {
+  if (value == null || String(value).trim() === '') return emptyLabel;
+  const date = String(value).trim();
+  return /^\d{4}-\d{2}-\d{2}/.test(date) ? date.slice(0, 10) : date;
+}
+
+function pendingActionStatusClass(status) {
+  const normalized = String(status || '').toUpperCase();
+  if (['APPROVED', 'ACCEPTED', 'COMPLETED', 'CONFIRMED'].includes(normalized)) return 'success';
+  if (['REJECTED', 'FAILED', 'CANCELLED'].includes(normalized)) return 'danger';
+  return 'pending';
+}
+
 async function loadPendingActions() {
   const list = document.getElementById('pendingActionsList');
   const count = document.getElementById('pendingTaskCount');
-  if (!list || !count) return;
+  if (!list || !count || pendingActionsRefreshing) return;
 
-  const [gradesResult, admissionsResult, paymentsResult, disputesResult, appealsResult, requestsResult] = await Promise.allSettled([
-    apiGet('/admin/grades/pending'),
-    Promise.all([
-      apiGet('/admissions/applications?status=SUBMITTED'),
-      apiGet('/admissions/applications?status=UNDER_REVIEW'),
-    ]).then(([submitted, underReview]) => submitted.concat(underReview)),
-    apiGet('/finance/payments/attempts/pending'),
-    apiGet('/attendance/disputes/admin').then(disputes =>
-      disputes.filter(dispute => ['OPEN', 'ESCALATED'].includes(dispute.status))),
-    apiGet('/admin/grade-appeals').then(appeals =>
-      appeals.filter(appeal => ['OPEN', 'TEACHER_REVIEW', 'READY_FOR_DECISION'].includes(appeal.status))),
-    apiGet('/student/requests/admin').then(requests =>
-      requests.filter(request => ['OPEN', 'IN_PROGRESS'].includes(request.status))),
-  ]);
-  const pendingGrades = gradesResult.status === 'fulfilled'
-    ? gradesResult.value
-    : [];
-  const pendingAdmissions = admissionsResult.status === 'fulfilled'
-    ? admissionsResult.value
-    : [];
-  const pendingPayments = paymentsResult.status === 'fulfilled' ? paymentsResult.value : [];
-  const pendingDisputes = disputesResult.status === 'fulfilled' ? disputesResult.value : [];
-  const pendingAppeals = appealsResult.status === 'fulfilled' ? appealsResult.value : [];
-  const pendingRequests = requestsResult.status === 'fulfilled' ? requestsResult.value : [];
-  const failedQueues = [
-    gradesResult.status === 'rejected' ? 'grade approvals' : null,
-    admissionsResult.status === 'rejected' ? 'admissions' : null,
-    paymentsResult.status === 'rejected' ? 'finance reviews' : null,
-    disputesResult.status === 'rejected' ? 'attendance disputes' : null,
-    appealsResult.status === 'rejected' ? 'grade appeals' : null,
-    requestsResult.status === 'rejected' ? 'service requests' : null,
-  ].filter(Boolean);
-  const taskCount = pendingGrades.length + pendingAdmissions.length + pendingPayments.length
-    + pendingDisputes.length + pendingAppeals.length + pendingRequests.length;
-  const knownTaskCount = failedQueues.length ? ' · partial data' : '';
-  count.textContent = `${taskCount}${knownTaskCount}`;
+  pendingActionsRefreshing = true;
+  const refreshButton = document.getElementById('pendingActionsRefreshButton');
+  if (refreshButton) {
+    refreshButton.disabled = true;
+    refreshButton.textContent = 'Refreshing…';
+  }
+  list.setAttribute('aria-busy', 'true');
 
-  const tasks = [];
-  if (pendingGrades.length) {
-    tasks.push(`<button type="button" class="task-item task-link" data-csp-action="switchModule" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([('grades')]))}"><span class="task-info"><span class="task-title">${pendingGrades.length} grade approval${pendingGrades.length === 1 ? '' : 's'}</span><span>Review teacher-submitted grades.</span></span><span aria-hidden="true">→</span></button>`);
+  const readQueue = async (label, load) => {
+    const records = await load();
+    if (!Array.isArray(records)) throw new Error(`${label} returned an invalid response.`);
+    return records;
+  };
+
+  try {
+    const [
+      gradesResult,
+      admissionsResult,
+      paymentsResult,
+      disputesResult,
+      appealsResult,
+      requestsResult,
+      leaveResult,
+      refundsResult,
+    ] = await Promise.allSettled([
+      readQueue('Grade approvals', () => apiGet('/admin/grades/pending')),
+      Promise.all([
+        readQueue('Admissions', () => apiGet('/admissions/applications?status=SUBMITTED')),
+        readQueue('Admissions', () => apiGet('/admissions/applications?status=UNDER_REVIEW')),
+      ]).then(([submitted, underReview]) => submitted.concat(underReview)),
+      readQueue('Finance reviews', () => apiGet('/finance/payments/attempts/pending')),
+      readQueue('Attendance disputes', () => apiGet('/attendance/disputes/admin')).then(disputes =>
+        disputes.filter(dispute => ['OPEN', 'ESCALATED'].includes(dispute.status))),
+      readQueue('Grade appeals', () => apiGet('/admin/grade-appeals')).then(appeals =>
+        appeals.filter(appeal => ['OPEN', 'TEACHER_REVIEW', 'READY_FOR_DECISION'].includes(appeal.status))),
+      readQueue('Service requests', () => apiGet('/student/requests/admin')).then(requests =>
+        requests.filter(request => ['OPEN', 'IN_PROGRESS'].includes(request.status))),
+      readQueue('HR leave requests', () => apiGet('/hr/leave/pending')),
+      readQueue('Refund requests', () => apiGet('/finance/refunds')),
+    ]);
+
+    const results = [
+      { label: 'grade approvals', result: gradesResult },
+      { label: 'admissions', result: admissionsResult },
+      { label: 'finance reviews', result: paymentsResult },
+      { label: 'attendance disputes', result: disputesResult },
+      { label: 'grade appeals', result: appealsResult },
+      { label: 'service requests', result: requestsResult },
+      { label: 'HR leave requests', result: leaveResult },
+      { label: 'refund requests', result: refundsResult },
+    ];
+    const failedQueues = results
+      .filter(source => source.result.status === 'rejected')
+      .map(source => source.label);
+    const records = result => result.status === 'fulfilled' ? result.value : [];
+    const tasks = [
+      ...records(gradesResult).map(grade => ({
+        module: 'grades',
+        type: 'Grade approval',
+        title: `Grade #${grade.id} · ${grade.courseCode || grade.courseName || 'Course review'}`,
+        detail: grade.courseName || 'Teacher-submitted grade awaiting review',
+        owner: 'Grade approvals team',
+        openedAt: grade.submittedAt || grade.createdAt,
+        deadline: grade.deadline || grade.dueAt || grade.dueDate,
+        status: grade.status || 'PENDING',
+      })),
+      ...records(admissionsResult).map(application => ({
+        module: 'admissions',
+        type: 'Admission application',
+        title: `Application ${application.applicationNumber || `#${application.id}`}`,
+        detail: [application.applicantName, application.programName].filter(Boolean).join(' · ') || 'Application awaiting review',
+        owner: 'Admissions team',
+        openedAt: application.submittedAt || application.createdAt,
+        deadline: application.deadline || application.dueAt || application.dueDate,
+        status: application.status || 'PENDING',
+      })),
+      ...records(paymentsResult).map(payment => ({
+        module: 'finance',
+        type: 'Payment review',
+        title: `Payment #${payment.id} · ${payment.providerReference || `Student #${payment.studentId}`}`,
+        detail: payment.amount == null ? 'Payment reference awaiting verification' : `UGX ${Number(payment.amount).toLocaleString()}`,
+        owner: 'Finance team',
+        openedAt: payment.createdAt,
+        deadline: payment.deadline || payment.dueAt || payment.dueDate,
+        status: payment.status || 'PENDING',
+      })),
+      ...records(disputesResult).map(dispute => ({
+        module: 'academic',
+        type: 'Attendance dispute',
+        title: `Attendance dispute #${dispute.id}`,
+        detail: [dispute.studentName, dispute.courseName].filter(Boolean).join(' · ') || 'Attendance record awaiting review',
+        owner: 'Attendance team',
+        openedAt: dispute.createdAt,
+        deadline: dispute.deadline || dispute.dueAt || dispute.dueDate,
+        status: dispute.status || 'OPEN',
+      })),
+      ...records(appealsResult).map(appeal => ({
+        module: 'grades',
+        type: 'Grade appeal',
+        title: `Grade appeal #${appeal.id}`,
+        detail: [appeal.studentName, appeal.courseCode || appeal.courseName].filter(Boolean).join(' · ') || 'Appeal awaiting review',
+        owner: 'Grade appeals team',
+        openedAt: appeal.submittedAt,
+        deadline: appeal.deadline || appeal.dueAt || appeal.dueDate,
+        status: appeal.status || 'OPEN',
+      })),
+      ...records(requestsResult).map(request => ({
+        module: 'requests',
+        type: 'Service request',
+        title: `Request #${request.id} · ${request.subject || request.type || 'Service request'}`,
+        detail: request.requesterName || request.studentName || request.requesterRole || 'Requester',
+        owner: request.assigneeUsername
+          ? `Service desk · ${request.assigneeUsername}`
+          : 'Service desk · Unassigned',
+        openedAt: request.createdAt,
+        deadline: request.deadline || request.dueAt || request.dueDate,
+        status: request.status || 'OPEN',
+      })),
+      ...records(leaveResult).map(request => ({
+        module: 'staff',
+        type: 'HR leave request',
+        title: `Leave request #${request.id}`,
+        detail: [request.staff?.fullName || request.staff?.user?.username, request.startDate, request.endDate]
+          .filter(Boolean).join(' · ') || 'Staff leave awaiting review',
+        owner: 'Human resources team',
+        openedAt: request.createdAt,
+        deadline: request.deadline || request.dueAt || request.dueDate,
+        status: request.status || 'PENDING',
+      })),
+      ...records(refundsResult).map(refund => ({
+        module: 'finance',
+        type: 'Refund request',
+        title: `Refund #${refund.id} · Payment #${refund.paymentAttemptId}`,
+        detail: refund.amount == null ? 'Refund awaiting review' : `UGX ${Number(refund.amount).toLocaleString()}`,
+        owner: 'Finance team · independent reviewer required',
+        openedAt: refund.createdAt,
+        deadline: refund.deadline || refund.dueAt || refund.dueDate,
+        status: refund.status || 'PENDING',
+      })),
+    ];
+
+    tasks.sort((left, right) => {
+      const leftTime = Date.parse(left.openedAt || '') || Number.MAX_SAFE_INTEGER;
+      const rightTime = Date.parse(right.openedAt || '') || Number.MAX_SAFE_INTEGER;
+      return leftTime - rightTime || left.type.localeCompare(right.type) || left.title.localeCompare(right.title);
+    });
+
+    count.textContent = `${tasks.length}${failedQueues.length ? ' · partial' : ''}`;
+    count.setAttribute('aria-label', `${tasks.length} pending actions${failedQueues.length ? '; partial data' : ''}`);
+    const rows = tasks.map(task => {
+      const moduleArgs = encodeURIComponent(JSON.stringify([task.module]));
+      return `<tr>
+        <td><strong>${escapeHtml(task.title)}</strong>
+          <span class="pending-action-type">${escapeHtml(task.type)}</span>
+          <span class="pending-action-detail">${escapeHtml(task.detail)}</span>
+        </td>
+        <td>${escapeHtml(task.owner)}</td>
+        <td>${escapeHtml(formatPendingActionDate(task.openedAt, 'Not recorded'))}</td>
+        <td>${escapeHtml(formatPendingActionDate(task.deadline, 'No deadline set'))}</td>
+        <td><span class="badge ${pendingActionStatusClass(task.status)}">${escapeHtml(task.status)}</span></td>
+        <td><button class="btn-small" type="button" aria-label="Open ${escapeHtml(task.type)} workflow"
+          data-csp-action="switchModule" data-csp-event="click" data-csp-args="${moduleArgs}">Open review</button></td>
+      </tr>`;
+    });
+    if (!tasks.length && !failedQueues.length) {
+      rows.push('<tr><td colspan="6">No pending actions.</td></tr>');
+    } else if (!tasks.length) {
+      rows.push('<tr><td colspan="6">No items could be loaded. Retry the queue after checking the failed sources.</td></tr>');
+    }
+    if (failedQueues.length) {
+      rows.push(`<tr><td colspan="6"><p class="teacher-status error" role="alert">Partial queue data: unable to load ${escapeHtml(failedQueues.join(', '))}. The count excludes unavailable workflows.</p></td></tr>`);
+    }
+    list.innerHTML = rows.join('');
+
+    const admissionsBadge = document.getElementById('admissionsNavCount');
+    if (admissionsBadge) admissionsBadge.textContent = admissionsResult.status === 'fulfilled'
+      ? records(admissionsResult).length
+      : '—';
+    const requestBadge = document.getElementById('requestNavCount');
+    if (requestBadge) requestBadge.textContent = requestsResult.status === 'fulfilled'
+      ? records(requestsResult).filter(request => request.status === 'OPEN').length
+      : '—';
+  } finally {
+    pendingActionsRefreshing = false;
+    list.setAttribute('aria-busy', 'false');
+    if (refreshButton) {
+      refreshButton.disabled = false;
+      refreshButton.textContent = 'Refresh queue';
+    }
   }
-  if (pendingAdmissions.length) {
-    tasks.push(`<button type="button" class="task-item task-link" data-csp-action="switchModule" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([('admissions')]))}"><span class="task-info"><span class="task-title">${pendingAdmissions.length} admission application${pendingAdmissions.length === 1 ? '' : 's'}</span><span>Review submitted applications.</span></span><span aria-hidden="true">→</span></button>`);
-  }
-  if (pendingPayments.length) {
-    tasks.push(`<button type="button" class="task-item task-link" data-csp-action="switchModule" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([('finance')]))}"><span class="task-info"><span class="task-title">${pendingPayments.length} payment review${pendingPayments.length === 1 ? '' : 's'}</span><span>Open the finance review queue.</span></span><span aria-hidden="true">→</span></button>`);
-  }
-  if (pendingDisputes.length) {
-    tasks.push(`<button type="button" class="task-item task-link" data-csp-action="switchModule" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([('academic')]))}"><span class="task-info"><span class="task-title">${pendingDisputes.length} attendance dispute${pendingDisputes.length === 1 ? '' : 's'}</span><span>Review student attendance disputes.</span></span><span aria-hidden="true">→</span></button>`);
-  }
-  if (pendingAppeals.length) {
-    tasks.push(`<button type="button" class="task-item task-link" data-csp-action="switchModule" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([('grades')]))}"><span class="task-info"><span class="task-title">${pendingAppeals.length} grade appeal${pendingAppeals.length === 1 ? '' : 's'}</span><span>Review open student grade appeals.</span></span><span aria-hidden="true">→</span></button>`);
-  }
-  if (pendingRequests.length) {
-    tasks.push(`<button type="button" class="task-item task-link" data-csp-action="switchModule" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([('requests')]))}"><span class="task-info"><span class="task-title">${pendingRequests.length} service request${pendingRequests.length === 1 ? '' : 's'}</span><span>Review open or in-progress requests.</span></span><span aria-hidden="true">→</span></button>`);
-  }
-  if (failedQueues.length) {
-    tasks.push(`<p class="teacher-status error" role="alert">Partial queue totals: unable to load ${escapeHtml(failedQueues.join(', '))}. The displayed count excludes unavailable queues.</p>
-      <button type="button" class="btn-secondary" data-csp-action="loadPendingActions" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([]))}">Retry pending actions</button>`);
-  }
-  if (!taskCount && !failedQueues.length) {
-    tasks.push('<p>No pending actions.</p>');
-  }
-  list.innerHTML = tasks.join('');
-  const admissionsBadge = document.getElementById('admissionsNavCount');
-  if (admissionsBadge) admissionsBadge.textContent = admissionsResult.status === 'fulfilled' ? pendingAdmissions.length : '—';
-  const requestBadge = document.getElementById('requestNavCount');
-  if (requestBadge) requestBadge.textContent = requestsResult.status === 'fulfilled'
-    ? pendingRequests.filter(request => request.status === 'OPEN').length
-    : '—';
 }
 
 async function loadAdmissionApplications() {

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.sis.controller.AuthController;
 import com.sis.dto.AssignPermissionRequest;
@@ -104,7 +105,6 @@ import org.springframework.http.client.ClientHttpRequestInterceptor;
 import org.springframework.security.web.FilterChainProxy;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.access.hierarchicalroles.RoleHierarchy;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.List;
@@ -273,9 +273,6 @@ class SecurityIntegrationTest {
 
     @Autowired
     private CustomUserDetailsService customUserDetailsService;
-
-    @Autowired
-    private RoleHierarchy roleHierarchy;
 
     @Autowired
     private PasswordResetTokenRepository passwordResetTokenRepository;
@@ -576,30 +573,21 @@ class SecurityIntegrationTest {
     }
 
     @Test
-    void adminTeacherAndStudentRolesFollowTheDeclaredHierarchy() {
-        var adminAuthorities = roleHierarchy.getReachableGrantedAuthorities(
-                java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ADMIN")));
-        assertTrue(adminAuthorities.stream().anyMatch(authority -> "TEACHER".equals(authority.getAuthority())));
-        assertTrue(adminAuthorities.stream().anyMatch(authority -> "STUDENT".equals(authority.getAuthority())));
-
-        var teacherAuthorities = roleHierarchy.getReachableGrantedAuthorities(
-                java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("TEACHER")));
-        assertFalse(teacherAuthorities.stream().anyMatch(authority -> "ADMIN".equals(authority.getAuthority())));
-        assertFalse(teacherAuthorities.stream().anyMatch(authority -> "STUDENT".equals(authority.getAuthority())));
-
-        var studentAuthorities = roleHierarchy.getReachableGrantedAuthorities(
-                java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("STUDENT")));
-        assertFalse(studentAuthorities.stream().anyMatch(authority -> "ADMIN".equals(authority.getAuthority())));
-        assertFalse(studentAuthorities.stream().anyMatch(authority -> "TEACHER".equals(authority.getAuthority())));
-
+    void legacyRolesDoNotInheritOtherRoleAuthorities() {
         var studentDetails = customUserDetailsService.loadUserByUsername("student1");
         assertTrue(studentDetails.getAuthorities().stream().anyMatch(authority -> "STUDENT".equals(authority.getAuthority())));
+        assertFalse(studentDetails.getAuthorities().stream().anyMatch(authority -> "ADMIN".equals(authority.getAuthority())));
+        assertFalse(studentDetails.getAuthorities().stream().anyMatch(authority -> "TEACHER".equals(authority.getAuthority())));
 
         var teacherDetails = customUserDetailsService.loadUserByUsername("teacher1");
         assertTrue(teacherDetails.getAuthorities().stream().anyMatch(authority -> "TEACHER".equals(authority.getAuthority())));
+        assertFalse(teacherDetails.getAuthorities().stream().anyMatch(authority -> "ADMIN".equals(authority.getAuthority())));
+        assertFalse(teacherDetails.getAuthorities().stream().anyMatch(authority -> "STUDENT".equals(authority.getAuthority())));
 
         var adminDetails = customUserDetailsService.loadUserByUsername("admin");
         assertTrue(adminDetails.getAuthorities().stream().anyMatch(authority -> "ADMIN".equals(authority.getAuthority())));
+        assertFalse(adminDetails.getAuthorities().stream().anyMatch(authority -> "TEACHER".equals(authority.getAuthority())));
+        assertFalse(adminDetails.getAuthorities().stream().anyMatch(authority -> "STUDENT".equals(authority.getAuthority())));
         assertFalse(adminDetails.getAuthorities().stream().anyMatch(authority -> "PASSWORD_CHANGE_REQUIRED".equals(authority.getAuthority())));
 
         assertEquals(HttpStatus.FORBIDDEN,
@@ -611,10 +599,9 @@ class SecurityIntegrationTest {
         assertEquals(HttpStatus.FORBIDDEN,
                 exchangeAs("teacher1", "teacher123", "/api/admin/students", HttpMethod.GET, null)
                         .getStatusCode());
-        assertEquals(HttpStatus.NOT_FOUND,
+        assertEquals(HttpStatus.FORBIDDEN,
                 exchangeAs("admin", "admin123", "/api/academic/student/exam-results", HttpMethod.GET, null)
-                        .getStatusCode(),
-                "Admin inherits supervisory access but has no student profile of its own");
+                        .getStatusCode());
 
         assertEquals(HttpStatus.OK,
                 exchangeAs("student1", "student123", "/dashboard.html", HttpMethod.GET, null).getStatusCode());
@@ -674,7 +661,8 @@ class SecurityIntegrationTest {
         inactiveDepartment.setFaculty(inactiveFaculty);
         departmentRepository.saveAndFlush(inactiveDepartment);
 
-        ResponseEntity<String> adminResponse = exchangeAs("admin", "admin123",
+        User registrar = createUserWithRole(Role.ACADEMIC_REGISTRAR);
+        ResponseEntity<String> adminResponse = exchangeAs(registrar.getUsername(), "RoleTest123!",
                 "/api/admin/institution/departments/active", HttpMethod.GET, null);
         assertEquals(HttpStatus.OK, adminResponse.getStatusCode());
         assertTrue(adminResponse.getBody().contains(activeDepartment.getCode()));
@@ -684,7 +672,7 @@ class SecurityIntegrationTest {
 
         String hireBody = "{\"username\":\"missing-department-" + suffix
                 + "\",\"password\":\"TemporaryPass123\",\"fullName\":\"Missing Department Teacher\"}";
-        assertEquals(HttpStatus.BAD_REQUEST, exchangeAs("admin", "admin123",
+        assertEquals(HttpStatus.BAD_REQUEST, exchangeAs(registrar.getUsername(), "RoleTest123!",
                 "/api/admin/teachers/hire", HttpMethod.POST, hireBody).getStatusCode());
     }
 
@@ -937,14 +925,15 @@ class SecurityIntegrationTest {
         }
 
         var studentUser = userRepository.findByUsername("student1").orElseThrow();
+        Long studentId = studentRepository.findByUserUsername("student1").orElseThrow().getId();
         int originalCredentialVersion = studentUser.getCredentialVersion();
         try {
-            adminService.removeUser(studentUser.getId());
+            adminService.removeStudent(studentId);
             ResponseEntity<String> response = restTemplate.exchange(
                 "/api/student/my-status", HttpMethod.GET, new HttpEntity<>(accessHeaders), String.class);
             assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
 
-            adminService.restoreUser(studentUser.getId());
+            adminService.restoreStudent(studentId);
             ResponseEntity<String> afterRestore = restTemplate.exchange(
                 "/api/student/my-status", HttpMethod.GET, new HttpEntity<>(accessHeaders), String.class);
             assertEquals(HttpStatus.UNAUTHORIZED, afterRestore.getStatusCode(),
@@ -1063,7 +1052,7 @@ class SecurityIntegrationTest {
     }
 
     @Test
-    void changingUserRoleInvalidatesPreviouslyIssuedAccessToken() {
+    void directUserRoleChangeRequiresApprovalWorkflow() {
         HttpHeaders loginHeaders = new HttpHeaders();
         loginHeaders.setContentType(MediaType.APPLICATION_JSON);
         ResponseEntity<String> login = restTemplate.postForEntity(
@@ -1081,22 +1070,17 @@ class SecurityIntegrationTest {
         }
 
         var studentUser = userRepository.findByUsername("student1").orElseThrow();
-        Role originalRole = studentUser.getRole();
         int originalCredentialVersion = studentUser.getCredentialVersion();
-        try {
-            UpdateUserRequest update = new UpdateUserRequest();
-            update.setRole(Role.ADMIN);
-            adminService.updateUser(studentUser.getId(), update);
-            assertEquals(originalCredentialVersion + 1,
+        UpdateUserRequest update = new UpdateUserRequest();
+        update.setRole(Role.ADMIN);
+        assertThrows(IllegalArgumentException.class,
+                () -> adminService.updateUser(studentUser.getId(), update));
+        assertEquals(Role.STUDENT, userRepository.findByUsername("student1").orElseThrow().getRole());
+        assertEquals(originalCredentialVersion,
                 userRepository.findByUsername("student1").orElseThrow().getCredentialVersion());
-            assertEquals(HttpStatus.UNAUTHORIZED,
+        assertEquals(HttpStatus.OK,
                 restTemplate.exchange("/api/student/my-status", HttpMethod.GET,
-                    new HttpEntity<>(accessHeaders), String.class).getStatusCode());
-        } finally {
-            studentUser.setRole(originalRole);
-            studentUser.setCredentialVersion(originalCredentialVersion);
-            userRepository.saveAndFlush(studentUser);
-        }
+                        new HttpEntity<>(accessHeaders), String.class).getStatusCode());
     }
 
     @Test
@@ -1518,6 +1502,9 @@ class SecurityIntegrationTest {
         assertEquals(HttpStatus.FORBIDDEN,
             exchangeAs("student1", "student123", "/api/admin/grades/import",
                 HttpMethod.POST, "{}").getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
+            exchangeAs("admin", "admin123", "/api/admin/grades/import",
+                HttpMethod.POST, "{}").getStatusCode());
     }
 
     @Test
@@ -1601,7 +1588,11 @@ class SecurityIntegrationTest {
         assertEquals(HttpStatus.FORBIDDEN,
             exchangeAs("teacher1", "teacher123", "/api/reports/export", HttpMethod.POST, request)
                 .getStatusCode());
+        User registrar = createUserWithRole(Role.ACADEMIC_REGISTRAR);
         assertEquals(HttpStatus.OK,
+            exchangeAs(registrar.getUsername(), "RoleTest123!", "/api/reports/export", HttpMethod.POST, request)
+                .getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
             exchangeAs("admin", "admin123", "/api/reports/export", HttpMethod.POST, request)
                 .getStatusCode());
     }
@@ -1628,9 +1619,19 @@ class SecurityIntegrationTest {
             exchangeAs("teacher1", "teacher123",
                 "/api/teacher/courses/" + courseId + "/assessment-components", HttpMethod.GET, null)
                 .getStatusCode());
-        assertEquals(HttpStatus.OK,
+        assertEquals(HttpStatus.FORBIDDEN,
+            exchangeAs("admin", "admin123",
+                "/api/materials/course/" + courseId, HttpMethod.GET, null).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
+            exchangeAs("admin", "admin123",
+                "/api/academic/teacher/timetable", HttpMethod.GET, null).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
             exchangeAs("admin", "admin123",
                 "/api/teacher/courses/" + courseId + "/assessment-components", HttpMethod.GET, null)
+                .getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
+            exchangeAs("admin", "admin123",
+                "/api/admin/courses/" + courseId + "/assessment-components", HttpMethod.PUT, "[]")
                 .getStatusCode());
         assertEquals(HttpStatus.FORBIDDEN,
             exchangeAs("student1", "student123",
@@ -1652,6 +1653,82 @@ class SecurityIntegrationTest {
             exchangeAs("teacher1", "teacher123",
                 "/api/admin/grades/999999/retakes", HttpMethod.POST, null)
                 .getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
+            exchangeAs("admin", "admin123",
+                "/api/admin/grades/999999/retakes", HttpMethod.POST, null)
+                .getStatusCode());
+    }
+
+    @Test
+    void scholarshipAdministrationIsRestrictedToTheBursarRole() {
+        assertEquals(HttpStatus.FORBIDDEN,
+            exchangeAs("admin", "admin123", "/api/admin/scholarships", HttpMethod.GET, null)
+                .getStatusCode());
+
+        User bursar = createUserWithRole(Role.BURSAR);
+        assertEquals(HttpStatus.OK,
+            exchangeAs(bursar.getUsername(), "RoleTest123!", "/api/admin/scholarships",
+                HttpMethod.GET, null).getStatusCode());
+    }
+
+    @Test
+    void systemAdminCannotMakeAcademicOrAdmissionsDecisions() {
+        Long studentUserId = studentRepository.findByUserUsername("student1").orElseThrow().getUser().getId();
+        assertEquals(HttpStatus.FORBIDDEN,
+            exchangeAs("admin", "admin123", "/api/admin/students/admit",
+                HttpMethod.POST, "{}").getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
+            exchangeAs("admin", "admin123", "/api/admin/students/1/status",
+                HttpMethod.POST, "{}").getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
+            exchangeAs("admin", "admin123", "/api/admin/students/1/transfer",
+                HttpMethod.POST, "{}").getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
+            exchangeAs("admin", "admin123", "/api/admin/students/1/programs/1/semester",
+                HttpMethod.PATCH, "{}").getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
+            exchangeAs("admin", "admin123", "/api/admin/students/1/calculate-cgpa",
+                HttpMethod.POST, null).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
+            exchangeAs("admin", "admin123", "/api/admin/students/1",
+                HttpMethod.PUT, "{}").getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
+            exchangeAs("admin", "admin123", "/api/admin/students/1",
+                HttpMethod.DELETE, null).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
+            exchangeAs("admin", "admin123", "/api/admin/students/1/restore",
+                HttpMethod.POST, null).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
+            exchangeAs("admin", "admin123", "/api/admin/users/" + studentUserId + "/restore",
+                HttpMethod.POST, null).getStatusCode());
+        Long teacherUserId = teacherRepository.findByUserUsername("teacher1").orElseThrow().getUser().getId();
+        assertEquals(HttpStatus.FORBIDDEN,
+            exchangeAs("admin", "admin123", "/api/admin/users/" + teacherUserId,
+                HttpMethod.DELETE, null).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
+            exchangeAs("admin", "admin123", "/api/admin/users/" + teacherUserId + "/restore",
+                HttpMethod.POST, null).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
+            exchangeAs("admin", "admin123", "/api/admin/teachers/hire",
+                HttpMethod.POST, "{}").getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
+            exchangeAs("admin", "admin123", "/api/admin/teachers/1",
+                HttpMethod.PUT, "{}").getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
+            exchangeAs("admin", "admin123", "/api/admin/teachers/1",
+                HttpMethod.DELETE, null).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
+            exchangeAs("admin", "admin123", "/api/admin/teachers/1/restore",
+                HttpMethod.POST, null).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
+            exchangeAs("admin", "admin123", "/api/admin/courses",
+                HttpMethod.POST, "{}").getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
+            exchangeAs("admin", "admin123", "/api/admin/course-units",
+                HttpMethod.POST, "{}").getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
+            exchangeAs("admin", "admin123", "/api/admin/course-categories",
+                HttpMethod.POST, "{}").getStatusCode());
     }
 
     @Test
@@ -1726,6 +1803,10 @@ class SecurityIntegrationTest {
         JsonNode response = objectMapper.readTree(listing.getBody());
         assertTrue(response.path("files").isArray());
         assertTrue(response.path("truncated").isBoolean());
+        assertEquals(HttpStatus.FORBIDDEN,
+            exchangeAs("admin", "admin123",
+                "/api/files/download?filePath=students/1_private.png", HttpMethod.GET, null)
+                .getStatusCode());
     }
 
     @Test
@@ -1884,17 +1965,17 @@ class SecurityIntegrationTest {
         attempt.setAmount(new BigDecimal("10.00"));
         attempt.setProviderReference("audit-test-" + System.nanoTime());
         PaymentAttempt saved = paymentAttemptRepository.saveAndFlush(attempt);
-        Long adminId = userRepository.findByUsername("admin").orElseThrow().getId();
+        User bursar = createUserWithRole(Role.BURSAR);
 
-        ResponseEntity<String> confirmed = exchangeAs("admin", "admin123",
+        ResponseEntity<String> confirmed = exchangeAs(bursar.getUsername(), "RoleTest123!",
             "/api/finance/payments/attempts/" + saved.getId() + "/confirm", HttpMethod.POST, null);
         assertEquals(HttpStatus.OK, confirmed.getStatusCode());
-        assertTrue(confirmed.getBody().contains("\"reviewedBy\":\"admin\""));
+        assertTrue(confirmed.getBody().contains("\"reviewedBy\":\"" + bursar.getUsername() + "\""));
         assertTrue(confirmed.getBody().contains("Verified against provider transaction"));
 
         AuditLog audit = auditLogRepository.findAll().stream()
             .filter(event -> "FINANCE_PAYMENT_CONFIRMED".equals(event.getAction()))
-            .filter(event -> adminId.equals(event.getUserId()))
+            .filter(event -> bursar.getId().equals(event.getUserId()))
             .filter(event -> event.getDetails().contains("Payment attempt #" + saved.getId()))
             .findFirst()
             .orElseThrow();
@@ -1935,12 +2016,13 @@ class SecurityIntegrationTest {
 
             assertEquals(HttpStatus.FORBIDDEN, exchangeAs("student1", "student123",
                 "/api/finance/payments/attempts/pending", HttpMethod.GET, null).getStatusCode());
-            ResponseEntity<String> queue = exchangeAs("admin", "admin123",
+            User bursar = createUserWithRole(Role.BURSAR);
+            ResponseEntity<String> queue = exchangeAs(bursar.getUsername(), "RoleTest123!",
                 "/api/finance/payments/attempts/pending", HttpMethod.GET, null);
             assertEquals(HttpStatus.OK, queue.getStatusCode());
             assertTrue(queue.getBody().contains(reference));
 
-            ResponseEntity<String> rejected = exchangeAs("admin", "admin123",
+            ResponseEntity<String> rejected = exchangeAs(bursar.getUsername(), "RoleTest123!",
                 "/api/finance/payments/attempts/" + objectMapper.readTree(submitted.getBody()).get("id").asLong() + "/reject",
                 HttpMethod.POST, "{\"reason\":\"Provider statement did not match\"}");
             assertEquals(HttpStatus.OK, rejected.getStatusCode());
@@ -1949,7 +2031,7 @@ class SecurityIntegrationTest {
 
             AuditLog rejection = auditLogRepository.findAll().stream()
                 .filter(entry -> "FINANCE_PAYMENT_REJECTED".equals(entry.getAction()))
-                .filter(entry -> userRepository.findByUsername("admin").orElseThrow().getId().equals(entry.getUserId()))
+                .filter(entry -> bursar.getId().equals(entry.getUserId()))
                 .filter(entry -> entry.getDetails().contains(reference))
                 .findFirst()
                 .orElseThrow();
@@ -1973,18 +2055,18 @@ class SecurityIntegrationTest {
         allocation.setFeeId(fee.getId());
         allocation.setAmount(savedAttempt.getAmount());
         paymentAllocationRepository.saveAndFlush(allocation);
-        Long adminId = userRepository.findByUsername("admin").orElseThrow().getId();
+        User bursar = createUserWithRole(Role.BURSAR);
 
         String requestBody = "{\"paymentAttemptId\":" + savedAttempt.getId()
                 + ",\"amount\":\"10.00\",\"reason\":\"Duplicate payment\"}";
-        ResponseEntity<String> refund = exchangeAs("admin", "admin123",
+        ResponseEntity<String> refund = exchangeAs(bursar.getUsername(), "RoleTest123!",
                 "/api/finance/refunds", HttpMethod.POST, requestBody);
         assertEquals(HttpStatus.CREATED, refund.getStatusCode());
         assertTrue(refund.getBody().contains("\"status\":\"PENDING\""));
 
         AuditLog audit = auditLogRepository.findAll().stream()
             .filter(event -> "FINANCE_REFUND_REQUESTED".equals(event.getAction()))
-            .filter(event -> adminId.equals(event.getUserId()))
+            .filter(event -> bursar.getId().equals(event.getUserId()))
             .filter(event -> event.getDetails().contains("payment attempt #" + savedAttempt.getId()))
             .findFirst()
             .orElseThrow();
@@ -2016,17 +2098,17 @@ class SecurityIntegrationTest {
         Student student = studentRepository.findByUserUsername("student1").orElseThrow();
         Fee fee = feeRepository.saveAndFlush(new Fee(student, "Waiver audit test",
                 new BigDecimal("100.00"), LocalDate.now().plusDays(30)));
-        Long adminId = userRepository.findByUsername("admin").orElseThrow().getId();
+        User bursar = createUserWithRole(Role.BURSAR);
 
         String requestBody = "{\"feeId\":" + fee.getId()
                 + ",\"amount\":\"10.00\",\"reason\":\"Need-based award\"}";
         assertEquals(HttpStatus.CREATED,
-            exchangeAs("admin", "admin123", "/api/finance/waivers", HttpMethod.POST, requestBody)
+            exchangeAs(bursar.getUsername(), "RoleTest123!", "/api/finance/waivers", HttpMethod.POST, requestBody)
                 .getStatusCode());
 
         AuditLog audit = auditLogRepository.findAll().stream()
             .filter(event -> "FINANCE_FEE_WAIVER_APPROVED".equals(event.getAction()))
-            .filter(event -> adminId.equals(event.getUserId()))
+            .filter(event -> bursar.getId().equals(event.getUserId()))
             .filter(event -> event.getDetails().contains("fee #" + fee.getId()))
             .findFirst()
             .orElseThrow();
@@ -2036,20 +2118,20 @@ class SecurityIntegrationTest {
     @Test
     void financialHoldCreationAndReleaseAreAudited() throws Exception {
         Student student = studentRepository.findByUserUsername("student1").orElseThrow();
-        Long adminId = userRepository.findByUsername("admin").orElseThrow().getId();
+        User bursar = createUserWithRole(Role.BURSAR);
         String createBody = "{\"studentId\":" + student.getId() + ",\"reason\":\"Outstanding balance\"}";
-        ResponseEntity<String> created = exchangeAs("admin", "admin123", "/api/finance/holds",
+        ResponseEntity<String> created = exchangeAs(bursar.getUsername(), "RoleTest123!", "/api/finance/holds",
                 HttpMethod.POST, createBody);
         assertEquals(HttpStatus.CREATED, created.getStatusCode());
         Long holdId = objectMapper.readTree(created.getBody()).get("id").asLong();
 
-        ResponseEntity<String> released = exchangeAs("admin", "admin123",
+        ResponseEntity<String> released = exchangeAs(bursar.getUsername(), "RoleTest123!",
                 "/api/finance/holds/" + holdId + "/release", HttpMethod.POST, null);
         assertEquals(HttpStatus.OK, released.getStatusCode());
         assertTrue(objectMapper.readTree(released.getBody()).has("automaticAssignments"));
 
         List<AuditLog> events = auditLogRepository.findAll().stream()
-            .filter(event -> adminId.equals(event.getUserId()))
+            .filter(event -> bursar.getId().equals(event.getUserId()))
             .filter(event -> event.getDetails().contains("Hold #" + holdId))
             .collect(java.util.stream.Collectors.toList());
         assertTrue(events.stream().anyMatch(event -> "FINANCIAL_HOLD_CREATED".equals(event.getAction())));
@@ -2058,18 +2140,18 @@ class SecurityIntegrationTest {
 
     @Test
     void bankReconciliationImportWritesActorAttributedAuditRecord() {
-        Long adminId = userRepository.findByUsername("admin").orElseThrow().getId();
+        User bursar = createUserWithRole(Role.BURSAR);
         String providerReference = "reconciliation-audit-" + System.nanoTime();
         String requestBody = "{\"providerReference\":\"" + providerReference
                 + "\",\"statementAmount\":\"25.00\",\"statementDate\":\"2026-10-03\"}";
 
         assertEquals(HttpStatus.CREATED,
-            exchangeAs("admin", "admin123", "/api/finance/reconciliation/entries", HttpMethod.POST, requestBody)
+            exchangeAs(bursar.getUsername(), "RoleTest123!", "/api/finance/reconciliation/entries", HttpMethod.POST, requestBody)
                 .getStatusCode());
 
         AuditLog audit = auditLogRepository.findAll().stream()
             .filter(event -> "BANK_RECONCILIATION_IMPORTED".equals(event.getAction()))
-            .filter(event -> adminId.equals(event.getUserId()))
+            .filter(event -> bursar.getId().equals(event.getUserId()))
             .filter(event -> event.getDetails().contains(providerReference))
             .findFirst()
             .orElseThrow();
@@ -2092,7 +2174,8 @@ class SecurityIntegrationTest {
 
         String statementBody = "{\"providerReference\":\"" + providerReference
             + "\",\"statementAmount\":\"25.00\",\"statementDate\":\"2026-10-03\"}";
-        ResponseEntity<String> reconciliation = exchangeAs("admin", "admin123",
+        User bursar = createUserWithRole(Role.BURSAR);
+        ResponseEntity<String> reconciliation = exchangeAs(bursar.getUsername(), "RoleTest123!",
             "/api/finance/reconciliation/entries", HttpMethod.POST, statementBody);
         assertEquals(HttpStatus.CREATED, reconciliation.getStatusCode());
         assertTrue(reconciliation.getBody().contains("MATCHED"));
@@ -2101,12 +2184,11 @@ class SecurityIntegrationTest {
         ResponseEntity<String> attempts = exchangeAs("student1", "student123",
             "/api/finance/payments/attempts/mine", HttpMethod.GET, null);
         assertTrue(attempts.getBody().contains("\"status\":\"COMPLETED\""));
-        assertTrue(attempts.getBody().contains("\"reviewedBy\":\"admin\""));
+        assertTrue(attempts.getBody().contains("\"reviewedBy\":\"" + bursar.getUsername() + "\""));
 
-        Long adminId = userRepository.findByUsername("admin").orElseThrow().getId();
         AuditLog confirmation = auditLogRepository.findAll().stream()
             .filter(event -> "FINANCE_PAYMENT_CONFIRMED".equals(event.getAction()))
-            .filter(event -> adminId.equals(event.getUserId()))
+            .filter(event -> bursar.getId().equals(event.getUserId()))
             .filter(event -> event.getDetails().contains("Payment attempt #" + attemptId))
             .findFirst()
             .orElseThrow();
@@ -2121,47 +2203,58 @@ class SecurityIntegrationTest {
         request.setDescription("Audit trail test request");
         request.setEstimatedAmount(new BigDecimal("1250.00"));
         ProcurementRequest savedRequest = procurementRequestRepository.saveAndFlush(request);
-        Long adminId = userRepository.findByUsername("admin").orElseThrow().getId();
+        User bursar = createUserWithRole(Role.BURSAR);
+        boolean addedProcurementPermission = grantPermissionForTest(Role.BURSAR, "PROCUREMENT_MANAGE");
 
-        assertEquals(HttpStatus.OK,
-            exchangeAs("admin", "admin123", "/api/procurement/requests/" + savedRequest.getId() + "/review",
-                HttpMethod.POST, "{\"status\":\"APPROVED\"}").getStatusCode());
+        try {
+            assertEquals(HttpStatus.OK,
+                exchangeAs(bursar.getUsername(), "RoleTest123!",
+                    "/api/procurement/requests/" + savedRequest.getId() + "/review",
+                    HttpMethod.POST, "{\"status\":\"APPROVED\"}").getStatusCode());
 
-        AuditLog audit = auditLogRepository.findAll().stream()
-            .filter(event -> "PROCUREMENT_REQUEST_REVIEWED".equals(event.getAction()))
-            .filter(event -> adminId.equals(event.getUserId()))
-            .filter(event -> event.getDetails().contains("request #" + savedRequest.getId()))
-            .findFirst()
-            .orElseThrow();
-        assertTrue(audit.getDetails().contains("APPROVED"));
-        assertTrue(audit.getDetails().contains("1250.00"));
+            AuditLog audit = auditLogRepository.findAll().stream()
+                .filter(event -> "PROCUREMENT_REQUEST_REVIEWED".equals(event.getAction()))
+                .filter(event -> bursar.getId().equals(event.getUserId()))
+                .filter(event -> event.getDetails().contains("request #" + savedRequest.getId()))
+                .findFirst()
+                .orElseThrow();
+            assertTrue(audit.getDetails().contains("APPROVED"));
+            assertTrue(audit.getDetails().contains("1250.00"));
+        } finally {
+            if (addedProcurementPermission) removePermissionForTest(Role.BURSAR, "PROCUREMENT_MANAGE");
+        }
     }
 
     @Test
-    void procurementCreatesAreAuditedWithAdministratorActor() {
-        Long adminId = userRepository.findByUsername("admin").orElseThrow().getId();
+    void procurementCreatesAreAuditedWithExplicitlyAuthorizedFinanceActor() {
+        User bursar = createUserWithRole(Role.BURSAR);
+        boolean addedProcurementPermission = grantPermissionForTest(Role.BURSAR, "PROCUREMENT_MANAGE");
         String suffix = String.valueOf(System.nanoTime());
 
-        assertEquals(HttpStatus.CREATED,
-            exchangeAs("admin", "admin123", "/api/procurement/suppliers", HttpMethod.POST,
-                "{\"supplierCode\":\"AUDIT-" + suffix + "\",\"name\":\"Audit Supplier\"}")
-                .getStatusCode());
-        assertEquals(HttpStatus.CREATED,
-            exchangeAs("admin", "admin123", "/api/procurement/requests", HttpMethod.POST,
-                "{\"description\":\"Audit request " + suffix + "\",\"estimatedAmount\":\"125.00\"}")
-                .getStatusCode());
-        assertEquals(HttpStatus.CREATED,
-            exchangeAs("admin", "admin123", "/api/procurement/assets", HttpMethod.POST,
-                "{\"assetTag\":\"AUDIT-" + suffix + "\",\"name\":\"Audit Asset\",\"purchaseValue\":\"25.00\",\"purchaseDate\":\"2026-10-03\"}")
-                .getStatusCode());
+        try {
+            assertEquals(HttpStatus.CREATED,
+                exchangeAs(bursar.getUsername(), "RoleTest123!", "/api/procurement/suppliers", HttpMethod.POST,
+                    "{\"supplierCode\":\"AUDIT-" + suffix + "\",\"name\":\"Audit Supplier\"}")
+                    .getStatusCode());
+            assertEquals(HttpStatus.CREATED,
+                exchangeAs(bursar.getUsername(), "RoleTest123!", "/api/procurement/requests", HttpMethod.POST,
+                    "{\"description\":\"Audit request " + suffix + "\",\"estimatedAmount\":\"125.00\"}")
+                    .getStatusCode());
+            assertEquals(HttpStatus.CREATED,
+                exchangeAs(bursar.getUsername(), "RoleTest123!", "/api/procurement/assets", HttpMethod.POST,
+                    "{\"assetTag\":\"AUDIT-" + suffix + "\",\"name\":\"Audit Asset\",\"purchaseValue\":\"25.00\",\"purchaseDate\":\"2026-10-03\"}")
+                    .getStatusCode());
 
-        List<AuditLog> events = auditLogRepository.findAll().stream()
-            .filter(event -> adminId.equals(event.getUserId()))
-            .filter(event -> event.getDetails().contains(suffix))
-            .collect(java.util.stream.Collectors.toList());
-        assertTrue(events.stream().anyMatch(event -> "PROCUREMENT_SUPPLIER_CREATED".equals(event.getAction())));
-        assertTrue(events.stream().anyMatch(event -> "PROCUREMENT_REQUEST_CREATED".equals(event.getAction())));
-        assertTrue(events.stream().anyMatch(event -> "PROCUREMENT_ASSET_CREATED".equals(event.getAction())));
+            List<AuditLog> events = auditLogRepository.findAll().stream()
+                .filter(event -> bursar.getId().equals(event.getUserId()))
+                .filter(event -> event.getDetails().contains(suffix))
+                .collect(java.util.stream.Collectors.toList());
+            assertTrue(events.stream().anyMatch(event -> "PROCUREMENT_SUPPLIER_CREATED".equals(event.getAction())));
+            assertTrue(events.stream().anyMatch(event -> "PROCUREMENT_REQUEST_CREATED".equals(event.getAction())));
+            assertTrue(events.stream().anyMatch(event -> "PROCUREMENT_ASSET_CREATED".equals(event.getAction())));
+        } finally {
+            if (addedProcurementPermission) removePermissionForTest(Role.BURSAR, "PROCUREMENT_MANAGE");
+        }
     }
 
     @Test
@@ -2223,7 +2316,7 @@ class SecurityIntegrationTest {
 
     @Test
     void examPermitApprovalAndRejectionAreAudited() {
-        Long adminId = userRepository.findByUsername("admin").orElseThrow().getId();
+        User examinationOfficer = createUserWithRole(Role.EXAMINATION_OFFICER);
         Student student = studentRepository.findByUserUsername("student1").orElseThrow();
         Course course = courseRepository.findAll().stream().findFirst().orElseThrow();
         Exam exam = new Exam();
@@ -2241,10 +2334,11 @@ class SecurityIntegrationTest {
         ExamPermit savedPermit = examPermitRepository.saveAndFlush(permit);
 
         assertEquals(HttpStatus.OK,
-            exchangeAs("admin", "admin123", "/api/admin/exam-permits/" + savedPermit.getId() + "/approve", HttpMethod.POST, null).getStatusCode());
+            exchangeAs(examinationOfficer.getUsername(), "RoleTest123!",
+                "/api/admin/exam-permits/" + savedPermit.getId() + "/approve", HttpMethod.POST, null).getStatusCode());
 
         AuditLog audit = auditLogRepository.findAll().stream()
-            .filter(entry -> adminId.equals(entry.getUserId()))
+            .filter(entry -> examinationOfficer.getId().equals(entry.getUserId()))
             .filter(entry -> "EXAM_PERMIT_APPROVED".equals(entry.getAction()))
             .filter(entry -> entry.getDetails().contains("Permit #" + savedPermit.getId()))
             .findFirst()
@@ -2706,22 +2800,26 @@ class SecurityIntegrationTest {
             assertEquals(HttpStatus.FORBIDDEN,
                 exchangeAs("teacher1", "teacher123", "/api/reports/top-students?className=Grade10", HttpMethod.GET, null)
                     .getStatusCode());
+            User registrar = createUserWithRole(Role.ACADEMIC_REGISTRAR);
             assertEquals(HttpStatus.OK,
+                exchangeAs(registrar.getUsername(), "RoleTest123!", "/api/reports/academic/" + unassignedStudent.getId(), HttpMethod.GET, null)
+                    .getStatusCode());
+            assertEquals(HttpStatus.OK,
+                exchangeAs(registrar.getUsername(), "RoleTest123!", "/api/reports/class/Grade10", HttpMethod.GET, null)
+                    .getStatusCode());
+            assertEquals(HttpStatus.OK,
+                exchangeAs(registrar.getUsername(), "RoleTest123!", "/api/reports/top-students?className=Grade10", HttpMethod.GET, null)
+                    .getStatusCode());
+            assertEquals(HttpStatus.FORBIDDEN,
                 exchangeAs("admin", "admin123", "/api/reports/academic/" + unassignedStudent.getId(), HttpMethod.GET, null)
                     .getStatusCode());
-            assertEquals(HttpStatus.OK,
-                exchangeAs("admin", "admin123", "/api/reports/class/Grade10", HttpMethod.GET, null)
-                    .getStatusCode());
-            assertEquals(HttpStatus.OK,
-                exchangeAs("admin", "admin123", "/api/reports/top-students?className=Grade10", HttpMethod.GET, null)
-                    .getStatusCode());
-            assertEquals(HttpStatus.NOT_FOUND,
+            assertEquals(HttpStatus.FORBIDDEN,
                 exchangeAs("admin", "admin123", "/api/teacher/my-courses", HttpMethod.GET, null)
                     .getStatusCode());
             }
 
     @Test
-    void studentReportApprovalRequiresAdminAndSubmittedGrades() {
+    void studentReportApprovalRequiresRegistrarAndSubmittedGrades() {
         Student student = studentRepository.findByUserUsername("student1").orElseThrow();
 
         assertEquals(HttpStatus.FORBIDDEN,
@@ -2730,7 +2828,11 @@ class SecurityIntegrationTest {
         assertEquals(HttpStatus.FORBIDDEN,
             exchangeAs("teacher1", "teacher123", "/api/reports/academic/" + student.getId() + "/approve", HttpMethod.POST, null)
                 .getStatusCode());
+        User registrar = createUserWithRole(Role.ACADEMIC_REGISTRAR);
         assertEquals(HttpStatus.BAD_REQUEST,
+            exchangeAs(registrar.getUsername(), "RoleTest123!", "/api/reports/academic/" + student.getId() + "/approve", HttpMethod.POST, null)
+                .getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
             exchangeAs("admin", "admin123", "/api/reports/academic/" + student.getId() + "/approve", HttpMethod.POST, null)
                 .getStatusCode());
 
@@ -3027,6 +3129,29 @@ class SecurityIntegrationTest {
         assertEquals(HttpStatus.OK, loginResponse.getStatusCode());
         assertTrue(loginResponse.getBody().contains("\"role\":\"STUDENT\""));
         assertFalse(loginResponse.getBody().contains("\"role\":\"ADMIN\""));
+    }
+
+    private User createUserWithRole(Role role) {
+        String username = "security-" + role.name().toLowerCase() + "-" + System.nanoTime();
+        User user = new User(username, passwordEncoder.encode("RoleTest123!"), role);
+        user.setEmail(username + "@example.test");
+        return userRepository.saveAndFlush(user);
+    }
+
+    private boolean grantPermissionForTest(Role role, String permissionCode) {
+        Permission permission = permissionRepository.findByCode(permissionCode).orElseThrow();
+        if (rolePermissionRepository.existsByRoleAndPermissionId(role, permission.getId())) return false;
+        RolePermission assignment = new RolePermission();
+        assignment.setRole(role);
+        assignment.setPermission(permission);
+        rolePermissionRepository.saveAndFlush(assignment);
+        return true;
+    }
+
+    private void removePermissionForTest(Role role, String permissionCode) {
+        Permission permission = permissionRepository.findByCode(permissionCode).orElseThrow();
+        jdbcTemplate.update("DELETE FROM role_permissions WHERE role_name = ? AND permission_id = ?",
+                role.name(), permission.getId());
     }
 
     private ResponseEntity<String> exchangeAs(String username, String password, String path,

@@ -8,9 +8,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
 /**
- * Referenced from @PreAuthorize SpEL expressions (e.g. "@studentAccessService.isOwnStudent(#id)")
- * so a STUDENT can access their own resources (profile image, academic report) without
- * needing the broader ADMIN/TEACHER authority.
+ * Referenced from @PreAuthorize SpEL expressions so students can access only their
+ * own student records without requiring a broader institutional reporting role.
  *
  * This bean was referenced by several @PreAuthorize expressions in the original codebase
  * but never actually implemented, which meant every self-access branch failed at
@@ -40,12 +39,6 @@ public class StudentAccessService {
             return false;
         }
 
-        boolean isAdmin = authentication.getAuthorities().stream()
-                .anyMatch(authority -> "ADMIN".equals(authority.getAuthority()));
-        if (isAdmin) {
-            return true;
-        }
-
         String username = authentication.getName();
         return studentRepository.findByUserUsername(username)
                 .map(student -> student.getId().equals(studentId))
@@ -60,12 +53,6 @@ public class StudentAccessService {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || authentication.getAuthorities() == null) {
             return false;
-        }
-
-        boolean isAdmin = authentication.getAuthorities().stream()
-                .anyMatch(authority -> "ADMIN".equals(authority.getAuthority()));
-        if (isAdmin) {
-            return true;
         }
 
         String username = authentication.getName();

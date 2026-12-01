@@ -8,9 +8,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
 /**
- * Referenced from @PreAuthorize SpEL expressions so a TEACHER can access their own
- * resources without needing the broader ADMIN authority. See StudentAccessService for
- * why this bean needed to exist.
+ * Referenced from @PreAuthorize SpEL expressions so teachers can access only the
+ * courses and students assigned to them.
  */
 @Component("teacherAccessService")
 public class TeacherAccessService {
@@ -36,12 +35,6 @@ public class TeacherAccessService {
             return false;
         }
 
-        boolean isAdmin = authentication.getAuthorities().stream()
-                .anyMatch(authority -> "ADMIN".equals(authority.getAuthority()));
-        if (isAdmin) {
-            return true;
-        }
-
         String username = authentication.getName();
         return teacherRepository.findByUserUsername(username)
                 .map(teacher -> teacher.getId().equals(teacherId))
@@ -56,12 +49,6 @@ public class TeacherAccessService {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || authentication.getAuthorities() == null) {
             return false;
-        }
-
-        boolean isAdmin = authentication.getAuthorities().stream()
-                .anyMatch(authority -> "ADMIN".equals(authority.getAuthority()));
-        if (isAdmin) {
-            return true;
         }
 
         String username = authentication.getName();
@@ -82,12 +69,6 @@ public class TeacherAccessService {
             return false;
         }
 
-        boolean isAdmin = authentication.getAuthorities().stream()
-                .anyMatch(authority -> "ADMIN".equals(authority.getAuthority()));
-        if (isAdmin) {
-            return true;
-        }
-
         return teacherRepository.findByUserUsername(authentication.getName())
                 .map(teacher -> courseRepository.existsAssignedStudent(teacher.getId(), studentId)
                         || registrations.existsBySectionCourseTeacherIdAndStudentIdAndStatus(
@@ -103,12 +84,6 @@ public class TeacherAccessService {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || authentication.getAuthorities() == null) {
             return false;
-        }
-
-        boolean isAdmin = authentication.getAuthorities().stream()
-                .anyMatch(authority -> "ADMIN".equals(authority.getAuthority()));
-        if (isAdmin) {
-            return true;
         }
 
         String username = authentication.getName();

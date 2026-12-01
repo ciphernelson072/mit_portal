@@ -1,0 +1,163 @@
+{
+  "status": "proposed-for-review",
+  "version": 1,
+  "assignmentModel": {
+    "multipleAssignmentsPerUser": true,
+    "activeAssignmentsPerSession": 1,
+    "scopeIsServerValidated": true,
+    "authoritiesAreUnionedAcrossAssignments": false,
+    "makerMustDifferFromChecker": true
+  },
+  "roles": {
+    "ADMIN": {
+      "label": "System Administrator",
+      "scope": ["GLOBAL"],
+      "permissions": {
+        "identity": ["users.read", "users.create", "users.disable"],
+        "rbac": ["assignments.propose", "assignments.approve", "catalog.manage"],
+        "system": ["settings.manage", "integrations.manage", "backups.manage"],
+        "audit": ["read.security"]
+      },
+      "denied": [
+        "admissions.decision.approve",
+        "finance.payment.reconcile",
+        "finance.credit.verify",
+        "finance.clearance.override",
+        "registration.decision.approve",
+        "grades.enter",
+        "grades.approve",
+        "grades.unlock",
+        "exam_permits.issue"
+      ]
+    },
+    "TEACHER": {
+      "label": "Lecturer",
+      "scope": ["ASSIGNED_COURSE"],
+      "permissions": {
+        "courses": ["read.assigned"],
+        "registrations": ["read.assigned_roster"],
+        "grades": ["read.assigned", "enter.assigned", "update.before_lock"],
+        "exams": ["read.assigned"]
+      }
+    },
+    "STUDENT": {
+      "label": "Student",
+      "scope": ["OWN_RECORDS"],
+      "permissions": {
+        "profile": ["read.own", "update.allowed_fields"],
+        "admissions": ["submit.own", "read.own"],
+        "finance": ["read.own_balance", "submit.own_payment"],
+        "registration": ["request.own", "cancel.own.within_policy"],
+        "exam_permits": ["request.own", "read.own"],
+        "transcripts": ["request.own", "read.own"],
+        "audit": ["read.own_activity"]
+      }
+    },
+    "ACADEMIC_REGISTRAR": {
+      "label": "Academic Registrar",
+      "scope": ["INSTITUTION"],
+      "permissions": {
+        "students": ["read", "manage_academic_record"],
+        "academic_terms": ["read", "manage"],
+        "registration": ["read", "manage_operations", "approve.exceptions"],
+        "grades": ["read.finalized"],
+        "transcripts": ["prepare", "issue"],
+        "exam_permits": ["read"],
+        "audit": ["read.academic"]
+      }
+    },
+    "BURSAR": {
+      "label": "Bursar / Finance Officer",
+      "scope": ["INSTITUTION"],
+      "permissions": {
+        "finance": [
+          "charges.read",
+          "charges.create",
+          "charges.update.before_posting",
+          "payments.reconcile",
+          "credits.propose",
+          "credits.verify",
+          "clearance_policy.propose",
+          "clearance.read"
+        ],
+        "exam_permits": ["read.clearance"],
+        "audit": ["read.finance"]
+      },
+      "restrictions": [
+        "Cannot verify a credit they proposed",
+        "Cannot approve a clearance policy they proposed",
+        "Cannot issue an exam permit or override clearance alone"
+      ]
+    },
+    "HOD": {
+      "label": "Head of Department",
+      "scope": ["ASSIGNED_DEPARTMENT"],
+      "permissions": {
+        "courses": ["read.department", "manage.department_assignments"],
+        "registrations": ["read.department"],
+        "grades": ["read.department", "review.department", "approve.department"],
+        "exams": ["read.department"],
+        "exam_permits": ["read.department"],
+        "audit": ["read.department_academic"]
+      },
+      "restrictions": [
+        "Cannot approve their own submitted marks",
+        "Cannot change marks after lock without an approved unlock"
+      ]
+    },
+    "ADMISSIONS_OFFICER": {
+      "label": "Admissions Officer",
+      "scope": ["ADMISSIONS"],
+      "permissions": {
+        "admissions": [
+          "applications.read",
+          "applications.update",
+          "decisions.propose",
+          "decisions.approve",
+          "documents.read"
+        ],
+        "audit": ["read.admissions"]
+      },
+      "restrictions": [
+        "Cannot approve a decision they proposed",
+        "Cannot alter finance, marks, registration, or exam-permit decisions"
+      ]
+    },
+    "EXAMINATION_OFFICER": {
+      "label": "Examination Officer",
+      "scope": ["INSTITUTION"],
+      "permissions": {
+        "exams": ["schedule", "update", "read"],
+        "exam_permits": ["read", "issue.when_cleared"],
+        "grades": ["read.approved", "lock.approved", "publish.approved"],
+        "audit": ["read.examinations"]
+      },
+      "restrictions": [
+        "Cannot enter or approve marks",
+        "Cannot issue a permit when the central clearance service denies eligibility",
+        "Cannot unlock results without a separate approved request"
+      ]
+    }
+  },
+  "approvalRequirements": {
+    "twoDistinctActors": [
+      "rbac.assignments",
+      "admissions.decisions",
+      "finance.credits",
+      "finance.clearance_policy",
+      "grades.unlock",
+      "registration.exceptions",
+      "exam_permits.clearance_override"
+    ],
+    "allDecisionsRequireReason": true,
+    "allConsequentialDecisionsAreAudited": true
+  },
+  "clearance": {
+    "recommendedMinimumPaidPercent": 100,
+    "appliesTo": ["registration", "exam_permits"],
+    "activeHoldBlocks": true,
+    "countOnlyVerifiedSponsorCredits": true,
+    "legacyFeesWithoutTerm": "remain_outstanding_until_finance_review",
+    "thresholdChangesRequireProposalAndIndependentApproval": true
+  }
+}

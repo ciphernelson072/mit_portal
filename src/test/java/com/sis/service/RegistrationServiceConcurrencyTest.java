@@ -66,6 +66,9 @@ import static org.mockito.Mockito.when;
 @Import({RegistrationService.class, StudentAccessService.class, TeacherAccessService.class})
 class RegistrationServiceConcurrencyTest {
 
+    @MockitoBean
+    private AcademicClearanceService academicClearance;
+
     @Autowired
     private RegistrationService registrationService;
 

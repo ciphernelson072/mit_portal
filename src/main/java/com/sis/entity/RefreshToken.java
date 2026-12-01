@@ -19,6 +19,10 @@ public class RefreshToken {
     @JoinColumn(name = "user_id")
     private User user;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "active_role_assignment_id")
+    private UserRoleAssignment activeRoleAssignment;
+
     @Column(name = "expiry_date", nullable = false)
     private LocalDateTime expiryDate;
 
@@ -32,14 +36,20 @@ public class RefreshToken {
     }
 
     public RefreshToken(String tokenHash, User user, LocalDateTime expiryDate) {
-        this(tokenHash, user, expiryDate, false);
+        this(tokenHash, user, expiryDate, false, null);
     }
 
     public RefreshToken(String tokenHash, User user, LocalDateTime expiryDate, boolean mfaVerified) {
+        this(tokenHash, user, expiryDate, mfaVerified, null);
+    }
+
+    public RefreshToken(String tokenHash, User user, LocalDateTime expiryDate, boolean mfaVerified,
+                        UserRoleAssignment activeRoleAssignment) {
         this.tokenHash = tokenHash;
         this.user = user;
         this.expiryDate = expiryDate;
         this.mfaVerified = mfaVerified;
+        this.activeRoleAssignment = activeRoleAssignment;
     }
 
     public Long getId() {
@@ -61,6 +71,14 @@ public class RefreshToken {
 
     public void setUser(User user) {
         this.user = user;
+    }
+
+    public UserRoleAssignment getActiveRoleAssignment() {
+        return activeRoleAssignment;
+    }
+
+    public void setActiveRoleAssignment(UserRoleAssignment activeRoleAssignment) {
+        this.activeRoleAssignment = activeRoleAssignment;
     }
 
     public LocalDateTime getExpiryDate() {

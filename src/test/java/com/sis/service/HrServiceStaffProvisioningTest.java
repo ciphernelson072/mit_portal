@@ -130,7 +130,7 @@ class HrServiceStaffProvisioningTest {
         leave.setStartDate(LocalDate.of(2026, 12, 1));
         leave.setEndDate(LocalDate.of(2026, 12, 2));
         leave.setStatus(LeaveRequestStatus.PENDING);
-        when(leaves.findByIdWithStaffUser(31L)).thenReturn(Optional.of(leave));
+        when(leaves.findByIdForUpdateWithStaffUser(31L)).thenReturn(Optional.of(leave));
         when(leaves.save(any(LeaveRequest.class))).thenAnswer(invocation -> invocation.getArgument(0));
         User reviewer = user(Role.ADMIN, true);
         reviewer.setUsername("reviewer");
@@ -147,6 +147,26 @@ class HrServiceStaffProvisioningTest {
         verify(notifications).create(7L, "Staff leave request updated",
                 "Your leave request from 2026-12-01 through 2026-12-02 was rejected.");
         verify(auditLogs).save(argThat(audit -> "HR_LEAVE_REVIEWED".equals(audit.getAction())));
+        verify(leaves).findByIdForUpdateWithStaffUser(31L);
+    }
+
+    @Test
+    void leaveReviewRejectsARequestThatHasAlreadyBeenFinalized() {
+        LeaveRequest leave = new LeaveRequest();
+        leave.setId(32L);
+        leave.setStatus(LeaveRequestStatus.APPROVED);
+        when(leaves.findByIdForUpdateWithStaffUser(32L)).thenReturn(Optional.of(leave));
+        ReviewLeaveRequest request = new ReviewLeaveRequest();
+        request.setStatus(LeaveRequestStatus.REJECTED);
+        AuditLogRepository auditLogs = mock(AuditLogRepository.class);
+        service = new HrService(staff, leaves, users, auditLogs, notifications, notificationRecipients);
+
+        assertThrows(IllegalStateException.class, () -> service.reviewLeave(32L, request, "reviewer"));
+
+        verify(leaves).findByIdForUpdateWithStaffUser(32L);
+        verify(leaves, never()).save(any(LeaveRequest.class));
+        verify(auditLogs, never()).save(any());
+        verify(notifications, never()).create(anyLong(), anyString(), anyString());
     }
 
     private static CreateStaffRequest request() {

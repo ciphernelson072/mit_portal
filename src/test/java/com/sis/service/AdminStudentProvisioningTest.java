@@ -98,7 +98,7 @@ class AdminStudentProvisioningTest {
 
         assertThatThrownBy(() -> service.createUser(request))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("managed workflows");
+                .hasMessageContaining("approved role assignment");
         org.mockito.Mockito.verify(users, org.mockito.Mockito.never()).save(org.mockito.ArgumentMatchers.any(User.class));
     }
 
@@ -305,7 +305,7 @@ class AdminStudentProvisioningTest {
         assertThatThrownBy(() -> service.changeStudentLifecycleStatus(42L, 7L, 2026L,
                 StudentLifecycleStatus.SUSPENDED, "Documented decision", " "))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("authenticated administrator");
+                .hasMessageContaining("authenticated staff actor");
         verify(students, never()).findById(42L);
     }
 

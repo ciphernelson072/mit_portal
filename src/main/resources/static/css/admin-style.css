@@ -1046,6 +1046,42 @@ body {
   color: var(--text-secondary);
 }
 
+.action-queue-card {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.action-queue-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.action-queue-guidance {
+  margin: 0 20px 12px;
+}
+
+.action-queue-card > .table-scroll {
+  margin: 0 20px 20px;
+}
+
+.action-queue-card .pending-actions-table {
+  min-width: 760px;
+}
+
+.pending-actions-table td:first-child strong,
+.pending-action-type,
+.pending-action-detail {
+  display: block;
+}
+
+.pending-action-type,
+.pending-action-detail {
+  margin-top: 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
 /* ===== QUICK ACTIONS ===== */
 .quick-actions {
   display: grid;
