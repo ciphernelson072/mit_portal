@@ -1,10 +1,10 @@
-CREATE TABLE roles (
+CREATE TABLE IF NOT EXISTS roles (
     code VARCHAR(50) NOT NULL PRIMARY KEY,
     display_name VARCHAR(100) NOT NULL,
     active TINYINT(1) NOT NULL DEFAULT 1
 );
 
-INSERT INTO roles (code, display_name) VALUES
+INSERT IGNORE INTO roles (code, display_name) VALUES
     ('ADMIN', 'System Administrator'),
     ('TEACHER', 'Lecturer'),
     ('STUDENT', 'Student'),
@@ -14,7 +14,7 @@ INSERT INTO roles (code, display_name) VALUES
     ('ADMISSIONS_OFFICER', 'Admissions Officer'),
     ('EXAMINATION_OFFICER', 'Examination Officer');
 
-CREATE TABLE user_role_assignments (
+CREATE TABLE IF NOT EXISTS user_role_assignments (
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     user_id BIGINT NOT NULL,
     role_code VARCHAR(50) NOT NULL,
@@ -32,16 +32,35 @@ CREATE TABLE user_role_assignments (
     INDEX idx_role_assignment_scope (role_code, scope_type, scope_id, active)
 );
 
-INSERT INTO user_role_assignments (user_id, role_code, scope_type, scope_id, active)
+INSERT IGNORE INTO user_role_assignments (user_id, role_code, scope_type, scope_id, active)
 SELECT id, role, 'GLOBAL', 0, 1
 FROM users;
 
-ALTER TABLE refresh_tokens
-    ADD COLUMN active_role_assignment_id BIGINT NULL;
+SET @active_role_assignment_column_exists =
+    (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE()
+       AND TABLE_NAME = 'refresh_tokens'
+       AND COLUMN_NAME = 'active_role_assignment_id');
+SET @active_role_assignment_column_sql =
+    IF(@active_role_assignment_column_exists = 0,
+       'ALTER TABLE refresh_tokens ADD COLUMN active_role_assignment_id BIGINT NULL',
+       'SELECT 1');
+PREPARE active_role_assignment_column_stmt FROM @active_role_assignment_column_sql;
+EXECUTE active_role_assignment_column_stmt;
+DEALLOCATE PREPARE active_role_assignment_column_stmt;
 
-ALTER TABLE refresh_tokens
-    ADD CONSTRAINT fk_refresh_token_active_role_assignment
-        FOREIGN KEY (active_role_assignment_id) REFERENCES user_role_assignments(id);
+SET @active_role_assignment_constraint_exists =
+    (SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS
+     WHERE CONSTRAINT_SCHEMA = DATABASE()
+       AND TABLE_NAME = 'refresh_tokens'
+       AND CONSTRAINT_NAME = 'fk_refresh_token_active_role_assignment');
+SET @active_role_assignment_constraint_sql =
+    IF(@active_role_assignment_constraint_exists = 0,
+       'ALTER TABLE refresh_tokens ADD CONSTRAINT fk_refresh_token_active_role_assignment FOREIGN KEY (active_role_assignment_id) REFERENCES user_role_assignments(id)',
+       'SELECT 1');
+PREPARE active_role_assignment_constraint_stmt FROM @active_role_assignment_constraint_sql;
+EXECUTE active_role_assignment_constraint_stmt;
+DEALLOCATE PREPARE active_role_assignment_constraint_stmt;
 
 UPDATE refresh_tokens rt
 JOIN users u ON u.id = rt.user_id
