@@ -562,7 +562,7 @@ test('admin can create a student fee and review the finance row', async ({ page 
   await page.locator('.sidebar-nav .nav-item').filter({ hasText: 'Finance' }).click();
   await page.getByRole('button', { name: 'Create Fee' }).click();
 
-  const feeRows = page.locator('#financeModule > table tbody');
+  const feeRows = page.locator('#financeModule .table-scroll[aria-label="Finance records table"] table tbody');
   await expect(feeRows).toContainText('Test Student');
   await expect(feeRows).toContainText('UGX 50,000');
   await expect(feeRows).toContainText('2026-12-01');
