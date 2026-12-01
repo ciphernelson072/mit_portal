@@ -21,14 +21,16 @@ public class FlywayMigrationRecoveryConfiguration {
     private static final Logger LOGGER = LoggerFactory.getLogger(FlywayMigrationRecoveryConfiguration.class);
     private static final Map<String, String> KNOWN_FAILED_MIGRATIONS = Map.of(
             "57", "configure grade deadlines and deduplicate automation notifications",
-            "65", "scoped role assignments");
+            "65", "scoped role assignments",
+            "67", "enforce audit log append only");
     private static final Map<String, String> KNOWN_CHECKSUM_MISMATCHES = Map.of(
             "55", "track student program semester",
             "56", "queue notification email delivery",
             "58", "require finance approval for new fee charges",
             "59", "coordinate scheduled automation across instances",
             "60", "configure and store admission documents",
-            "65", "scoped role assignments");
+            "65", "scoped role assignments",
+            "67", "enforce audit log append only");
 
     @Bean
     FlywayMigrationStrategy flywayMigrationStrategy() {
