@@ -223,30 +223,37 @@
 
       <!-- System Health -->
       <div class="card">
-        <div class="card-header">
+        <div class="card-header system-status-header">
           <h3>System Status</h3>
+          <button id="refreshSystemStatusButton" class="btn-secondary system-status-refresh" type="button" aria-controls="systemStatusList">Refresh status</button>
         </div>
-        <div class="card-body">
+        <div class="card-body" id="systemStatusList" aria-busy="true">
           <div class="status-item">
             <span class="status-label">Database</span>
             <span id="databaseHealthStatus" class="status-indicator" aria-live="polite">Checking...</span>
+            <span id="databaseHealthStatusDetail" class="status-detail">Checking status…</span>
           </div>
           <div class="status-item">
             <span class="status-label">API Server</span>
-            <span id="apiHealthStatus" class="status-indicator">Checking...</span>
+            <span id="apiHealthStatus" class="status-indicator" aria-live="polite">Checking...</span>
+            <span id="apiHealthStatusDetail" class="status-detail">Checking status…</span>
           </div>
           <div class="status-item">
             <span class="status-label">Email Service</span>
             <span id="emailHealthStatus" class="status-indicator" aria-live="polite">Checking...</span>
+            <span id="emailHealthStatusDetail" class="status-detail">Checking status…</span>
           </div>
           <div class="status-item">
             <span class="status-label">Database Backup</span>
             <span id="backupHealthStatus" class="status-indicator warning" title="Checking backup status." aria-live="polite">Checking...</span>
+            <span id="backupHealthStatusDetail" class="status-detail">Checking status…</span>
           </div>
           <div class="status-item">
             <span class="status-label">Upload Backup</span>
             <span id="uploadBackupHealthStatus" class="status-indicator warning" title="Checking upload backup status." aria-live="polite">Checking...</span>
+            <span id="uploadBackupHealthStatusDetail" class="status-detail">Checking status…</span>
           </div>
+          <p id="systemStatusLastChecked" class="system-status-last-checked" role="status" aria-live="polite">Checking status…</p>
         </div>
       </div>
 
@@ -300,22 +307,24 @@
       </select>
     </div>
 
-    <table class="table admin-table">
-      <thead>
-        <tr>
-          <th>Registration No.</th>
-          <th>Name</th>
-          <th>Class</th>
-          <th>Approved CGPA</th>
-          <th>Contact Email</th>
-          <th>Status</th>
-          <th>Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr><td class="csp-inline-5a2dfef236e7" colspan="7">Select Students to load records.</td></tr>
-      </tbody>
-    </table>
+    <div class="table-scroll" role="region" aria-label="Student records table" tabindex="0">
+      <table class="table admin-table">
+        <thead>
+          <tr>
+            <th>Registration No.</th>
+            <th>Name</th>
+            <th>Class</th>
+            <th>Approved CGPA</th>
+            <th>Contact Email</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td class="csp-inline-5a2dfef236e7" colspan="7">Select Students to load records.</td></tr>
+        </tbody>
+      </table>
+    </div>
 
   </section>
 
@@ -392,7 +401,7 @@
       <h3>Course Units and Instructors</h3>
       <button class="btn-secondary" data-csp-action="openCourseUnitForm" data-csp-event="click" data-csp-args="%5B%5D">Add Course Unit</button>
     </div>
-    <div class="table-scroll">
+    <div class="table-scroll" role="region" aria-label="Course units table" tabindex="0">
       <table id="courseUnitsTable" class="table admin-table">
         <thead><tr><th>Unit</th><th>Course</th><th>Category</th><th>Teacher</th></tr></thead>
         <tbody><tr><td colspan="4">Loading course units...</td></tr></tbody>
@@ -420,22 +429,24 @@
     </div>
     <p id="staffStatus" class="teacher-status" role="status" aria-live="polite"></p>
 
-    <table class="table admin-table">
-      <thead>
-        <tr>
-          <th>Staff ID</th>
-          <th>Name</th>
-          <th>Position</th>
-          <th>Home department</th>
-          <th>Contact Email</th>
-          <th>Status</th>
-          <th>Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr><td class="csp-inline-5a2dfef236e7" colspan="7">Select Staff to load live records.</td></tr>
-      </tbody>
-    </table>
+    <div class="table-scroll" role="region" aria-label="Staff records table" tabindex="0">
+      <table class="table admin-table">
+        <thead>
+          <tr>
+            <th>Staff ID</th>
+            <th>Name</th>
+            <th>Position</th>
+            <th>Home department</th>
+            <th>Contact Email</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td class="csp-inline-5a2dfef236e7" colspan="7">Select Staff to load live records.</td></tr>
+        </tbody>
+      </table>
+    </div>
 
   </section>
 
@@ -455,10 +466,12 @@
         <option value="COMPLETED">Completed</option>
       </select>
     </div>
-    <table class="table admin-table">
-      <thead><tr><th>Request</th><th>Student</th><th>Type</th><th>Created</th><th>Administrator owner</th><th>Status</th><th>Action</th></tr></thead>
-      <tbody><tr><td class="csp-inline-5a2dfef236e7" colspan="7">Select Requests to load the queue.</td></tr></tbody>
-    </table>
+    <div class="table-scroll" role="region" aria-label="Student requests table" tabindex="0">
+      <table class="table admin-table">
+        <thead><tr><th>Request</th><th>Student</th><th>Type</th><th>Created</th><th>Administrator owner</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody><tr><td class="csp-inline-5a2dfef236e7" colspan="7">Select Requests to load the queue.</td></tr></tbody>
+      </table>
+    </div>
   </section>
 
   <!-- ===== ADMISSIONS MODULE ===== -->
@@ -527,29 +540,31 @@
       <p class="module-help">Use imports for authorized batch or exceptional grade entry, not routine teacher marking. Each imported grade is attributed to the signed-in administrator and stays pending until the assigned teacher records and submits its assessment-component marks for normal review. Imports reject duplicate student-course grades; use the controlled correction or retake workflow for existing attempts.</p>
     </div>
 
-    <table class="table admin-table">
-      <thead>
-        <tr>
-          <th>Student</th>
-          <th>Name</th>
-          <th>Course</th>
-          <th>Grade</th>
-          <th>GPA</th>
-          <th>Status</th>
-          <th>Submitted By</th>
-          <th>Approved By</th>
-          <th>Rejected By</th>
-          <th>Remarks</th>
-          <th>Rejection Reason</th>
-          <th>Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td class="csp-inline-5a2dfef236e7" colspan="12">Loading grades…</td>
-        </tr>
-      </tbody>
-    </table>
+    <div class="table-scroll" role="region" aria-label="Grade records table" tabindex="0">
+      <table class="table admin-table grade-management-table">
+        <thead>
+          <tr>
+            <th>Student</th>
+            <th>Name</th>
+            <th>Course</th>
+            <th>Grade</th>
+            <th>GPA</th>
+            <th>Status</th>
+            <th>Submitted By</th>
+            <th>Approved By</th>
+            <th>Rejected By</th>
+            <th>Remarks</th>
+            <th>Rejection Reason</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="csp-inline-5a2dfef236e7" colspan="12">Loading grades…</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
 
     <div class="settings-card">
       <h3>Student grade appeals</h3>
@@ -653,12 +668,13 @@
       </div>
       <div class="settings-card">
         <h3>Publish Timetable Entry</h3>
+        <p>Include the academic term, course, weekday, campus-time range, and venue. These details are shown to enrolled students and assigned teachers.</p>
         <form id="timetableForm">
           <div class="setting-item"><label for="timetableAcademicTermId">Academic term</label><select id="timetableAcademicTermId" required><option value="">Select an academic year first</option></select></div>
           <div class="setting-item"><label for="timetableCourseId">Course</label><select id="timetableCourseId" required><option value="">Loading courses…</option></select></div>
-          <div class="setting-item"><label for="timetableDay">Day</label><select id="timetableDay"><option>MONDAY</option><option>TUESDAY</option><option>WEDNESDAY</option><option>THURSDAY</option><option>FRIDAY</option><option>SATURDAY</option></select></div>
-          <div class="setting-item"><label for="timetableStartsAt">Starts</label><input id="timetableStartsAt" type="time" required></div>
-          <div class="setting-item"><label for="timetableEndsAt">Ends</label><input id="timetableEndsAt" type="time" required></div>
+          <div class="setting-item"><label for="timetableDay">Day of week</label><select id="timetableDay" required><option>MONDAY</option><option>TUESDAY</option><option>WEDNESDAY</option><option>THURSDAY</option><option>FRIDAY</option><option>SATURDAY</option></select></div>
+          <div class="setting-item"><label for="timetableStartsAt">Starts (campus time)</label><input id="timetableStartsAt" type="time" required></div>
+          <div class="setting-item"><label for="timetableEndsAt">Ends (campus time)</label><input id="timetableEndsAt" type="time" required></div>
           <div class="setting-item"><label for="timetableVenue">Venue</label><input id="timetableVenue" maxlength="255" required></div>
           <button class="btn-primary" type="submit">Publish Timetable</button>
         </form>
@@ -738,22 +754,24 @@
       <button class="btn-secondary" data-csp-action="generateFinanceReport" data-csp-event="click" data-csp-args="%5B%5D">📊 Generate Report</button>
     </div>
 
-    <table class="table admin-table">
-      <thead>
-        <tr>
-          <th>Student</th>
-          <th>Amount Due</th>
-          <th>Amount Paid</th>
-          <th>Balance</th>
-          <th>Due Date</th>
-          <th>Status</th>
-          <th>Approval</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr><td class="csp-inline-5a2dfef236e7" colspan="7">Select Finance to load live records.</td></tr>
-      </tbody>
-    </table>
+    <div class="table-scroll" role="region" aria-label="Finance records table" tabindex="0">
+      <table class="table admin-table">
+        <thead>
+          <tr>
+            <th>Student</th>
+            <th>Amount Due</th>
+            <th>Amount Paid</th>
+            <th>Balance</th>
+            <th>Due Date</th>
+            <th>Status</th>
+            <th>Approval</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td class="csp-inline-5a2dfef236e7" colspan="7">Select Finance to load live records.</td></tr>
+        </tbody>
+      </table>
+    </div>
 
     <div class="module-header">
       <h3>Payment verification queue</h3>

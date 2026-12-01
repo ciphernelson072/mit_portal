@@ -18,7 +18,7 @@
   <script src="/js/auth.js" defer></script>
   <script src="/public/js/site.js" defer></script>
 </head>
-<body>
+<body class="home-page">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="site-header">
     <div class="header-inner">
@@ -40,6 +40,17 @@
   </header>
   <main class="page-shell" id="main-content">
     <section class="hero">
+      <figure class="hero-art hero-carousel" data-photo-carousel role="region" aria-label="Scenes from the institute" aria-roledescription="carousel" tabindex="0">
+        <img class="hero-carousel-image is-active" data-carousel-image src="/public/images/campus-community.jpg" alt="A group of people, some wearing graduation gowns, outside a glass-fronted building.">
+        <img class="hero-carousel-image" data-carousel-image-secondary alt="" aria-hidden="true">
+        <figcaption class="photo-caption" data-carousel-caption>A group outside a glass-fronted building</figcaption>
+        <div class="carousel-controls" aria-label="Photo controls">
+          <button type="button" data-carousel-previous aria-label="Show previous photo">Previous</button>
+          <button type="button" data-carousel-toggle aria-label="Pause photo rotation">Pause</button>
+          <button type="button" data-carousel-next aria-label="Show next photo">Next</button>
+        </div>
+        <p class="visually-hidden" data-carousel-status aria-live="off">Photo 1 of 4</p>
+      </figure>
       <div class="container hero-grid">
         <div>
           <p class="eyebrow">Higher education · Uganda</p>
@@ -54,17 +65,14 @@
           </div>
           <p class="install-app-status" id="installAppStatus" role="status" aria-live="polite"></p>
         </div>
-        <figure class="hero-art hero-carousel" data-photo-carousel role="region" aria-label="Scenes from the institute" aria-roledescription="carousel" tabindex="0">
-          <img class="hero-carousel-image is-active" data-carousel-image src="/public/images/campus-community.jpg" alt="A group of people, some wearing graduation gowns, outside a glass-fronted building.">
-          <img class="hero-carousel-image" data-carousel-image-secondary alt="" aria-hidden="true">
-          <figcaption class="photo-caption" data-carousel-caption>A group outside a glass-fronted building</figcaption>
-          <div class="carousel-controls" aria-label="Photo controls">
-            <button type="button" data-carousel-previous aria-label="Show previous photo">Previous</button>
-            <button type="button" data-carousel-toggle aria-label="Pause photo rotation">Pause</button>
-            <button type="button" data-carousel-next aria-label="Show next photo">Next</button>
-          </div>
-          <p class="visually-hidden" data-carousel-status aria-live="off">Photo 1 of 4</p>
-        </figure>
+        <nav class="hero-quick-links" aria-label="Quick links">
+          <h2>Quick links</h2>
+          <a href="/portal-login.html">Student and staff portal <span aria-hidden="true">↗</span></a>
+          <a href="/public/programmes.html">Browse programmes <span aria-hidden="true">↗</span></a>
+          <a href="/public/admissions.html">Admissions information <span aria-hidden="true">↗</span></a>
+          <a href="/admissions.html#admissionForm">Apply online <span aria-hidden="true">↗</span></a>
+          <a href="/public/contact.html">Contact MIT <span aria-hidden="true">↗</span></a>
+        </nav>
       </div>
     </section>
 

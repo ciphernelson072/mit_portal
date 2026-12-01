@@ -364,6 +364,17 @@ body.dark-mode .course-material-item {
   padding: 20px;
 }
 
+.timetable-responsive-table {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+
+.timetable-responsive-table .table {
+  min-width: 680px;
+}
+
 .timetable {
   width: 100%;
   border-collapse: collapse;

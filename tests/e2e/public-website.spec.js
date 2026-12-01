@@ -54,6 +54,20 @@ test('public website pages render with their shared navigation and public-only f
   }
 });
 
+test('all public information pages remain readable at narrow and tablet widths', async ({ page }) => {
+  for (const [path] of publicPages) {
+    for (const width of [320, 390, 768]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(path);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await expect(page.locator('.site-header')).toHaveCSS('position', 'sticky');
+      if (width <= 1024) {
+        await expect(page.getByRole('button', { name: 'Open navigation' })).toBeVisible();
+      }
+    }
+  }
+});
+
 test('root homepage offers the student, employee, and guest destinations responsively', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
@@ -93,13 +107,33 @@ test('homepage photo carousel has pause controls and supports manual navigation'
   await expect(activePhoto).toHaveAttribute('src', '/public/images/campus-community.jpg');
 });
 
-test('photo carousel does not auto-rotate on mobile or for reduced-motion users', async ({ page }) => {
+test('homepage quick links and immersive photo background fit mobile and desktop without changing the sticky header', async ({ page }) => {
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 320, height: 720 }]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/public/index.html');
+    const header = page.locator('.site-header');
+    await expect(header).toHaveCSS('position', 'sticky');
+    await expect(page.getByRole('navigation', { name: 'Quick links' }).getByRole('link')).toHaveCount(5);
+    await expect(page.getByRole('navigation', { name: 'Quick links' }).getByRole('link', { name: 'Student and staff portal' }))
+      .toHaveAttribute('href', '/portal-login.html');
+    await expect(page.getByRole('navigation', { name: 'Quick links' }).getByRole('link', { name: 'Apply online' }))
+      .toHaveAttribute('href', '/admissions.html#admissionForm');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    const heroHeight = await page.locator('.hero').evaluate(element => element.getBoundingClientRect().height);
+    expect(heroHeight).toBeGreaterThanOrEqual(viewport.height);
+    await page.evaluate(() => window.scrollTo(0, 300));
+    await expect(header).toHaveClass(/is-scrolled/);
+    expect(await header.evaluate(element => element.getBoundingClientRect().top)).toBe(0);
+  }
+});
+
+test('photo carousel rotates on mobile and respects reduced-motion preference', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/public/index.html');
   const carousel = page.getByRole('region', { name: 'Scenes from the institute' });
-  await expect(carousel.getByRole('button', { name: /photo rotation/ })).toBeHidden();
-  await carousel.getByRole('button', { name: 'Show next photo' }).click();
-  await expect(carousel.locator('.hero-carousel-image.is-active')).toHaveAttribute('src', '/public/images/campus-gathering.jpg');
+  await expect(carousel.getByRole('button', { name: 'Pause photo rotation' })).toBeVisible();
+  await expect.poll(() => carousel.locator('.hero-carousel-image.is-active').getAttribute('src'), { timeout: 7500 })
+    .toBe('/public/images/campus-gathering.jpg');
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/public/index.html');

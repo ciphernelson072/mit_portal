@@ -422,7 +422,15 @@ async function loadStudentTimetable(courses) {
       getCampusTimeZone(),
     ]);
     if (!Array.isArray(entries)) throw new Error('The timetable response has an invalid format.');
-    const todayLabel = getCampusWeekday(getCampusDateInput(timeZone));
+    const todayDate = getCampusDateInput(timeZone);
+    const todayLabel = getCampusWeekday(todayDate);
+    const todayDisplay = new Intl.DateTimeFormat(undefined, {
+      weekday: 'long',
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+      timeZone,
+    }).format(new Date(`${todayDate}T12:00:00Z`));
     const courseNames = new Map((courses || []).map(course => [
       Number(course.id),
       `${course.courseCode || ''}${course.courseCode ? ' · ' : ''}${course.name || 'Course'}`,
@@ -435,7 +443,7 @@ async function loadStudentTimetable(courses) {
         <div class="deadline-date"><span class="deadline-day">${escapeHtml(formatCampusTime(entry.startsAt))}</span></div>
         <div class="deadline-info">
           <p class="deadline-title">${escapeHtml(courseNames.get(Number(entry.courseId)) || `Course #${entry.courseId}`)}</p>
-          <p class="deadline-course">${escapeHtml(formatCampusTime(entry.startsAt))}–${escapeHtml(formatCampusTime(entry.endsAt))} · ${escapeHtml(entry.venue)} · ${escapeHtml(entry.timeZone || timeZone)}</p>
+          <p class="deadline-course">${escapeHtml(todayDisplay)} · ${escapeHtml(formatCampusTime(entry.startsAt))}–${escapeHtml(formatCampusTime(entry.endsAt))} · ${escapeHtml(entry.venue)} · ${escapeHtml(entry.timeZone || timeZone)}${entry.academicYearName || entry.academicTermName ? ` · ${escapeHtml([entry.academicYearName, entry.academicTermName].filter(Boolean).join(' · '))}` : ''}</p>
         </div>
       </div>`).join('') : '<p>No classes scheduled today.</p>';
   } catch (error) {

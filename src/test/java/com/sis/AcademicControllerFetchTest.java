@@ -3,6 +3,8 @@ package com.sis;
 import com.sis.controller.AcademicController;
 import com.sis.entity.Course;
 import com.sis.entity.Exam;
+import com.sis.entity.AcademicTerm;
+import com.sis.entity.AcademicYear;
 import com.sis.entity.RegistrationStatus;
 import com.sis.entity.Student;
 import com.sis.entity.TimetableEntry;
@@ -91,6 +93,49 @@ class AcademicControllerFetchTest {
 
         assertEquals(1, controller.teacherTimetable().getBody().size());
         verify(timetable).findCurrentTeacherEntries("academic-teacher", todayInCampus);
+    }
+
+    @Test
+    void studentTimetableIncludesAcademicTermAndYearNames() {
+        SchoolService schoolService = mock(SchoolService.class);
+        TimetableEntryRepository timetable = mock(TimetableEntryRepository.class);
+        AcademicTermRepository academicTerms = mock(AcademicTermRepository.class);
+        Student student = new Student();
+        student.setId(7L);
+        student.setCourses(Set.of());
+        when(schoolService.getStudentWithCoursesByUsername("academic-student"))
+                .thenReturn(Optional.of(student));
+        TimetableEntry entry = new TimetableEntry();
+        entry.setAcademicTermId(31L);
+        entry.setDayOfWeek("MONDAY");
+        entry.setStartsAt(java.time.LocalTime.of(9, 0));
+        entry.setEndsAt(java.time.LocalTime.of(10, 0));
+        entry.setVenue("Room 1");
+        LocalDate todayInCampus = LocalDate.now(ZoneId.of("Africa/Nairobi"));
+        when(timetable.findCurrentRegisteredEntries(
+                7L, RegistrationStatus.REGISTERED, todayInCampus)).thenReturn(List.of(entry));
+        AcademicYear academicYear = new AcademicYear();
+        academicYear.setName("2026/2027");
+        AcademicTerm academicTerm = new AcademicTerm();
+        academicTerm.setId(31L);
+        academicTerm.setName("Semester I");
+        academicTerm.setAcademicYear(academicYear);
+        when(academicTerms.findAllWithAcademicYearByIdIn(List.of(31L))).thenReturn(List.of(academicTerm));
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("academic-student", "n/a",
+                        List.of(new SimpleGrantedAuthority("STUDENT"))));
+        AcademicController controller = new AcademicController(
+                schoolService, timetable, mock(ExamResultRepository.class), academicTerms,
+                mock(ExamRepository.class), mock(PdfDocumentService.class), mock(ExamPermitService.class),
+                mock(NotificationService.class), mock(com.sis.service.AcademicReportService.class));
+        ReflectionTestUtils.setField(controller, "timeZone", "Africa/Nairobi");
+
+        var response = controller.studentTimetable().getBody();
+
+        assertEquals(1, response.size());
+        assertEquals("2026/2027", response.get(0).academicYearName());
+        assertEquals("Semester I", response.get(0).academicTermName());
+        assertEquals(31L, response.get(0).academicTermId());
     }
 
     @Test

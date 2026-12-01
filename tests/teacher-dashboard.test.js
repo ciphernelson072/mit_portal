@@ -164,3 +164,32 @@ test('late course-roster responses do not replace the currently selected course'
   assert.doesNotMatch(rosterBody.innerHTML, /Stale Student/);
   assert.match(elements.get('rosterStatus').textContent, /1 enrolled student/);
 });
+
+test('teacher timetable shows the course, selected date, campus time, venue, and academic period', async () => {
+  const { context, elements } = createTeacherContext(async path => {
+    assert.equal(path, '/academic/teacher/timetable');
+    return [{
+      courseId: 3,
+      dayOfWeek: 'MONDAY',
+      startsAt: '09:00:00',
+      endsAt: '10:30:00',
+      venue: 'Computing Lab 2',
+      timeZone: 'Africa/Nairobi',
+      academicYearName: '2026/2027',
+      academicTermName: 'Semester I',
+    }];
+  });
+  context.getCampusTimeZone = async () => 'Africa/Nairobi';
+  context.getCampusWeekday = () => 'MONDAY';
+  context.formatCampusTime = value => value.slice(0, 5);
+  context.window._teacherCourses = [{ id: 3, courseCode: 'CSC103', name: 'Programming' }];
+  context.document.getElementById('teacherTimetableDate').value = '2026-11-30';
+
+  await context.loadTeacherTimetable();
+
+  const timetable = context.document.getElementById('teacherTimetableList').innerHTML;
+  assert.match(timetable, /CSC103 · Programming/);
+  assert.match(timetable, /Monday, November 30, 2026/);
+  assert.match(timetable, /09:00–10:30 · Africa\/Nairobi/);
+  assert.match(timetable, /Computing Lab 2 · 2026\/2027 · Semester I/);
+});

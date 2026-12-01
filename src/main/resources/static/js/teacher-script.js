@@ -39,7 +39,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('assignmentForm').addEventListener('submit', submitAssignment);
   document.getElementById('teacherRequestForm').addEventListener('submit', submitTeacherRequest);
   document.getElementById('teacherLeaveForm').addEventListener('submit', submitTeacherLeaveRequest);
-  await Promise.all([loadTeacherProfile(), loadTeacherDashboard(), loadCourses(), loadTeacherTimetable()]);
+  await Promise.all([loadTeacherProfile(), loadTeacherDashboard(), loadCourses()]);
+  await loadTeacherTimetable();
   await loadTeacherMaterials();
   await loadTeacherAssignments();
   await loadTeacherNotifications();
@@ -56,18 +57,35 @@ async function loadTeacherTimetable() {
   if (!list || !dateInput?.value) return;
   list.textContent = 'Loading timetable…';
   try {
-    const entries = await apiGet('/academic/teacher/timetable');
+    const [entries, timeZone] = await Promise.all([
+      apiGet('/academic/teacher/timetable'),
+      getCampusTimeZone(),
+    ]);
     if (!Array.isArray(entries)) throw new Error('The timetable response has an invalid format.');
     const selectedDay = getCampusWeekday(dateInput.value);
+    const selectedDate = new Intl.DateTimeFormat(undefined, {
+      weekday: 'long',
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+      timeZone,
+    }).format(new Date(`${dateInput.value}T12:00:00Z`));
     const todaysEntries = entries
       .filter(entry => String(entry.dayOfWeek || '').toUpperCase() === selectedDay)
       .sort((left, right) => String(left.startsAt).localeCompare(String(right.startsAt)));
-    list.innerHTML = todaysEntries.length ? todaysEntries.map(entry => `
-      <article class="teacher-request-item">
-        <strong>${escapeHtml(window._teacherCourses?.find(course => Number(course.id) === Number(entry.courseId))?.courseCode || `Course #${entry.courseId}`)}</strong>
-        <span>${escapeHtml(formatCampusTime(entry.startsAt))}–${escapeHtml(formatCampusTime(entry.endsAt))} · ${escapeHtml(entry.timeZone || 'Campus time')}</span>
-        <p>${escapeHtml(entry.venue)}</p>
-      </article>`).join('') : '<p>No classes scheduled for this date.</p>';
+    list.innerHTML = todaysEntries.length ? todaysEntries.map(entry => {
+      const course = window._teacherCourses?.find(item => Number(item.id) === Number(entry.courseId));
+      const courseLabel = course
+        ? `${course.courseCode || 'Course'}${course.name ? ` · ${course.name}` : ''}`
+        : `Course #${entry.courseId}`;
+      const academicPeriod = [entry.academicYearName, entry.academicTermName].filter(Boolean).join(' · ');
+      return `
+        <article class="teacher-request-item">
+          <strong>${escapeHtml(courseLabel)}</strong>
+          <span>${escapeHtml(selectedDate)} · ${escapeHtml(formatCampusTime(entry.startsAt))}–${escapeHtml(formatCampusTime(entry.endsAt))} · ${escapeHtml(entry.timeZone || timeZone)}</span>
+          <p>${escapeHtml(entry.venue)}${academicPeriod ? ` · ${escapeHtml(academicPeriod)}` : ''}</p>
+        </article>`;
+    }).join('') : '<p>No classes scheduled for this date.</p>';
   } catch (error) {
     list.innerHTML = `<p role="alert">${escapeHtml(error.message || 'Unable to load today’s timetable.')}</p>`;
   }

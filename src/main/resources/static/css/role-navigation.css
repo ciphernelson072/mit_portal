@@ -151,12 +151,32 @@ body.role-nav-hover-ready .role-sidebar:hover:not(.is-preview-dismissed) .sideba
 }
 
 .role-sidebar .nav-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
   position: relative;
   min-height: 52px;
   gap: 14px;
   padding: 12px 20px;
   border-left: 3px solid transparent;
+  color: rgba(255, 255, 255, .88);
+  text-decoration: none;
   white-space: nowrap;
+  transition: background-color .16s ease, color .16s ease, border-color .16s ease;
+}
+
+.role-sidebar .nav-item:hover,
+.role-sidebar .nav-item:focus-visible {
+  color: #fff;
+  background: rgba(255, 255, 255, .1);
+}
+
+.role-sidebar .nav-item.active,
+.role-sidebar .nav-item[aria-current="page"] {
+  color: #fff;
+  background: rgba(94, 234, 212, .16);
+  border-left-color: #5eead4;
+  font-weight: 600;
 }
 
 .role-sidebar .nav-item .icon {
@@ -278,6 +298,13 @@ body:not(.role-nav-hover-ready) .role-sidebar:hover:not(:focus-within):not(.is-p
   width: calc(100% - 72px);
   margin-left: 72px;
   transition: width .2s ease, margin-left .2s ease;
+}
+
+.admin-dashboard .main-content > .admin-header,
+.teacher-dashboard .main-content > .admin-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
 }
 
 .admin-dashboard.role-nav-pinned .main-content,

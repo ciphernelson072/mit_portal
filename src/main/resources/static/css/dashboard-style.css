@@ -818,6 +818,10 @@ body.dark-mode #emailCampaignStatus.error {
   margin-bottom: 30px;
 }
 
+.student-dashboard .dashboard-grid {
+  align-items: start;
+}
+
 .card {
   background: var(--bg-light);
   border-radius: 12px;
