@@ -15,6 +15,8 @@ import com.sis.service.AutomaticCourseAssignmentService;
 import com.sis.service.SchoolService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -58,6 +60,7 @@ public class GradeApprovalController {
     @PreAuthorize("@permissionSecurity.canReviewGradeApprovals()")
     @Transactional
     public ResponseEntity<GradeDto> approve(@PathVariable Long gradeId) {
+        requireDepartmentScope(gradeId);
         String admin = SecurityContextHolder.getContext().getAuthentication().getName();
         Grade approved = gradeApprovalService.approve(gradeId, admin);
         GradeDto response = schoolService.toGradeDto(approved);
@@ -69,7 +72,9 @@ public class GradeApprovalController {
 
     @PostMapping("/admin/grades/{gradeId}/review")
     @PreAuthorize("@permissionSecurity.canReviewGradeApprovals()")
+    @Transactional
     public ResponseEntity<Void> acknowledgeAssessmentReview(@PathVariable Long gradeId) {
+        requireDepartmentScope(gradeId);
         String admin = SecurityContextHolder.getContext().getAuthentication().getName();
         gradeApprovalService.acknowledgeAssessmentReview(gradeId, admin);
         return ResponseEntity.noContent().build();
@@ -77,7 +82,9 @@ public class GradeApprovalController {
 
     @PostMapping("/admin/grades/{gradeId}/reject")
     @PreAuthorize("@permissionSecurity.canReviewGradeApprovals()")
+    @Transactional
     public ResponseEntity<GradeDto> reject(@PathVariable Long gradeId, @Valid @RequestBody RejectionRequest body) {
+        requireDepartmentScope(gradeId);
         String admin = SecurityContextHolder.getContext().getAuthentication().getName();
         Grade rejected = gradeApprovalService.reject(gradeId, admin, body.getReason());
         return ResponseEntity.ok(schoolService.toGradeDto(rejected));
@@ -86,10 +93,47 @@ public class GradeApprovalController {
     @GetMapping("/admin/grades/pending")
     @PreAuthorize("@permissionSecurity.canReviewGradeApprovals()")
     public ResponseEntity<List<AdminGradeDto>> pendingGrades() {
-        List<AdminGradeDto> pending = gradeRepository.findPendingWithStudentUserAndCourse(GradeStatus.PENDING).stream()
+        Long departmentId = activeHodDepartmentId();
+        List<Grade> grades = departmentId == null
+                ? gradeRepository.findPendingWithStudentUserAndCourse(GradeStatus.PENDING)
+                : gradeRepository.findPendingWithStudentUserAndCourseInDepartment(GradeStatus.PENDING, departmentId);
+        List<AdminGradeDto> pending = grades.stream()
                 .map(this::toAdminGradeDto)
                 .collect(Collectors.toList());
         return ResponseEntity.ok(pending);
+    }
+
+    private void requireDepartmentScope(Long gradeId) {
+        Long departmentId = activeHodDepartmentId();
+        if (departmentId != null && !gradeRepository.existsInTeacherDepartment(gradeId, departmentId)) {
+            throw new AccessDeniedException("The grade is outside the active department assignment.");
+        }
+    }
+
+    private Long activeHodDepartmentId() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || authentication.getAuthorities().stream()
+                .noneMatch(authority -> "HOD".equals(authority.getAuthority()))) {
+            return null;
+        }
+        String scopeType = authentication.getAuthorities().stream()
+                .map(org.springframework.security.core.GrantedAuthority::getAuthority)
+                .filter(authority -> authority.startsWith("SCOPE_TYPE_"))
+                .map(authority -> authority.substring("SCOPE_TYPE_".length()))
+                .findFirst().orElse("");
+        String scopeId = authentication.getAuthorities().stream()
+                .map(org.springframework.security.core.GrantedAuthority::getAuthority)
+                .filter(authority -> authority.startsWith("SCOPE_ID_"))
+                .map(authority -> authority.substring("SCOPE_ID_".length()))
+                .findFirst().orElse("");
+        if (!"DEPARTMENT".equals(scopeType)) {
+            throw new AccessDeniedException("The active HOD role has no department scope.");
+        }
+        try {
+            return Long.valueOf(scopeId);
+        } catch (NumberFormatException exception) {
+            throw new AccessDeniedException("The active HOD department scope is invalid.");
+        }
     }
 
     private AdminGradeDto toAdminGradeDto(Grade grade) {

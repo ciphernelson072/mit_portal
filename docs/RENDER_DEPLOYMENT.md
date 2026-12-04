@@ -2,6 +2,31 @@
 
 ## Current test deployment
 
+On 2 December 2026, Render reported deployment
+[`dep-dc7sen3m8hqs73dg0m80`](https://dashboard.render.com/web/srv-dbgdds6tlv9c73dveld0/deploys/dep-dc7sen3m8hqs73dg0m80)
+successful and Live on the `latest` image. The image digest was
+`sha256:aa4d51d6d5138fcda64b11e651b23b1a1bffd9516b5815199479636eb5ed4d2e`,
+matching Docker Hub tags `latest` and
+`sha-c80ec51be9413e47f14b467749dd7273a5a745a2` for commit
+`c80ec51be9413e47f14b467749dd7273a5a745a2`. GitHub Actions run
+[169](https://github.com/ciphernelson072/mit_portal/actions/runs/46757448751)
+passed verification and image publication. The clean Docker MySQL migration
+suite passed all 7 tests. Render logs report Flyway validated all 69 migrations
+and schema version 69 was up to date; `/actuator/health/readiness` returned
+HTTP 200 with status `UP`. The deployed Users JavaScript returned HTTP 200 and
+contains the managed-lifecycle UI. Authenticated live account flows were not
+re-tested.
+
+The Render JDBC endpoint identifies TiDB Cloud. V67 uses a vendor-aware Java
+migration and skips MySQL trigger DDL on TiDB, which does not support those
+triggers. MySQL integration tests verify both append-only audit triggers; they
+do not establish database-level append-only enforcement on this TiDB
+deployment. Treat database permissions and external audit retention as
+separate operational controls. This remains a test deployment, not production
+approval.
+
+## Previous test deployment (26 November 2026)
+
 On 26 November 2026, Render reported deployment
 [`dep-dc3utlt6e07s73dm37vg`](https://dashboard.render.com/web/srv-dbgdds6tlv9c73dveld0/deploys/dep-dc3utlt6e07s73dm37vg)
 live for image/commit
@@ -73,10 +98,10 @@ Connect the intended branch to GitHub Actions CI before enabling student access.
 The Render service consumes a prebuilt Docker Hub image rather than building
 the Git branch directly. The GitHub Actions workflow publishes
 `docker.io/ciphernelson/mit-portal:latest` and a commit-specific tag on pushes
-to `main` and `fix/admin-login-offline-styles`, after the CI gates pass. The
-current 26 November deployment uses
-`docker.io/ciphernelson/mit-portal:sha-4a3f1c1b63ab664704268e61774b15d9ac76a501`
-and is recorded as deployment `dep-dc3utlt6e07s73dm37vg`.
+to `main` and `fix/admin-login-offline-styles`, after the CI gates pass.
+The 2 December deployment uses the `latest` reference, whose digest matched
+the commit-specific image tag for
+`c80ec51be9413e47f14b467749dd7273a5a745a2`.
 A Git push alone is not deployment evidence: confirm the workflow, the
 deployed release, and service health for each release.
 
@@ -90,10 +115,11 @@ and live verification have not been accepted for this test service.
 
 The GitHub Actions repository secrets `DOCKERHUB_USERNAME` and
 `DOCKERHUB_TOKEN` must be configured; never put registry tokens in workflow
-files or chat. The active service is configured to use the commit-specific
-image tag above. Verify the deployed image digest and application health after
-each release; do not claim that a Git push updated the service until those
-checks pass.
+files or chat. The active service is configured to use the mutable `latest`
+image reference. The workflow also publishes an immutable commit-specific tag;
+verify its digest matches the deployed `latest` digest and check application
+health after each release. Do not claim that a Git push updated the service
+until those checks pass.
 
 The CI workflow runs backend, MySQL migration, frontend, and browser tests and
 builds the same Docker image used by Render. For local release verification,

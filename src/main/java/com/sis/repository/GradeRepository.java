@@ -44,6 +44,18 @@ public interface GradeRepository extends JpaRepository<Grade, Long> {
     List<Grade> findPendingWithStudentUserAndCourse(@Param("status") GradeStatus status);
 
     @Query("SELECT g FROM Grade g JOIN FETCH g.student s JOIN FETCH s.user JOIN FETCH g.course "
+            + "WHERE (g.status IS NULL OR g.status = :status) "
+            + "AND g.course.teacher.homeDepartment.id = :departmentId "
+            + "ORDER BY g.submittedAt DESC, g.id DESC")
+    List<Grade> findPendingWithStudentUserAndCourseInDepartment(
+            @Param("status") GradeStatus status, @Param("departmentId") Long departmentId);
+
+    @Query("SELECT CASE WHEN COUNT(g) > 0 THEN true ELSE false END FROM Grade g "
+            + "WHERE g.id = :gradeId AND g.course.teacher.homeDepartment.id = :departmentId")
+    boolean existsInTeacherDepartment(@Param("gradeId") Long gradeId,
+                                     @Param("departmentId") Long departmentId);
+
+    @Query("SELECT g FROM Grade g JOIN FETCH g.student s JOIN FETCH s.user JOIN FETCH g.course "
             + "ORDER BY g.submittedAt DESC, g.id DESC")
     List<Grade> findAllWithStudentUserAndCourse();
 

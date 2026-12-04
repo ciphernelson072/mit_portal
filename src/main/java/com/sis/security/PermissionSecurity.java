@@ -117,6 +117,10 @@ public class PermissionSecurity {
         return hasAnyAuthority("ACADEMIC_REGISTRAR", "BURSAR", "REPORTS_VIEW", "PERM_REPORTS_VIEW");
     }
 
+    public boolean canViewAcademicRecords() {
+        return hasAnyAuthority("ACADEMIC_REGISTRAR", "REPORTS_VIEW", "PERM_REPORTS_VIEW");
+    }
+
     public boolean canApproveStudentReports() {
         return hasAnyAuthority("ACADEMIC_REGISTRAR");
     }

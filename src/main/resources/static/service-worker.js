@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mit-portal-cache-v44';
+const CACHE_NAME = 'mit-portal-cache-v46';
 const CORE_ASSETS = [
   './',
   './home.html',
@@ -20,6 +20,7 @@ const CORE_ASSETS = [
   './public/css/portal-login.css',
   './css/dashboard-style.css',
   './css/role-navigation.css',
+  './css/role-switcher.css',
   './css/modules-style.css',
   './css/admin-style.css',
   './css/account-security.css',
@@ -65,6 +66,7 @@ const CORE_ASSETS = [
   './js/scholarships.js',
   './js/theme.js',
   './js/role-navigation.js',
+  './js/role-switcher.js',
   './js/script.js',
   './js/portal-login.js',
   './js/pwa-update.js',

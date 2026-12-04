@@ -63,7 +63,8 @@ async function handleLogin(event) {
           submitBtn.innerHTML = 'SIGN IN <span class="arrow">›</span>';
           return;
         }
-        setSession(errorBody.role, errorBody.username, errorBody.passwordChangeRequired);
+        setSession(errorBody.role, errorBody.username, errorBody.passwordChangeRequired,
+          errorBody.activeRoleAssignmentId);
         setMfaEnrollmentRequired(true);
         window.location.href = errorBody.passwordChangeRequired
           ? 'force-password-change.html'
@@ -106,7 +107,7 @@ async function handleLogin(event) {
       return;
     }
 
-    setSession(data.role, data.username, data.passwordChangeRequired);
+    setSession(data.role, data.username, data.passwordChangeRequired, data.activeRoleAssignmentId);
 
     if (data.passwordChangeRequired) {
       window.location.href = 'force-password-change.html';

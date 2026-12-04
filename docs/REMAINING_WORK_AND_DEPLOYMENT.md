@@ -1,6 +1,6 @@
 # Remaining Work and Render Deployment Runbook
 
-Last reviewed: 26 November 2026
+Last reviewed: 2 December 2026
 
 This document records current release status and remaining production-readiness
 work. Use it with
@@ -10,7 +10,28 @@ the [Render deployment details](./RENDER_DEPLOYMENT.md), the
 The role-by-role cross-workflow findings are recorded in
 [ROLE_WORKFLOW_GAPS.md](./ROLE_WORKFLOW_GAPS.md).
 
-## Current test deployment status (26 November 2026)
+## Current test deployment status (2 December 2026)
+
+Render reports deployment
+[`dep-dc7sen3m8hqs73dg0m80`](https://dashboard.render.com/web/srv-dbgdds6tlv9c73dveld0/deploys/dep-dc7sen3m8hqs73dg0m80)
+successful on image digest
+`sha256:aa4d51d6d5138fcda64b11e651b23b1a1bffd9516b5815199479636eb5ed4d2e`.
+The digest matches Docker Hub `latest` and the commit-specific image for
+`c80ec51be9413e47f14b467749dd7273a5a745a2`. GitHub Actions run
+[169](https://github.com/ciphernelson072/mit_portal/actions/runs/46757448751)
+passed verification and image publication. The clean Docker MySQL migration
+suite passed 7/7 tests. Render logs report Flyway validated 69 migrations and
+schema version 69 is up to date. `/actuator/health/readiness` returned HTTP 200
+with status `UP`; the deployed Users JavaScript returned HTTP 200 and contains
+the managed-lifecycle UI.
+
+The deployed JDBC endpoint is TiDB Cloud. V67 skips MySQL-specific audit trigger
+creation on TiDB; the MySQL trigger tests do not prove database-level
+append-only enforcement on this deployment. Verify least-privilege database
+grants and external audit retention before production use. Authenticated live
+user workflows have not been independently re-tested.
+
+## Previous test deployment status (26 November 2026)
 
 Render reports deployment `dep-dc3utlt6e07s73dm37vg` Live on immutable image
 `docker.io/ciphernelson/mit-portal:sha-4a3f1c1b63ab664704268e61774b15d9ac76a501`

@@ -61,3 +61,51 @@ test('each state-changing API request obtains a fresh CSRF token', async () => {
   assert.deepEqual(csrfTokens, ['csrf-1', 'csrf-2']);
   assert.deepEqual(requestTokens, ['csrf-1', 'csrf-2']);
 });
+
+test('a late refresh response cannot overwrite a newer active role selection', async () => {
+  let resolveRefresh;
+  const stored = new Map();
+  const window = {
+    location: { href: 'https://portal.example/operations.html' },
+    fetch: () => new Promise(resolve => { resolveRefresh = resolve; }),
+    addEventListener() {},
+    clearTimeout() {},
+    setTimeout() {},
+  };
+  const document = {
+    addEventListener() {},
+    createElement: () => ({ dataset: {}, setAttribute() {} }),
+    body: { append() {} },
+    head: { appendChild() {} },
+    querySelector: () => null,
+  };
+  const context = {
+    URL,
+    Request,
+    FormData,
+    Headers,
+    Response,
+    navigator: {},
+    document,
+    localStorage: {
+      getItem: key => stored.get(key) || null,
+      setItem: (key, value) => stored.set(key, String(value)),
+      removeItem: key => stored.delete(key),
+    },
+    window,
+  };
+  Object.defineProperty(context, 'fetch', { get: () => window.fetch });
+  vm.runInNewContext(authSource, context, { filename: 'auth.js' });
+
+  const refresh = context.attemptRefresh();
+  context.setSession('BURSAR', 'staff-user', false, 42);
+  resolveRefresh(Response.json({
+    role: 'HOD',
+    username: 'staff-user',
+    activeRoleAssignmentId: 7,
+  }));
+  await refresh;
+
+  assert.equal(stored.get('mitRole'), 'BURSAR');
+  assert.equal(stored.get('mitActiveRoleAssignmentId'), '42');
+});

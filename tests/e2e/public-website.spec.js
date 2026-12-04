@@ -169,6 +169,11 @@ test('unified portal sign-in routes according to the server-returned role', asyn
     { role: 'STUDENT', username: 'student1', destination: '/dashboard.html' },
     { role: 'TEACHER', username: 'teacher1', destination: '/teacher-dashboard.html' },
     { role: 'ADMIN', username: 'admin1', destination: '/admin-dashboard.html' },
+    { role: 'ACADEMIC_REGISTRAR', username: 'registrar1', destination: '/operations.html' },
+    { role: 'BURSAR', username: 'bursar1', destination: '/operations.html' },
+    { role: 'HOD', username: 'hod1', destination: '/operations.html' },
+    { role: 'ADMISSIONS_OFFICER', username: 'admissions1', destination: '/operations.html' },
+    { role: 'EXAMINATION_OFFICER', username: 'exam1', destination: '/operations.html' },
   ];
 
   for (const account of roles) {
@@ -178,7 +183,11 @@ test('unified portal sign-in routes according to the server-returned role', asyn
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ role: account.role, username: account.username }),
+        body: JSON.stringify({
+          role: account.role,
+          username: account.username,
+          activeRoleAssignmentId: 55,
+        }),
       });
     });
     await page.route(`**${account.destination}`, route => route.fulfill({
@@ -193,6 +202,7 @@ test('unified portal sign-in routes according to the server-returned role', asyn
     await page.locator('#password').fill('test-password');
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page).toHaveURL(new RegExp(`${account.destination.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+    expect(await page.evaluate(() => localStorage.getItem('mitActiveRoleAssignmentId'))).toBe('55');
     expect(loginPayload).toEqual({ username: account.username, password: 'test-password' });
   }
 });

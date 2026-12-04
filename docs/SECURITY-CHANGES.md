@@ -1,5 +1,34 @@
 # Security Changes Summary
 
+## Role-aware staff workbench and scoped access (2 December 2026)
+
+The unified and staff sign-in flows now route all five institutional roles
+(Academic Registrar, Bursar, HOD, Admissions Officer, and Examination Officer)
+to the shared Operations workbench. The admin, teacher, student, and operations
+headers expose a role switcher only when the authenticated user's active
+assignment list contains multiple entries. Assignment choices come from
+`GET /api/auth/role-assignments`; a switch is posted by assignment ID and the
+server verifies ownership, active state, scope, and MFA policy before issuing
+the new session. Browser storage remains a UI hint and is not an authorization
+source.
+
+Operations workflow visibility now follows authorities returned by the server;
+the former blanket `ADMIN` visibility bypass was removed. Department-scoped HOD
+grade queues and review actions are limited to grades taught within the active
+department. Bursar report access no longer grants access to individual academic
+records; transcript and academic-report access requires the registrar/report
+authority or student ownership.
+
+Grade-file imports are exposed in Operations only to HODs and users with an
+explicit grade-approval authority. The admin dashboard no longer shows import
+controls that its role cannot use; the server's scoped authorization and file
+validation remain authoritative.
+
+Frontend syntax/build checks and all 37 unit tests passed. The isolated browser
+tests for institutional-role routing and active-assignment switching passed.
+The targeted backend authorization, grade-scoping, repository, and academic
+record tests passed (17 tests). No deployment was performed.
+
 ## MFA CSRF refresh and live verification (26 November 2026)
 
 The browser now discards its cached CSRF-token promise after each state-changing
@@ -69,15 +98,21 @@ The project now uses a blended authorization model:
 - Controller-level decisions use `@permissionSecurity.*` checks for delegated operations.
 - Ownership checks remain in place for user-scoped resources and course/student access boundaries.
 
-This keeps admin fallback compatibility while allowing delegated grants such as `PERM_FINANCE_PAYMENT_CONFIRM`, `PERM_REPORTS_VIEW`, and `PERM_ADMISSIONS_REVIEW` to be assigned independently.
+Sensitive actions require the explicit role or permission checked by their
+controller; `ADMIN` is not a universal business-workflow fallback. Delegated
+grants such as `PERM_FINANCE_PAYMENT_CONFIRM`, `PERM_REPORTS_VIEW`, and
+`PERM_ADMISSIONS_REVIEW` remain independently enforceable.
 
 ## Role and dashboard boundaries
 
-The application roles are `ADMIN`, `TEACHER`, and `STUDENT`. At method level,
-`ADMIN` inherits the teacher and student authorities for supervisory access;
-teacher and student do not inherit one another or admin authority. API path rules
-and controller ownership/permission checks remain in force, so hierarchy inheritance
-does not replace resource-level authorization.
+The application roles are `ADMIN`, `TEACHER`, `STUDENT`, `ACADEMIC_REGISTRAR`,
+`BURSAR`, `HOD`, `ADMISSIONS_OFFICER`, and `EXAMINATION_OFFICER`. Each request
+uses the one active role assignment in the authenticated session; authorities
+from other assignments are not combined. HOD assignments require a department
+scope. The five institutional staff roles share the Operations workbench, whose
+workflow cards are filtered using server-returned authorities. API path rules,
+controller permission checks, and resource ownership/scope checks remain the
+authorization boundary; frontend role and assignment values are UI hints only.
 
 Server-side static-page rules now match the role guards in the frontend. Student
 dashboard and student-only modules (including announcements, documents, hostel,

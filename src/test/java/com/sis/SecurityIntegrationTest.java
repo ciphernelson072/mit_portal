@@ -37,6 +37,7 @@ import com.sis.entity.Staff;
 import com.sis.entity.Student;
 import com.sis.entity.Teacher;
 import com.sis.entity.User;
+import com.sis.entity.UserRoleAssignment;
 import com.sis.entity.LeaveRequest;
 import com.sis.entity.AccreditationRecord;
 import com.sis.entity.AccreditationStatus;
@@ -68,10 +69,12 @@ import com.sis.repository.StaffRepository;
 import com.sis.repository.StudentRepository;
 import com.sis.repository.TeacherRepository;
 import com.sis.repository.UserRepository;
+import com.sis.repository.UserRoleAssignmentRepository;
 import com.sis.service.QualityService;
 import com.sis.service.ServiceRequestService;
 import com.sis.service.PermissionService;
 import com.sis.service.AdminService;
+import com.sis.service.GradeImportService;
 import com.sis.service.AuthenticationService;
 import com.sis.service.CustomUserDetailsService;
 import com.sis.service.EmailService;
@@ -102,6 +105,10 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.ClientHttpRequestInterceptor;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.security.web.FilterChainProxy;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -119,8 +126,10 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.mockito.ArgumentCaptor;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 
@@ -167,6 +176,9 @@ class SecurityIntegrationTest {
 
     @Autowired
     private TeacherRepository teacherRepository;
+
+    @Autowired
+    private UserRoleAssignmentRepository userRoleAssignmentRepository;
 
     @Autowired
     private CourseRepository courseRepository;
@@ -267,6 +279,9 @@ class SecurityIntegrationTest {
 
     @Autowired
     private AdminService adminService;
+
+    @MockitoSpyBean
+    private GradeImportService gradeImportService;
 
     @MockitoSpyBean
     private AuthenticationService authenticationService;
@@ -1467,8 +1482,8 @@ class SecurityIntegrationTest {
         }
     }
 
-        @Test
-        void gradeReviewRemainsAdministratorOnly() {
+    @Test
+    void gradeReviewAndImportEndpointsDenyUnprivilegedAccounts() {
         HttpHeaders loginHeaders = new HttpHeaders();
         loginHeaders.setContentType(MediaType.APPLICATION_JSON);
         ResponseEntity<String> login = restTemplate.postForEntity(
@@ -1505,6 +1520,53 @@ class SecurityIntegrationTest {
         assertEquals(HttpStatus.FORBIDDEN,
             exchangeAs("admin", "admin123", "/api/admin/grades/import",
                 HttpMethod.POST, "{}").getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
+            exchangeAs("teacher1", "teacher123", "/api/admin/grades/import-file",
+                HttpMethod.POST, null).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
+            exchangeAs("student1", "student123", "/api/admin/grades/import-file",
+                HttpMethod.POST, null).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
+            exchangeAs("admin", "admin123", "/api/admin/grades/import-file",
+                HttpMethod.POST, null).getStatusCode());
+    }
+
+    @Test
+    void scopedHodCanSubmitGradeImportMultipartRequest() {
+        User teacher = userRepository.findByUsername("teacher1").orElseThrow();
+        User administrator = userRepository.findByUsername("admin").orElseThrow();
+        UserRoleAssignment hodAssignment = userRoleAssignmentRepository.saveAndFlush(
+                new UserRoleAssignment(teacher, Role.HOD, "DEPARTMENT", 42L, administrator));
+
+        try {
+            doReturn(List.of()).when(gradeImportService).importGrades(any(MultipartFile.class), eq("teacher1"));
+
+            String token = jwtService.generateToken(
+                    teacher.getUsername(), Role.HOD.name(), teacher.getCredentialVersion(),
+                    false, false, hodAssignment.getId());
+            HttpHeaders uploadHeaders = new HttpHeaders();
+            uploadHeaders.setContentType(MediaType.MULTIPART_FORM_DATA);
+            uploadHeaders.add(HttpHeaders.COOKIE, "access_token=" + token);
+            ByteArrayResource file = new ByteArrayResource("header,row".getBytes(java.nio.charset.StandardCharsets.UTF_8)) {
+                @Override
+                public String getFilename() {
+                    return "grades.csv";
+                }
+            };
+            MultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
+            form.add("file", file);
+
+            ResponseEntity<String> imported = restTemplate.exchange(
+                    "/api/admin/grades/import-file",
+                    HttpMethod.POST,
+                    new HttpEntity<>(form, uploadHeaders),
+                    String.class);
+            assertEquals(HttpStatus.CREATED, imported.getStatusCode());
+            verify(gradeImportService).importGrades(any(MultipartFile.class), eq("teacher1"));
+        } finally {
+            hodAssignment.revoke(LocalDateTime.now());
+            userRoleAssignmentRepository.saveAndFlush(hodAssignment);
+        }
     }
 
     @Test

@@ -9,6 +9,7 @@
   <link rel="manifest" href="/manifest.json">
   <link rel="stylesheet" href="css/admin-style.css">
   <link rel="stylesheet" href="css/role-navigation.css">
+  <link rel="stylesheet" href="css/role-switcher.css">
   <link rel="stylesheet" href="css/photo-viewer.css">
 </head>
 <body class="teacher-dashboard">
@@ -45,6 +46,7 @@
         <p id="teacherWelcome">Loading your faculty profile...</p>
       </div>
       <div class="header-actions">
+        <div id="roleSwitcher" class="role-switcher" hidden></div>
         <div class="icon-wrapper dropdown">
           <button class="btn-icon" id="themeBtn" type="button" data-theme-toggle aria-label="Theme" aria-expanded="false" aria-controls="themeMenu">🌙</button>
           <div class="dropdown-menu" id="themeMenu">
@@ -271,6 +273,7 @@
   <button class="sidebar-backdrop" type="button" aria-label="Close navigation" tabindex="-1" data-sidebar-backdrop></button>
   <script src="js/deployment-config.js"></script>
   <script src="js/auth.js"></script>
+  <script src="js/role-switcher.js"></script>
   <script src="js/theme.js"></script>
   <script src="js/photo-viewer.js"></script>
   <script src="js/teacher-script.js"></script>

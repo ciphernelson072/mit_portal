@@ -36,7 +36,7 @@ public class ReportingController {
      * @return academic report DTO
      */
     @GetMapping("/academic/{studentId}")
-    @PreAuthorize("@permissionSecurity.canViewInstitutionalReports() or @studentAccessService.isOwnStudent(#studentId)")
+    @PreAuthorize("@permissionSecurity.canViewAcademicRecords() or @studentAccessService.isOwnStudent(#studentId)")
     public ResponseEntity<AcademicReportDto> generateAcademicReport(@PathVariable Long studentId) {
         AcademicReportDto report = isStudentSession()
                 ? academicReportService.getStudentVisibleReport(studentId)
@@ -45,7 +45,7 @@ public class ReportingController {
     }
 
     @GetMapping("/academic/{studentId}/download")
-    @PreAuthorize("@permissionSecurity.canViewInstitutionalReports() or @studentAccessService.isOwnStudent(#studentId)")
+    @PreAuthorize("@permissionSecurity.canViewAcademicRecords() or @studentAccessService.isOwnStudent(#studentId)")
     public ResponseEntity<byte[]> downloadAcademicReport(@PathVariable Long studentId) {
         if (!academicReportService.isOfficiallyPublished(studentId)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
@@ -60,7 +60,7 @@ public class ReportingController {
     }
 
     @GetMapping("/academic/{studentId}/official/download")
-    @PreAuthorize("@permissionSecurity.canApproveStudentReports() or @permissionSecurity.canViewInstitutionalReports() or @studentAccessService.isOwnStudent(#studentId)")
+    @PreAuthorize("@permissionSecurity.canApproveStudentReports() or @permissionSecurity.canViewAcademicRecords() or @studentAccessService.isOwnStudent(#studentId)")
     public ResponseEntity<byte[]> downloadOfficialAcademicReport(@PathVariable Long studentId) {
         if (!academicReportService.isOfficiallyPublished(studentId)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
@@ -76,7 +76,7 @@ public class ReportingController {
     }
 
     @GetMapping("/academic/{studentId}/status")
-    @PreAuthorize("@permissionSecurity.canApproveStudentReports() or @permissionSecurity.canViewInstitutionalReports() or @studentAccessService.isOwnStudent(#studentId)")
+    @PreAuthorize("@permissionSecurity.canApproveStudentReports() or @permissionSecurity.canViewAcademicRecords() or @studentAccessService.isOwnStudent(#studentId)")
     public ResponseEntity<AcademicReportDto> academicReportStatus(@PathVariable Long studentId) {
         AcademicReportDto report = isStudentSession()
                 ? academicReportService.getStudentVisibleReport(studentId)
@@ -113,7 +113,7 @@ public class ReportingController {
      * @return statistics report
      */
     @GetMapping("/class/{className}")
-    @PreAuthorize("@permissionSecurity.canViewInstitutionalReports()")
+    @PreAuthorize("@permissionSecurity.canViewAcademicRecords()")
     public ResponseEntity<String> getClassStatistics(@PathVariable String className) {
         String statistics = academicReportService.getClassStatistics(className);
         return ResponseEntity.ok(statistics);
@@ -125,7 +125,7 @@ public class ReportingController {
      * @return statistics report
      */
     @GetMapping("/teacher/{teacherId}")
-    @PreAuthorize("@permissionSecurity.canViewInstitutionalReports() or @teacherAccessService.isOwnTeacher(#teacherId)")
+    @PreAuthorize("@permissionSecurity.canViewAcademicRecords() or @teacherAccessService.isOwnTeacher(#teacherId)")
     public ResponseEntity<String> getTeacherStatistics(@PathVariable Long teacherId) {
         String statistics = academicReportService.getTeacherStatistics(teacherId);
         return ResponseEntity.ok(statistics);
@@ -138,7 +138,7 @@ public class ReportingController {
      * @return comparison report
      */
     @GetMapping("/compare")
-    @PreAuthorize("@permissionSecurity.canViewInstitutionalReports()")
+    @PreAuthorize("@permissionSecurity.canViewAcademicRecords()")
     public ResponseEntity<String> compareStudents(
             @RequestParam Long studentId1,
             @RequestParam Long studentId2) {
@@ -153,7 +153,7 @@ public class ReportingController {
      * @return top students report
      */
     @GetMapping("/top-students")
-    @PreAuthorize("@permissionSecurity.canViewInstitutionalReports()")
+    @PreAuthorize("@permissionSecurity.canViewAcademicRecords()")
     public ResponseEntity<String> getTopStudents(
             @RequestParam String className,
             @RequestParam(defaultValue = "10") int limit) {
@@ -162,7 +162,7 @@ public class ReportingController {
     }
 
     @PostMapping("/export")
-    @PreAuthorize("@permissionSecurity.canViewInstitutionalReports()")
+    @PreAuthorize("@permissionSecurity.canViewAcademicRecords()")
     public ResponseEntity<byte[]> exportReport(@Valid @RequestBody ReportExportRequest request) {
         try {
             byte[] pdf = pdfDocuments.report(request.getTitle(), request.getLines());

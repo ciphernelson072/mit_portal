@@ -22,7 +22,8 @@ const ROLE_KEY = 'mitRole';
 const USERNAME_KEY = 'mitUsername';
 const PASSWORD_CHANGE_KEY = 'mitPasswordChangeRequired';
 const MFA_ENROLLMENT_KEY = 'mitMfaEnrollmentRequired';
-const CSP_ACTION_ALLOWLIST = new Set(["__clickElementById","acknowledgeGradeReview","activateAcademicYear","adminLogout","applyForScholarship","approveClassAttendance","approveDraftFee","approveGrade","approveStudentReport","askQuestion","authorizeGradeCorrection","cancelAdminInput","cancelEventRegistration","changeLanguage","changePassword","checkAcademicTermReadiness","closeModal","completeAdminRefund","composeMessage","configureCourseAssessments","confirmAdminPaymentAttempt","confirmDeactivateStaff","confirmDeactivateStudent","confirmGradeAppealConsultation","confirmRemoveStudent","confirmRemoveTeacher","confirmRemoveUser","createAdminFee","createGradeRetake","deactivateUser","decideAdmission","decideGradeAppeal","deleteCourseCategory","deleteStudentDocument","dismissAlert","downloadAdmissionDocument","downloadGradeImportTemplate","downloadHallTicket","downloadInvoice","downloadReceipt","downloadReport","downloadStudentDocument","editContact","editCourse","editProfile","editStudent","editTeacher","editUser","enrollAcceptedApplication","exportAdminData","exportGrades","exportTeacherGrades","exportTeacherRoster","filterByCourse","generateFinanceReport","generateReport","generateStudentReport","goToDashboard","handleAdminLogin","handleChatSubmit","handleLogin","handleLogoutClick","importGrades","initiatePayment","joinClub","loadAdminFlutterwaveReconciliations","loadAdminPaymentAttempts","loadAdminRefunds","loadAdmissionApplications","loadAttendanceRoster","loadCourseUnitRoster","loadDeletedUsers","loadHrManagement","loadPendingActions","loadRequests","loadRoster","loadTeacherPublicationStatuses","loadUsers","markAdminNotificationRead","markAllAdminNotificationsRead","markTeacherNotificationRead","openCourseCategoryForm","openCourseForm","openCourseUnitForm","openEditCourseCategoryForm","openEditStaffModal","openEditStudentModal","openGradeAppeal","openStaffForm","openStudentForm","openStudentGraduationAudit","openStudentLifecycleModal","openStudentTransferModal","openUserForm","publishAnnouncement","publishStudentReport","recalculateStudentCgpa","reconcileLateFlutterwavePayment","registerEvent","rejectAdminPaymentAttempt","rejectAdminRefund","rejectGrade","renewPass","requestAdminPasswordReset","requestExamPermit","requestGradeAppealConsultation","requestHostel","requestPasswordReset","requestService","restoreStudent","restoreTeacher","restoreUser","retryEmailDelivery","reviewAdminAttendanceDispute","reviewAttendanceDispute","reviewGradeAssessments","reviewHrLeave","savePreferences","savePrivacySettings","saveProgramAwardType","selectPaymentMethod","sendChatMessage","setAcademicTermRegistration","setAdmissionDocumentRequirementActive","submitAdminInput","submitAssignment","submitAttendanceDispute","submitStudentReportApproval","submitTeacherGradeAppealResponse","submitTicket","switchModule","switchTab","teacherLogout","testEmail","toggleClubMembership","toggleCourseCategory","toggleFAQ","togglePasswordVisibility","trackRequest","updateRequestAssignee","updateRequestStatus","uploadDocument","uploadTeacherPhoto","viewAdmissionDocuments","viewAssignment","viewCourseDetails","viewCourseGrades","viewEventDetails","viewInvoice","viewRequest","viewRoute","viewStudentCGPA","viewStudentCgpa","viewSubmission","viewTicket"]);
+const ROLE_ASSIGNMENT_KEY = 'mitActiveRoleAssignmentId';
+const CSP_ACTION_ALLOWLIST = new Set(["__clickElementById","acknowledgeGradeReview","activateAcademicYear","adminLogout","applyForScholarship","approveClassAttendance","approveDraftFee","approveGrade","approveStudentReport","askQuestion","authorizeGradeCorrection","cancelAdminInput","cancelEventRegistration","changeLanguage","changePassword","checkAcademicTermReadiness","closeModal","completeAdminRefund","composeMessage","configureCourseAssessments","confirmAdminPaymentAttempt","confirmDeactivateStaff","confirmDeactivateStudent","confirmGradeAppealConsultation","confirmRemoveStudent","confirmRemoveTeacher","confirmRemoveUser","createAdminFee","createGradeRetake","deactivateUser","decideAdmission","decideGradeAppeal","deleteCourseCategory","deleteStudentDocument","dismissAlert","downloadAdmissionDocument","downloadHallTicket","downloadInvoice","downloadReceipt","downloadReport","downloadStudentDocument","editContact","editCourse","editProfile","editStudent","editTeacher","editUser","enrollAcceptedApplication","exportAdminData","exportGrades","exportTeacherGrades","exportTeacherRoster","filterByCourse","generateFinanceReport","generateReport","generateStudentReport","goToDashboard","handleAdminLogin","handleChatSubmit","handleLogin","handleLogoutClick","initiatePayment","joinClub","loadAdminFlutterwaveReconciliations","loadAdminPaymentAttempts","loadAdminRefunds","loadAdmissionApplications","loadAttendanceRoster","loadCourseUnitRoster","loadDeletedUsers","loadHrManagement","loadPendingActions","loadRequests","loadRoster","loadTeacherPublicationStatuses","loadUsers","markAdminNotificationRead","markAllAdminNotificationsRead","markTeacherNotificationRead","openCourseCategoryForm","openCourseForm","openCourseUnitForm","openEditCourseCategoryForm","openEditStaffModal","openEditStudentModal","openGradeAppeal","openStaffForm","openStudentForm","openStudentGraduationAudit","openStudentLifecycleModal","openStudentTransferModal","openUserForm","publishAnnouncement","publishStudentReport","recalculateStudentCgpa","reconcileLateFlutterwavePayment","registerEvent","rejectAdminPaymentAttempt","rejectAdminRefund","rejectGrade","renewPass","requestAdminPasswordReset","requestExamPermit","requestGradeAppealConsultation","requestHostel","requestPasswordReset","requestService","restoreStudent","restoreTeacher","restoreUser","retryEmailDelivery","reviewAdminAttendanceDispute","reviewAttendanceDispute","reviewGradeAssessments","reviewHrLeave","savePreferences","savePrivacySettings","saveProgramAwardType","selectPaymentMethod","sendChatMessage","setAcademicTermRegistration","setAdmissionDocumentRequirementActive","submitAdminInput","submitAssignment","submitAttendanceDispute","submitStudentReportApproval","submitTeacherGradeAppealResponse","submitTicket","switchModule","switchTab","teacherLogout","testEmail","toggleClubMembership","toggleCourseCategory","toggleFAQ","togglePasswordVisibility","trackRequest","updateRequestAssignee","updateRequestStatus","uploadDocument","uploadTeacherPhoto","viewAdmissionDocuments","viewAssignment","viewCourseDetails","viewCourseGrades","viewEventDetails","viewInvoice","viewRequest","viewRoute","viewStudentCGPA","viewStudentCgpa","viewSubmission","viewTicket"]);
 
 function dispatchCspAction(event) {
   let element = event.target instanceof Element ? event.target : event.target?.parentElement;
@@ -221,15 +222,19 @@ function getPortalPageForRole(roleValue) {
       return 'teacher-dashboard.html';
     case 'STUDENT':
       return 'dashboard.html';
+    case 'ACADEMIC_REGISTRAR':
+    case 'BURSAR':
+    case 'HOD':
+    case 'ADMISSIONS_OFFICER':
+    case 'EXAMINATION_OFFICER':
+      return 'operations.html';
     default:
       return 'index.html';
   }
 }
 
 function getLoginPageForRole(roleValue = getRole()) {
-  return ['ADMIN', 'TEACHER'].includes(normalizeRole(roleValue))
-    ? 'admin-login.html'
-    : 'index.html';
+  return normalizeRole(roleValue) === 'STUDENT' ? 'index.html' : 'admin-login.html';
 }
 
 function getRole() { return localStorage.getItem(ROLE_KEY); }
@@ -274,10 +279,18 @@ function isJsonResponse(response) {
   return /(?:application\/json|[+]json)\b/i.test(response.headers?.get('content-type') || '');
 }
 
-function setSession(role, username, passwordChangeRequired = false) {
+let sessionRevision = 0;
+
+function setSession(role, username, passwordChangeRequired = false, activeRoleAssignmentId = null) {
+  sessionRevision += 1;
   localStorage.setItem(ROLE_KEY, role);
   localStorage.setItem(USERNAME_KEY, username);
   localStorage.setItem(PASSWORD_CHANGE_KEY, String(Boolean(passwordChangeRequired)));
+  if (activeRoleAssignmentId !== null && activeRoleAssignmentId !== undefined) {
+    localStorage.setItem(ROLE_ASSIGNMENT_KEY, String(activeRoleAssignmentId));
+  } else {
+    localStorage.removeItem(ROLE_ASSIGNMENT_KEY);
+  }
   localStorage.removeItem(MFA_ENROLLMENT_KEY);
 }
 
@@ -290,10 +303,12 @@ function setMfaEnrollmentRequired(required) {
 }
 
 function clearSession() {
+  sessionRevision += 1;
   localStorage.removeItem(ROLE_KEY);
   localStorage.removeItem(USERNAME_KEY);
   localStorage.removeItem(PASSWORD_CHANGE_KEY);
   localStorage.removeItem(MFA_ENROLLMENT_KEY);
+  localStorage.removeItem(ROLE_ASSIGNMENT_KEY);
 }
 
 let refreshInFlight = null;
@@ -306,8 +321,19 @@ let refreshInFlight = null;
  */
 function attemptRefresh() {
   if (!refreshInFlight) {
+    const refreshRevision = sessionRevision;
     refreshInFlight = fetch(`${API}/auth/refresh`, { method: 'POST', credentials: 'include' })
-      .then(res => res.ok)
+      .then(async response => {
+        if (!response.ok) return false;
+        const session = await response.json();
+        if (sessionRevision === refreshRevision
+            && typeof session?.role === 'string'
+            && typeof session?.username === 'string') {
+          setSession(session.role, session.username, session.passwordChangeRequired,
+            session.activeRoleAssignmentId);
+        }
+        return true;
+      })
       .catch(() => false)
       .finally(() => { refreshInFlight = null; });
   }
@@ -339,8 +365,9 @@ async function apiFetch(path, options = {}) {
       res = await doFetch();
     }
     if (res.status === 401) {
+      const loginPage = getLoginPageForRole();
       clearSession();
-      window.location.href = '/admin-login.html';
+      window.location.href = `/${loginPage}`;
       throw new Error('Session expired');
     }
   }

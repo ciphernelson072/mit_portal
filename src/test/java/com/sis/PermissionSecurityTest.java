@@ -34,6 +34,18 @@ class PermissionSecurityTest {
     }
 
     @Test
+    void financeRoleCannotViewAcademicRecordsButRegistrarCan() {
+        SecurityContextHolder.getContext().setAuthentication(authentication("BURSAR"));
+        assertFalse(permissionSecurity.canViewAcademicRecords());
+
+        SecurityContextHolder.getContext().setAuthentication(authentication("ACADEMIC_REGISTRAR"));
+        assertTrue(permissionSecurity.canViewAcademicRecords());
+
+        SecurityContextHolder.getContext().setAuthentication(authentication("PERM_REPORTS_VIEW"));
+        assertTrue(permissionSecurity.canViewAcademicRecords());
+    }
+
+    @Test
     void institutionStructureManagementRequiresRegistrarOrExplicitPermission() {
         SecurityContextHolder.getContext().setAuthentication(authentication("TEACHER"));
         assertFalse(permissionSecurity.canManageInstitutionStructure());

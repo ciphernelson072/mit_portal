@@ -9,6 +9,7 @@
   <link rel="manifest" href="/manifest.json">
   <link rel="stylesheet" href="css/admin-style.css">
   <link rel="stylesheet" href="css/role-navigation.css">
+  <link rel="stylesheet" href="css/role-switcher.css">
 </head>
 <body class="admin-dashboard">
 
@@ -108,6 +109,7 @@
       <p id="pageSubtitle">Welcome back to the admin panel</p>
     </div>
     <div class="header-actions">
+      <div id="roleSwitcher" class="role-switcher" hidden></div>
       <div class="icon-wrapper dropdown">
         <button class="btn-icon" id="themeBtn" type="button" data-theme-toggle aria-label="Theme">🌙</button>
         <div class="dropdown-menu" id="themeMenu">
@@ -551,10 +553,8 @@
         <option>Semester 3</option>
         <option>Semester 4</option>
       </select>
-      <button class="btn-primary" data-csp-action="importGrades" data-csp-event="click" data-csp-args="%5B%5D">📥 Import Grades</button>
-      <button class="btn-secondary" type="button" data-csp-action="downloadGradeImportTemplate" data-csp-event="click" data-csp-args="%5B%5D">Download CSV Template</button>
       <button class="btn-secondary" data-csp-action="exportGrades" data-csp-event="click" data-csp-args="%5B%5D">📤 Export Grades</button>
-      <p class="module-help">Use imports for authorized batch or exceptional grade entry, not routine teacher marking. Each imported grade is attributed to the signed-in administrator and stays pending until the assigned teacher records and submits its assessment-component marks for normal review. Imports reject duplicate student-course grades; use the controlled correction or retake workflow for existing attempts.</p>
+      <p class="module-help">Grade imports in Operations are for authorized batch or exceptional grade entry, not routine teacher marking. Access is limited to HODs and users with explicit grade-approval authority. Imported grades remain pending until assessment marks are complete and approval is granted; use the controlled correction or retake workflow for existing attempts.</p>
     </div>
 
     <div class="table-scroll" role="region" aria-label="Grade records table" tabindex="0">
@@ -958,6 +958,7 @@
 <script src="js/backend-only.js"></script>
 <script src="js/deployment-config.js"></script>
 <script src="js/auth.js"></script>
+<script src="js/role-switcher.js"></script>
   <script src="js/theme.js"></script>
 <script src="js/admin-script.js"></script>
 <script src="js/role-navigation.js"></script>

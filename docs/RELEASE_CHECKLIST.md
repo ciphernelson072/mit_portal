@@ -5,7 +5,27 @@ the phased runbook for closing these items and deploying to Render. This
 checklist records evidence; do not mark an item complete until verified in the
 actual target environment.
 
-## Current MFA release and deployment (26 November 2026)
+## Current scoped-RBAC and migration release (2 December 2026)
+
+- [x] GitHub Actions run
+  [169](https://github.com/ciphernelson072/mit_portal/actions/runs/46757448751)
+  passed verification and image publication for commit
+  `c80ec51be9413e47f14b467749dd7273a5a745a2`.
+- [x] The clean Docker MySQL migration suite passed 7/7 tests. Render deployment
+  `dep-dc7sen3m8hqs73dg0m80` reports `Deploy succeeded`; its image digest
+  `sha256:aa4d51d6d5138fcda64b11e651b23b1a1bffd9516b5815199479636eb5ed4d2e`
+  matches the `latest` and commit-specific Docker Hub tags.
+- [x] Render logs report 69 migrations validated and schema version 69 up to
+  date. `/actuator/health/readiness` returned HTTP 200 with status `UP`.
+- [x] The served Users JavaScript returned HTTP 200 and contains the managed
+  lifecycle UI. Authenticated live user workflows remain unverified.
+- [ ] Confirm TiDB audit-log controls. V67 skips MySQL trigger DDL on TiDB;
+  MySQL trigger acceptance tests do not establish database-level append-only
+  enforcement on this TiDB test deployment.
+- [ ] Verify approved synthetic-account login, admin Users workflows, database
+  least-privilege grants, and external audit retention before production use.
+
+## Historical MFA release and deployment (26 November 2026)
 
 - [x] GitHub Actions run
   [141](https://github.com/ciphernelson072/mit_portal/actions/runs/45782376626)

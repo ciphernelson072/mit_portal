@@ -15,6 +15,11 @@ const portalPages = {
   STUDENT: '/dashboard.html',
   TEACHER: '/teacher-dashboard.html',
   ADMIN: '/admin-dashboard.html',
+  ACADEMIC_REGISTRAR: '/operations.html',
+  BURSAR: '/operations.html',
+  HOD: '/operations.html',
+  ADMISSIONS_OFFICER: '/operations.html',
+  EXAMINATION_OFFICER: '/operations.html',
 };
 
 function showLoginMessage(message, isError = false) {
@@ -62,7 +67,7 @@ async function handlePortalLogin(event) {
         await logout('/portal-login.html');
         return;
       }
-      setSession(data.role, data.username, data.passwordChangeRequired);
+      setSession(data.role, data.username, data.passwordChangeRequired, data.activeRoleAssignmentId);
       setMfaEnrollmentRequired(true);
       window.location.assign(data.passwordChangeRequired ? '/force-password-change.html' : '/account-security.html');
       return;
@@ -85,7 +90,7 @@ async function handlePortalLogin(event) {
       return;
     }
 
-    setSession(data.role, data.username, data.passwordChangeRequired);
+    setSession(data.role, data.username, data.passwordChangeRequired, data.activeRoleAssignmentId);
     showLoginMessage('Sign-in successful. Opening your portal.');
     window.location.assign(data.passwordChangeRequired ? '/force-password-change.html' : portalPages[data.role]);
   } catch (error) {

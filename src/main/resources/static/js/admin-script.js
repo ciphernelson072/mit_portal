@@ -1147,26 +1147,6 @@ async function authorizeGradeCorrection(id) {
   } catch (err) { alert(err.message || 'Grade correction could not be authorized.'); }
 }
 
-async function importGrades() {
-  const input = document.createElement('input');
-  input.type = 'file';
-  input.accept = '.csv,.xls,.xlsx';
-  input.onchange = async () => {
-    let file = input.files?.[0];
-    if (!file) return;
-    try {
-      file = validateUploadFile(file, ['csv', 'xls', 'xlsx']);
-      const formData = new FormData();
-      formData.append('file', file);
-      const response = await apiFetch('/admin/grades/import-file', { method: 'POST', body: formData });
-      const imported = await response.json();
-      await loadAdminGrades();
-      alert(`${imported.length} grade record(s) imported. They remain pending until assessment marks are complete and approval is granted.`);
-    } catch (err) { alert(err.message || 'Grade import failed.'); }
-  };
-  input.click();
-}
-
 async function loadDeletedUsers() {
   const tbody = document.querySelector('#usersModule table tbody');
   if (!tbody) return;
@@ -3479,16 +3459,6 @@ async function restoreTeacher(id) {
 // ===== GRADES, REPORTS, FINANCE, AND SETTINGS =====
 function exportGrades() {
   downloadCsv('grades-export.csv', window._adminGrades || []);
-}
-
-function downloadGradeImportTemplate() {
-  downloadCsv('grade-import-template.csv', [{
-    studentId: '',
-    courseId: '',
-    gradeValue: '',
-    gpaScore: '',
-    remarks: '',
-  }]);
 }
 
 async function generateReport(type) {

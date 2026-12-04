@@ -1,10 +1,10 @@
 const operationDomains = [
-  { name: 'Admissions', description: 'Review applications and enroll accepted applicants.', roles: ['ADMIN'], endpoints: [
-    { label: 'Review applications', method: 'GET', path: '/admissions/applications', permissions: ['PERM_ADMISSIONS_REVIEW'] },
-    { label: 'Decide application', method: 'PATCH', path: '/admissions/applications/{id}/decision', permissions: ['PERM_ADMISSIONS_REVIEW'], body: { status: 'ACCEPTED', reviewerNotes: '' }, fieldOptions: { status: ['ACCEPTED', 'REJECTED'] } },
-    { label: 'Find matching student accounts', method: 'GET', path: '/admissions/applications/{id}/enrollment-candidates', permissions: ['PERM_ADMISSIONS_REVIEW'] },
-    { label: 'Enroll an existing student account', method: 'POST', path: '/admissions/applications/{id}/enroll', permissions: ['PERM_ADMISSIONS_REVIEW'], body: { studentId: 0 } },
-    { label: 'Create account and enroll accepted applicant', method: 'POST', path: '/admissions/applications/{id}/enroll-new', permissions: ['PERM_ADMISSIONS_REVIEW'], body: { username: '', fullName: '', email: '', phone: '' }, optionalFields: ['phone'] },
+  { name: 'Admissions', description: 'Review applications and enroll accepted applicants.', roles: ['ADMISSIONS_OFFICER'], endpoints: [
+    { label: 'Review applications', method: 'GET', path: '/admissions/applications', roleAccess: ['ADMISSIONS_OFFICER'], permissions: ['PERM_ADMISSIONS_REVIEW'] },
+    { label: 'Decide application', method: 'PATCH', path: '/admissions/applications/{id}/decision', roleAccess: ['ADMISSIONS_OFFICER'], permissions: ['PERM_ADMISSIONS_REVIEW'], body: { status: 'ACCEPTED', reviewerNotes: '' }, fieldOptions: { status: ['ACCEPTED', 'REJECTED'] } },
+    { label: 'Find matching student accounts', method: 'GET', path: '/admissions/applications/{id}/enrollment-candidates', roleAccess: ['ADMISSIONS_OFFICER'], permissions: ['PERM_ADMISSIONS_REVIEW'] },
+    { label: 'Enroll an existing student account', method: 'POST', path: '/admissions/applications/{id}/enroll', roleAccess: ['ADMISSIONS_OFFICER'], permissions: ['PERM_ADMISSIONS_REVIEW'], body: { studentId: 0 } },
+    { label: 'Create account and enroll accepted applicant', method: 'POST', path: '/admissions/applications/{id}/enroll-new', roleAccess: ['ADMISSIONS_OFFICER'], permissions: ['PERM_ADMISSIONS_REVIEW'], body: { username: '', fullName: '', email: '', phone: '' }, optionalFields: ['phone'] },
   ] },
   { name: 'Accommodation', description: 'Review pending student applications, manage rooms, and create allocations.', roles: ['ADMIN', 'STUDENT'], endpoints: [
     { label: 'List rooms', method: 'GET', path: '/accommodation/rooms', roles: ['ADMIN', 'STUDENT'], roleAccess: ['STUDENT'], permissions: ['PERM_ACCOMMODATION_MANAGE'] },
@@ -15,30 +15,30 @@ const operationDomains = [
   ] },
   { name: 'Curriculum', description: 'Maintain curriculum courses and prerequisites.', roles: ['ADMIN', 'TEACHER', 'STUDENT'], endpoints: [
     { label: 'My curriculum', method: 'GET', path: '/curriculum/mine', roles: ['STUDENT'] },
-    { label: 'Create curriculum course', method: 'POST', path: '/curriculum/courses', permissions: ['PERM_REGISTRATION_MANAGE'], body: { programId: 0, courseId: 0, semesterNumber: 1, required: true } },
-    { label: 'Create prerequisite', method: 'POST', path: '/curriculum/prerequisites', permissions: ['PERM_REGISTRATION_MANAGE'], body: { courseId: 0, prerequisiteCourseId: 0 } },
+    { label: 'Create curriculum course', method: 'POST', path: '/curriculum/courses', roleAccess: ['ACADEMIC_REGISTRAR'], permissions: ['PERM_REGISTRATION_MANAGE'], body: { programId: 0, courseId: 0, semesterNumber: 1, required: true } },
+    { label: 'Create prerequisite', method: 'POST', path: '/curriculum/prerequisites', roleAccess: ['ACADEMIC_REGISTRAR'], permissions: ['PERM_REGISTRATION_MANAGE'], body: { courseId: 0, prerequisiteCourseId: 0 } },
   ] },
-  { name: 'Finance extensions', description: 'Create student fees and manage waivers, holds, refunds, and reconciliation entries.', roles: ['ADMIN', 'STUDENT'], endpoints: [
-    { label: 'List student fees', method: 'GET', path: '/admin/fees', roles: ['ADMIN'], permissions: ['PERM_FINANCE_FEE_MANAGE'] },
-    { label: 'Create student fee', method: 'POST', path: '/fees', roles: ['ADMIN'], permissions: ['PERM_FINANCE_FEE_MANAGE'], body: { studentId: 0, description: '', amount: 0.01, dueDate: '' } },
-    { label: 'Submit fee waiver', method: 'POST', path: '/finance/waivers', roles: ['ADMIN'], permissions: ['PERM_FINANCE_WAIVER'], body: { feeId: 0, amount: 0.01, reason: '' } },
-    { label: 'Create financial hold', method: 'POST', path: '/finance/holds', roles: ['ADMIN'], permissions: ['PERM_FINANCE_HOLD_MANAGE'], body: { studentId: 0, reason: '' } },
+  { name: 'Finance extensions', description: 'Create student fees and manage waivers, holds, refunds, and reconciliation entries.', roles: ['BURSAR', 'STUDENT'], endpoints: [
+    { label: 'List student fees', method: 'GET', path: '/admin/fees', roles: ['BURSAR'], roleAccess: ['BURSAR'], permissions: ['PERM_FINANCE_FEE_MANAGE'] },
+    { label: 'Create student fee', method: 'POST', path: '/fees', roles: ['BURSAR'], roleAccess: ['BURSAR'], permissions: ['PERM_FINANCE_FEE_MANAGE'], body: { studentId: 0, description: '', amount: 0.01, dueDate: '' } },
+    { label: 'Submit fee waiver', method: 'POST', path: '/finance/waivers', roles: ['BURSAR'], roleAccess: ['BURSAR'], permissions: ['PERM_FINANCE_WAIVER'], body: { feeId: 0, amount: 0.01, reason: '' } },
+    { label: 'Create financial hold', method: 'POST', path: '/finance/holds', roles: ['BURSAR'], roleAccess: ['BURSAR'], permissions: ['PERM_FINANCE_HOLD_MANAGE'], body: { studentId: 0, reason: '' } },
     { label: 'My financial holds', method: 'GET', path: '/finance/holds/mine', roles: ['STUDENT'] },
-    { label: 'Release financial hold', method: 'POST', path: '/finance/holds/{id}/release', roles: ['ADMIN'], permissions: ['PERM_FINANCE_HOLD_MANAGE'] },
-    { label: 'Create refund', method: 'POST', path: '/finance/refunds', roles: ['ADMIN'], permissions: ['PERM_FINANCE_REFUND'], body: { paymentAttemptId: 0, amount: 0.01, reason: '' } },
-    { label: 'Create reconciliation entry', method: 'POST', path: '/finance/reconciliation/entries', roles: ['ADMIN'], permissions: ['PERM_FINANCE_RECONCILIATION'], body: { providerReference: '', statementAmount: 0.01, statementDate: '' } },
-    { label: 'List reconciliation entries', method: 'GET', path: '/finance/reconciliation/entries', roles: ['ADMIN'], permissions: ['PERM_FINANCE_RECONCILIATION'] },
-    { label: 'Reconciliation summary', method: 'GET', path: '/finance/reconciliation/summary', roles: ['ADMIN'], permissions: ['PERM_FINANCE_RECONCILIATION'] },
+    { label: 'Release financial hold', method: 'POST', path: '/finance/holds/{id}/release', roles: ['BURSAR'], roleAccess: ['BURSAR'], permissions: ['PERM_FINANCE_HOLD_MANAGE'] },
+    { label: 'Create refund', method: 'POST', path: '/finance/refunds', roles: ['BURSAR'], roleAccess: ['BURSAR'], permissions: ['PERM_FINANCE_REFUND'], body: { paymentAttemptId: 0, amount: 0.01, reason: '' } },
+    { label: 'Create reconciliation entry', method: 'POST', path: '/finance/reconciliation/entries', roles: ['BURSAR'], roleAccess: ['BURSAR'], permissions: ['PERM_FINANCE_RECONCILIATION'], body: { providerReference: '', statementAmount: 0.01, statementDate: '' } },
+    { label: 'List reconciliation entries', method: 'GET', path: '/finance/reconciliation/entries', roles: ['BURSAR'], roleAccess: ['BURSAR'], permissions: ['PERM_FINANCE_RECONCILIATION'] },
+    { label: 'Reconciliation summary', method: 'GET', path: '/finance/reconciliation/summary', roles: ['BURSAR'], roleAccess: ['BURSAR'], permissions: ['PERM_FINANCE_RECONCILIATION'] },
   ] },
   { name: 'Human resources', description: 'Create staff records and review leave requests.', roles: ['ADMIN', 'TEACHER'], endpoints: [
-    { label: 'List staff', method: 'GET', path: '/hr/staff', roles: ['ADMIN'], permissions: ['PERM_HR_MANAGE'] },
-    { label: 'Create staff member', method: 'POST', path: '/hr/staff', roles: ['ADMIN'], permissions: ['PERM_HR_MANAGE'], body: { userId: 0, employeeNumber: '', fullName: '', title: '', departmentId: 0, hireDate: '' } },
-    { label: 'Request leave', method: 'POST', path: '/hr/leave', roles: ['ADMIN', 'TEACHER'], roleAccess: ['ADMIN', 'TEACHER'], permissions: ['PERM_LEAVE_REQUEST'], body: { startDate: '', endDate: '', reason: '' } },
-    { label: 'My leave', method: 'GET', path: '/hr/leave/mine', roles: ['ADMIN', 'TEACHER'], roleAccess: ['ADMIN', 'TEACHER'], permissions: ['PERM_LEAVE_REQUEST'] },
-    { label: 'Pending leave', method: 'GET', path: '/hr/leave/pending', roles: ['ADMIN'], permissions: ['PERM_HR_MANAGE'] },
-    { label: 'Review leave', method: 'POST', path: '/hr/leave/{id}/review', roles: ['ADMIN'], permissions: ['PERM_HR_MANAGE'], body: { status: 'APPROVED' }, fieldOptions: { status: ['APPROVED', 'REJECTED'] } },
+    { label: 'List staff', method: 'GET', path: '/hr/staff', roleAccess: ['ADMIN'], permissions: ['PERM_HR_MANAGE'] },
+    { label: 'Create staff member', method: 'POST', path: '/hr/staff', roleAccess: ['ADMIN'], permissions: ['PERM_HR_MANAGE'], body: { userId: 0, employeeNumber: '', fullName: '', title: '', departmentId: 0, hireDate: '' } },
+    { label: 'Request leave', method: 'POST', path: '/hr/leave', roles: ['ADMIN', 'TEACHER'], roleAccess: ['TEACHER'], permissions: ['PERM_LEAVE_REQUEST'], body: { startDate: '', endDate: '', reason: '' } },
+    { label: 'My leave', method: 'GET', path: '/hr/leave/mine', roles: ['ADMIN', 'TEACHER'], roleAccess: ['TEACHER'], permissions: ['PERM_LEAVE_REQUEST'] },
+    { label: 'Pending leave', method: 'GET', path: '/hr/leave/pending', roleAccess: ['ADMIN'], permissions: ['PERM_HR_MANAGE'] },
+    { label: 'Review leave', method: 'POST', path: '/hr/leave/{id}/review', roleAccess: ['ADMIN'], permissions: ['PERM_HR_MANAGE'], body: { status: 'APPROVED' }, fieldOptions: { status: ['APPROVED', 'REJECTED'] } },
   ] },
-  { name: 'Scholarships', description: 'Create funding opportunities, manage application availability, and review student applications.', roles: ['ADMIN'], endpoints: [
+  { name: 'Scholarships', description: 'Create funding opportunities, manage application availability, and review student applications.', roles: ['BURSAR'], endpoints: [
     { label: 'List scholarships', method: 'GET', path: '/admin/scholarships' },
     { label: 'Create scholarship', method: 'POST', path: '/admin/scholarships', body: { name: '', description: '', amount: 0.01 } },
     { label: 'Open or close applications', method: 'PATCH', path: '/admin/scholarships/{id}/availability', query: { open: true } },
@@ -69,17 +69,17 @@ const operationDomains = [
     { label: 'Pending theses', method: 'GET', path: '/research/theses/pending', roles: ['ADMIN', 'TEACHER'], permissions: ['PERM_RESEARCH_REVIEW'] },
     { label: 'Review thesis', method: 'POST', path: '/research/theses/{id}/review', roles: ['ADMIN', 'TEACHER'], permissions: ['PERM_RESEARCH_REVIEW'], body: { status: 'APPROVED' }, fieldOptions: { status: ['APPROVED', 'REVISION_REQUIRED', 'REJECTED'] } },
   ] },
-  { name: 'Registration', description: 'Browse sections, register, and withdraw from courses.', roles: ['ADMIN', 'STUDENT'], endpoints: [
+  { name: 'Registration', description: 'Browse sections, register, and withdraw from courses.', roles: ['ADMIN', 'STUDENT', 'TEACHER', 'ACADEMIC_REGISTRAR', 'HOD', 'ADMISSIONS_OFFICER', 'EXAMINATION_OFFICER', 'BURSAR'], endpoints: [
     { label: 'List sections', method: 'GET', path: '/registration/sections', query: { termId: 0 } },
-    { label: 'Create course section', method: 'POST', path: '/registration/sections', roles: ['ADMIN'], permissions: ['PERM_REGISTRATION_MANAGE'], body: { courseId: 0, academicTermId: 0, sectionCode: '', capacity: 1 } },
+    { label: 'Create course section', method: 'POST', path: '/registration/sections', roleAccess: ['ACADEMIC_REGISTRAR'], permissions: ['PERM_REGISTRATION_MANAGE'], body: { courseId: 0, academicTermId: 0, sectionCode: '', capacity: 1 } },
     { label: 'My registrations', method: 'GET', path: '/registration/mine', roles: ['STUDENT'] },
     { label: 'Register for section', method: 'POST', path: '/registration/sections/{sectionId}', roles: ['STUDENT'] },
     { label: 'Withdraw registration', method: 'DELETE', path: '/registration/{registrationId}', roles: ['STUDENT'] },
   ] },
-  { name: 'Exam permits', description: 'Review and approve student examination permit requests.', roles: ['ADMIN'], endpoints: [
-    { label: 'Pending permits', method: 'GET', path: '/admin/exam-permits/pending', permissions: ['PERM_EXAM_PERMIT_MANAGE'] },
-    { label: 'Approve permit', method: 'POST', path: '/admin/exam-permits/{permitId}/approve', permissions: ['PERM_EXAM_PERMIT_MANAGE'] },
-    { label: 'Reject permit', method: 'POST', path: '/admin/exam-permits/{permitId}/reject', permissions: ['PERM_EXAM_PERMIT_MANAGE'], body: { reason: '' } },
+  { name: 'Exam permits', description: 'Review and approve student examination permit requests.', roles: ['EXAMINATION_OFFICER'], endpoints: [
+    { label: 'Pending permits', method: 'GET', path: '/admin/exam-permits/pending', roleAccess: ['EXAMINATION_OFFICER'], permissions: ['PERM_EXAM_PERMIT_MANAGE'] },
+    { label: 'Approve permit', method: 'POST', path: '/admin/exam-permits/{permitId}/approve', roleAccess: ['EXAMINATION_OFFICER'], permissions: ['PERM_EXAM_PERMIT_MANAGE'] },
+    { label: 'Reject permit', method: 'POST', path: '/admin/exam-permits/{permitId}/reject', roleAccess: ['EXAMINATION_OFFICER'], permissions: ['PERM_EXAM_PERMIT_MANAGE'], body: { reason: '' } },
   ] },
   { name: 'Permissions', description: 'Manage permissions and role assignments.', roles: ['ADMIN'], endpoints: [
     { label: 'List permissions', method: 'GET', path: '/permissions' },
@@ -95,7 +95,7 @@ const operationDomains = [
     { label: 'Create accreditation', method: 'POST', path: '/quality/accreditations', permissions: ['PERM_QUALITY_REVIEW'], body: { programId: 0, accreditingBody: '', certificateReference: '', validFrom: '', validUntil: '', evidencePath: '' } },
     { label: 'Review accreditation', method: 'POST', path: '/quality/accreditations/{id}/review', permissions: ['PERM_QUALITY_REVIEW'], body: { status: 'ACCREDITED' }, fieldOptions: { status: ['ACCREDITED', 'CONDITIONAL'] } },
   ] },
-  { name: 'Institution directory', description: 'Use shared campus, faculty, department, programme, and term data.', roles: ['ADMIN', 'TEACHER', 'STUDENT'], endpoints: [
+  { name: 'Institution directory', description: 'Use shared campus, faculty, department, programme, and term data.', roles: ['ADMIN', 'TEACHER', 'STUDENT', 'ACADEMIC_REGISTRAR', 'BURSAR', 'HOD', 'ADMISSIONS_OFFICER', 'EXAMINATION_OFFICER'], endpoints: [
     { label: 'Campuses', method: 'GET', path: '/institution/campuses' },
     { label: 'Faculties', method: 'GET', path: '/institution/faculties', query: { campusId: 0 } },
     { label: 'Departments', method: 'GET', path: '/institution/departments', query: { facultyId: 0 } },
@@ -103,31 +103,33 @@ const operationDomains = [
     { label: 'Current academic year', method: 'GET', path: '/institution/academic-years/current' },
     { label: 'Open academic terms', method: 'GET', path: '/institution/academic-terms/open' },
   ] },
-  { name: 'Academic records', description: 'Retrieve transcripts and degree audits for authorized students.', roles: ['ADMIN', 'STUDENT'], endpoints: [
+  { name: 'Academic records', description: 'Retrieve transcripts and degree audits for authorized students.', roles: ['ACADEMIC_REGISTRAR', 'STUDENT'], endpoints: [
     { label: 'Transcript', method: 'GET', path: '/academic-records/{studentId}/transcript' },
     { label: 'Degree audit', method: 'GET', path: '/academic-records/{studentId}/degree-audit' },
     { label: 'Download transcript', method: 'GET', path: '/academic-records/{studentId}/transcript/download' },
   ] },
-  { name: 'Grade approvals', description: 'Administrators review pending teacher-submitted grades.', roles: ['ADMIN'], endpoints: [
-    { label: 'Pending grade approvals', method: 'GET', path: '/admin/grades/pending', roles: ['ADMIN'] },
-    { label: 'Approve grade', method: 'POST', path: '/admin/grades/{gradeId}/approve', roles: ['ADMIN'] },
-    { label: 'Reject grade', method: 'POST', path: '/admin/grades/{gradeId}/reject', roles: ['ADMIN'], body: { reason: '' } },
+  { name: 'Grade approvals', description: 'Review pending grades within your assigned department.', roles: ['HOD'], endpoints: [
+    { label: 'Pending grade approvals', method: 'GET', path: '/admin/grades/pending', roles: ['HOD', 'PERM_GRADE_APPROVAL'] },
+    { label: 'Review grade assessment', method: 'POST', path: '/admin/grades/{gradeId}/review', roles: ['HOD', 'PERM_GRADE_APPROVAL'] },
+    { label: 'Approve grade', method: 'POST', path: '/admin/grades/{gradeId}/approve', roles: ['HOD', 'PERM_GRADE_APPROVAL'] },
+    { label: 'Reject grade', method: 'POST', path: '/admin/grades/{gradeId}/reject', roles: ['HOD', 'PERM_GRADE_APPROVAL'], body: { reason: '' } },
+    { label: 'Import grades from file', method: 'POST', path: '/admin/grades/import-file', roleAccess: ['HOD'], permissions: ['PERM_GRADE_APPROVAL', 'PERM_GRADE_APPROVAL_MANAGE'], fileUpload: { field: 'file', label: 'Grade file (.csv, .xls, .xlsx)', accept: '.csv,.xls,.xlsx', extensions: ['csv', 'xls', 'xlsx'] } },
   ] },
   { name: 'Payments', description: 'Start and confirm student payment attempts.', roles: ['ADMIN', 'STUDENT'], endpoints: [
     { label: 'My payment attempts', method: 'GET', path: '/finance/payments/attempts/mine', roles: ['STUDENT'] },
     { label: 'Start payment attempt', method: 'POST', path: '/finance/payments/attempts', roles: ['STUDENT'], body: { feeId: 0, amount: 0.01, paymentChannel: 'BANK_TRANSFER', providerReference: '' } },
-    { label: 'Confirm payment attempt', method: 'POST', path: '/finance/payments/attempts/{id}/confirm', roles: ['ADMIN'], permissions: ['PERM_FINANCE_PAYMENT_CONFIRM'] },
+    { label: 'Confirm payment attempt', method: 'POST', path: '/finance/payments/attempts/{id}/confirm', roleAccess: ['BURSAR'], permissions: ['PERM_FINANCE_PAYMENT_CONFIRM'] },
   ] },
   { name: 'Communication and requests', description: 'Publish announcements, send messages, and manage service requests.', roles: ['ADMIN', 'TEACHER', 'STUDENT'], endpoints: [
     { label: 'Announcements', method: 'GET', path: '/announcements' },
-    { label: 'Publish announcement', method: 'POST', path: '/announcements', roles: ['ADMIN', 'TEACHER'], roleAccess: ['ADMIN', 'TEACHER'], permissions: ['PERM_ANNOUNCEMENT_MANAGE'], body: { title: '', content: '' } },
+    { label: 'Publish announcement', method: 'POST', path: '/announcements', roles: ['ADMIN', 'TEACHER'], roleAccess: ['TEACHER'], permissions: ['PERM_ANNOUNCEMENT_MANAGE'], body: { title: '', content: '' } },
     { label: 'Received messages', method: 'GET', path: '/messages/received' },
     { label: 'Sent messages', method: 'GET', path: '/messages/sent' },
     { label: 'Send message', method: 'POST', path: '/messages', body: { receiverUsername: '', subject: '', content: '' } },
     { label: 'My service requests', method: 'GET', path: '/student/requests', roles: ['STUDENT', 'TEACHER'] },
     { label: 'Create service request', method: 'POST', path: '/student/requests', roles: ['STUDENT', 'TEACHER'], body: { type: '', subject: '', details: '' } },
-    { label: 'Admin service requests', method: 'GET', path: '/student/requests/admin', roles: ['ADMIN'], permissions: ['PERM_SERVICE_REQUEST_MANAGE'] },
-    { label: 'Update request status', method: 'PATCH', path: '/student/requests/admin/{id}/status', roles: ['ADMIN'], permissions: ['PERM_SERVICE_REQUEST_MANAGE'], body: { status: 'IN_PROGRESS' }, fieldOptions: { status: ['OPEN', 'IN_PROGRESS', 'APPROVED', 'REJECTED', 'COMPLETED'] } },
+    { label: 'Admin service requests', method: 'GET', path: '/student/requests/admin', roleAccess: ['ADMIN'], permissions: ['PERM_SERVICE_REQUEST_MANAGE'] },
+    { label: 'Update request status', method: 'PATCH', path: '/student/requests/admin/{id}/status', roleAccess: ['ADMIN'], permissions: ['PERM_SERVICE_REQUEST_MANAGE'], body: { status: 'IN_PROGRESS' }, fieldOptions: { status: ['OPEN', 'IN_PROGRESS', 'APPROVED', 'REJECTED', 'COMPLETED'] } },
   ] },
 ];
 
@@ -141,8 +143,7 @@ function visibleEndpoints(domain) {
   if (!state.authoritiesLoaded) return [];
   return domain.endpoints.filter(endpoint => {
     if (endpoint.permissions) {
-      return state.authorities.has('ADMIN')
-        || (endpoint.roleAccess || []).some(role => state.authorities.has(role))
+      return (endpoint.roleAccess || []).some(role => state.authorities.has(role))
         || endpoint.permissions.some(permission => state.authorities.has(permission));
     }
     return (endpoint.roles || domain.roles).some(role => state.authorities.has(role));
@@ -219,6 +220,17 @@ function openRequest(endpoint) {
   document.getElementById('pathInput').value = endpoint.path;
   const pathParams = [...endpoint.path.matchAll(/\{([^}]+)\}/g)].map(match => match[1]);
   renderFields(endpoint.body || endpoint.query, endpoint.fieldOptions, pathParams, endpoint.query ? 'query' : 'body', endpoint.optionalFields);
+  if (endpoint.fileUpload) {
+    const label = document.createElement('label');
+    label.textContent = endpoint.fileUpload.label;
+    const input = document.createElement('input');
+    input.id = 'workflowFile';
+    input.type = 'file';
+    input.accept = endpoint.fileUpload.accept;
+    input.required = true;
+    label.append(input);
+    document.getElementById('fieldGrid').append(label);
+  }
   dialog.showModal();
 }
 async function runEndpoint(endpoint) {
@@ -264,10 +276,18 @@ document.getElementById('requestForm').addEventListener('submit', async event =>
 
 async function executeEndpoint(endpoint, requestPath = endpoint.path, body = {}) {
   const options = { method: endpoint.method };
-  if (endpoint.body && Object.keys(body).length) options.body = JSON.stringify(body);
   const sendButton = document.getElementById('sendButton');
   sendButton.disabled = true;
   try {
+    if (endpoint.fileUpload) {
+      const file = document.getElementById('workflowFile')?.files?.[0];
+      const validatedFile = validateUploadFile(file, endpoint.fileUpload.extensions);
+      const formData = new FormData();
+      formData.append(endpoint.fileUpload.field, validatedFile);
+      options.body = formData;
+    } else if (endpoint.body && Object.keys(body).length) {
+      options.body = JSON.stringify(body);
+    }
     const response = await apiFetch(requestPath, options);
     const text = await response.text();
     if (dialog.open) dialog.close();
@@ -311,7 +331,9 @@ async function loadAuthorities() {
     }
     state.authorities = new Set(authorities);
     state.authoritiesLoaded = true;
-    state.role = ['ADMIN', 'TEACHER', 'STUDENT'].find(role => state.authorities.has(role)) || 'USER';
+    state.role = ['ADMIN', 'TEACHER', 'STUDENT', 'ACADEMIC_REGISTRAR', 'BURSAR',
+      'HOD', 'ADMISSIONS_OFFICER', 'EXAMINATION_OFFICER']
+      .find(role => state.authorities.has(role)) || 'USER';
     document.getElementById('roleBadge').textContent = state.role;
     document.getElementById('homeLink').href = getPortalPageForRole(state.role);
     renderDomainFilter();

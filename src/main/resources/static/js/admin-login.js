@@ -51,12 +51,13 @@
       if (!res.ok) {
         const errorBody = await res.clone().json().catch(() => ({}));
         if (errorBody.mfaEnrollmentRequired) {
-          if (errorBody.role !== 'ADMIN' && errorBody.role !== 'TEACHER') {
+          if (!isStaffPortalRole(errorBody.role)) {
             await logout('admin-login.html');
             showAlert('This is the staff portal. Students should sign in at the student portal.');
             return;
           }
-          setSession(errorBody.role, errorBody.username, errorBody.passwordChangeRequired);
+          setSession(errorBody.role, errorBody.username, errorBody.passwordChangeRequired,
+            errorBody.activeRoleAssignmentId);
           setMfaEnrollmentRequired(true);
           window.location.href = errorBody.passwordChangeRequired
             ? 'force-password-change.html'
@@ -80,7 +81,7 @@
       }
       const data = await res.json(); // { role, username } - never the raw token
 
-      if (data.role !== 'ADMIN' && data.role !== 'TEACHER') {
+      if (!isStaffPortalRole(data.role)) {
         // This is the staff portal. A student account authenticated fine but
         // doesn't belong here - the role came back from the server, so this
         // can't be bypassed by anything the client sends.
@@ -89,7 +90,7 @@
         return;
       }
 
-      setSession(data.role, data.username, data.passwordChangeRequired);
+      setSession(data.role, data.username, data.passwordChangeRequired, data.activeRoleAssignmentId);
 
       if (data.passwordChangeRequired) {
         window.location.href = 'force-password-change.html';
@@ -98,8 +99,10 @@
 
       if (data.role === 'ADMIN') {
         window.location.href = 'admin-dashboard.html';
-      } else {
+      } else if (data.role === 'TEACHER') {
         window.location.href = 'teacher-dashboard.html';
+      } else {
+        window.location.href = 'operations.html';
       }
     } catch (err) {
       showAlert(err instanceof TypeError
@@ -109,6 +112,11 @@
       submitBtn.disabled = false;
       submitBtn.textContent = 'Sign In';
     }
+  }
+
+  function isStaffPortalRole(role) {
+    return ['ADMIN', 'TEACHER', 'ACADEMIC_REGISTRAR', 'BURSAR', 'HOD',
+      'ADMISSIONS_OFFICER', 'EXAMINATION_OFFICER'].includes(role);
   }
 
   async function requestAdminPasswordReset(event) {

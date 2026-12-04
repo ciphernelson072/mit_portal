@@ -213,7 +213,9 @@ public class SecurityConfig {
                         .hasAnyAuthority("ADMIN", "PERM_PORTAL_SETTINGS_MANAGE")
                         .requestMatchers("/api/files/**").hasAnyAuthority("ADMIN", "STUDENT", "TEACHER", "PERM_PORTAL_SETTINGS_MANAGE")
                         .requestMatchers("/account-security.html").hasAnyAuthority(
-                                "ADMIN", "TEACHER", "STUDENT", "MFA_ENROLLMENT", "PASSWORD_CHANGE_REQUIRED")
+                                "ADMIN", "TEACHER", "STUDENT", "ACADEMIC_REGISTRAR", "BURSAR", "HOD",
+                                "ADMISSIONS_OFFICER", "EXAMINATION_OFFICER",
+                                "MFA_ENROLLMENT", "PASSWORD_CHANGE_REQUIRED")
                         .requestMatchers("/dashboard.html").access(hasExactAuthority("STUDENT"))
                         .requestMatchers("/academics.html", "/attendance.html", "/finance.html", "/campus-support.html", "/profile.html")
                         .access(hasExactAuthority("STUDENT"))
@@ -224,7 +226,9 @@ public class SecurityConfig {
                         .access(hasExactAuthority("STUDENT"))
                         .requestMatchers("/admin-dashboard.html").hasAuthority("ADMIN")
                         .requestMatchers("/teacher-dashboard.html").hasAuthority("TEACHER")
-                        .requestMatchers("/operations.html").hasAnyAuthority("ADMIN", "TEACHER", "STUDENT")
+                        .requestMatchers("/operations.html").hasAnyAuthority(
+                                "ADMIN", "TEACHER", "STUDENT", "ACADEMIC_REGISTRAR", "BURSAR", "HOD",
+                                "ADMISSIONS_OFFICER", "EXAMINATION_OFFICER")
                         .requestMatchers("/file-management.html").hasAnyAuthority("ADMIN", "PERM_PORTAL_SETTINGS_MANAGE")
                         .anyRequest().authenticated()
                 )

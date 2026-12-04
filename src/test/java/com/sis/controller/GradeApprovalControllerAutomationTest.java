@@ -13,12 +13,16 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 class GradeApprovalControllerAutomationTest {
@@ -59,5 +63,46 @@ class GradeApprovalControllerAutomationTest {
         var callOrder = inOrder(gradeApprovalService, automaticCourseAssignments);
         callOrder.verify(gradeApprovalService).approve(44L, "admin");
         callOrder.verify(automaticCourseAssignments).assignStudentForOpenTerms(19L);
+    }
+
+    @Test
+    void pendingGradeListUsesTheActiveHodDepartmentScope() {
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("hod", "n/a",
+                        AuthorityUtils.createAuthorityList(
+                                "HOD", "SCOPE_TYPE_DEPARTMENT", "SCOPE_ID_77")));
+        when(gradeRepository.findPendingWithStudentUserAndCourseInDepartment(
+                org.mockito.ArgumentMatchers.eq(com.sis.entity.GradeStatus.PENDING),
+                org.mockito.ArgumentMatchers.eq(77L))).thenReturn(List.of());
+
+        var response = controller.pendingGrades();
+
+        assertThat(response.getBody()).isEmpty();
+        verify(gradeRepository).findPendingWithStudentUserAndCourseInDepartment(
+                com.sis.entity.GradeStatus.PENDING, 77L);
+    }
+
+    @Test
+    void hodCannotApproveGradeOutsideTheActiveDepartment() {
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("hod", "n/a",
+                        AuthorityUtils.createAuthorityList(
+                                "HOD", "SCOPE_TYPE_DEPARTMENT", "SCOPE_ID_77")));
+        when(gradeRepository.existsInTeacherDepartment(44L, 77L)).thenReturn(false);
+
+        assertThatThrownBy(() -> controller.approve(44L))
+                .isInstanceOf(AccessDeniedException.class);
+        verify(gradeApprovalService, never()).approve(44L, "hod");
+    }
+
+    @Test
+    void hodWithoutDepartmentScopeIsDenied() {
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("hod", "n/a",
+                        AuthorityUtils.createAuthorityList("HOD")));
+
+        assertThatThrownBy(() -> controller.pendingGrades())
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessageContaining("no department scope");
     }
 }

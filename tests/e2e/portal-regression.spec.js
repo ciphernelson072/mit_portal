@@ -866,6 +866,11 @@ test.describe('responsive portal surfaces', () => {
 
   test('Operations search and JSON validation are interactive', async ({ page }) => {
     await login(page, 'admin', 'admin123', true);
+    await page.route('**/api/auth/authorities', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(['ADMIN', 'PERM_LIBRARY_MANAGE']),
+    }));
     await page.goto('/operations.html');
     await expect(page.locator('.workflow-card').first()).toBeVisible();
     const initialCards = await page.locator('.workflow-card').count();
@@ -920,6 +925,63 @@ test.describe('responsive portal surfaces', () => {
     await expect(page.locator('.workflow-card').first()).toBeVisible();
     await expect(page.locator('.endpoint').filter({ hasText: 'Create student fee' })).toHaveCount(0);
     await expect(page.locator('.endpoint').filter({ hasText: 'Create room' })).toHaveCount(0);
+    await expect(page.locator('.endpoint').filter({ hasText: 'Import grades from file' })).toHaveCount(0);
+  });
+
+  test('HOD can upload a validated grade import file from Operations', async ({ page }) => {
+    await login(page, 'teacher1', 'teacher123', true);
+    await page.evaluate(() => {
+      localStorage.setItem('mitRole', 'HOD');
+      localStorage.setItem('mitUsername', 'hod1');
+      localStorage.setItem('mitActiveRoleAssignmentId', '901');
+    });
+    await page.route('**/api/auth/csrf', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ token: 'test-csrf-token' }),
+    }));
+    await page.route('**/api/auth/role-assignments', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: '[]',
+    }));
+    await page.route('**/api/auth/authorities', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(['HOD', 'SCOPE_TYPE_DEPARTMENT', 'SCOPE_ID_42']),
+    }));
+
+    let uploadRequest;
+    await page.route('**/api/admin/grades/import-file', async route => {
+      uploadRequest = route.request();
+      await route.fulfill({ status: 201, contentType: 'application/json', body: '[]' });
+    });
+
+    await page.goto('/operations.html');
+    await expect(page.locator('#roleBadge')).toHaveText('HOD');
+    const importWorkflow = page.locator('.endpoint').filter({ hasText: 'Import grades from file' });
+    await expect(importWorkflow).toHaveCount(1);
+    await importWorkflow.getByRole('button', { name: 'Open' }).click();
+    await page.locator('#workflowFile').setInputFiles({
+      name: 'grades.exe',
+      mimeType: 'application/octet-stream',
+      buffer: Buffer.from('not a grade file'),
+    });
+    await page.getByRole('button', { name: 'Send request' }).click();
+    await expect(page.locator('#status')).toContainText('Unsupported file type');
+    expect(uploadRequest).toBeUndefined();
+
+    await page.locator('#workflowFile').setInputFiles({
+      name: 'grades.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from('studentId,courseId,gradeValue\\n7,12,A'),
+    });
+    await page.getByRole('button', { name: 'Send request' }).click();
+
+    await expect.poll(() => uploadRequest?.headers()['content-type']).toContain('multipart/form-data');
+    expect(uploadRequest.postDataBuffer().toString()).toContain('name="file"; filename="grades.csv"');
+    expect(uploadRequest.postDataBuffer().toString()).toContain('7,12,A');
+    await expect(page.locator('#status')).toContainText('completed (201)');
   });
 
   test('Operations shows delegated workflows from server authorities', async ({ page }) => {
@@ -934,6 +996,108 @@ test.describe('responsive portal surfaces', () => {
     await expect(page.locator('#roleBadge')).toHaveText('STUDENT');
     await expect(page.locator('.endpoint').filter({ hasText: 'Create room' })).toHaveCount(1);
     await expect(page.locator('.endpoint').filter({ hasText: 'Create student fee' })).toHaveCount(0);
+  });
+
+  test('role switcher lists only active assignments and activates the selected assignment', async ({ page }) => {
+    await login(page, 'teacher1', 'teacher123', true);
+    let activeRole = 'HOD';
+    await page.route('**/api/auth/role-assignments', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([
+        { id: 901, role: 'HOD', label: 'Head of Department', scopeType: 'DEPARTMENT', scopeId: 42 },
+        { id: 902, role: 'BURSAR', label: 'Bursar / Finance Officer', scopeType: 'GLOBAL', scopeId: 0 },
+      ]),
+    }));
+    await page.route('**/api/auth/authorities', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(activeRole === 'HOD'
+        ? [activeRole, 'SCOPE_TYPE_DEPARTMENT', 'SCOPE_ID_42']
+        : [activeRole, 'SCOPE_TYPE_GLOBAL', 'SCOPE_ID_0']),
+    }));
+    await page.route('**/api/auth/refresh', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        role: activeRole,
+        username: 'teacher1',
+        passwordChangeRequired: false,
+        activeRoleAssignmentId: activeRole === 'HOD' ? 1 : 2,
+      }),
+    }));
+    await page.route('**/api/auth/switch-role', async route => {
+      const request = route.request().postDataJSON();
+      expect(request).toEqual({ roleAssignmentId: 902 });
+      activeRole = 'BURSAR';
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          role: activeRole,
+          username: 'admin',
+          passwordChangeRequired: false,
+          activeRoleAssignmentId: 902,
+        }),
+      });
+    });
+
+    await page.goto('/operations.html');
+    await expect(page.locator('#roleSwitcher')).toBeVisible();
+    await expect(page.locator('#roleBadge')).toHaveText('HOD');
+    await expect(page.locator('#domainFilter')).toContainText('Grade approvals');
+    await expect(page.locator('#domainFilter')).not.toContainText('Finance extensions');
+    await expect(page.locator('#activeRoleAssignment option')).toHaveCount(2);
+    await expect(page.locator('#activeRoleAssignment option').nth(1)).toHaveText(/Bursar/);
+    await page.locator('#activeRoleAssignment').selectOption('902');
+    await Promise.all([
+      page.waitForNavigation(),
+      page.getByRole('button', { name: 'Switch' }).click(),
+    ]);
+    await expect(page.locator('#roleBadge')).toHaveText('BURSAR');
+    await expect(page.locator('#domainFilter')).toContainText('Finance extensions');
+    await expect(page.locator('#domainFilter')).toContainText('Scholarships');
+    await expect(page.locator('#domainFilter')).not.toContainText('Grade approvals');
+  });
+
+  test('role switcher preserves a required password-change gate', async ({ page }) => {
+    await login(page, 'teacher1', 'teacher123', true);
+    await page.route('**/api/auth/role-assignments', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([
+        { id: 901, role: 'TEACHER', label: 'Lecturer', scopeType: 'GLOBAL', scopeId: 0 },
+        { id: 902, role: 'BURSAR', label: 'Bursar / Finance Officer', scopeType: 'GLOBAL', scopeId: 0 },
+      ]),
+    }));
+    await page.route('**/api/auth/authorities', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(['ADMIN', 'SCOPE_TYPE_GLOBAL', 'SCOPE_ID_0']),
+    }));
+    await page.route('**/api/auth/switch-role', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        role: 'BURSAR',
+        username: 'teacher1',
+        passwordChangeRequired: true,
+        activeRoleAssignmentId: 902,
+      }),
+    }));
+    await page.route('**/force-password-change.html', route => route.fulfill({
+      status: 200,
+      contentType: 'text/html',
+      body: '<!doctype html><title>Change password</title><p>Change your password</p>',
+    }));
+
+    await page.goto('/operations.html');
+    await page.locator('#activeRoleAssignment').selectOption('902');
+    await Promise.all([
+      page.waitForURL(/\/force-password-change\.html$/),
+      page.getByRole('button', { name: 'Switch' }).click(),
+    ]);
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('mitPasswordChangeRequired'))).toBe('true');
   });
 
   test('Operations sends institution filters as GET query parameters', async ({ page }) => {
@@ -954,6 +1118,11 @@ test.describe('responsive portal surfaces', () => {
 
   test('Operations admission enrollment matches account-creation and candidate APIs', async ({ page }) => {
     await login(page, 'admin', 'admin123', true);
+    await page.route('**/api/auth/authorities', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(['ADMISSIONS_OFFICER', 'PERM_ADMISSIONS_REVIEW']),
+    }));
     let enrollment;
     await page.route('**/api/admissions/applications/41/enroll-new', async route => {
       enrollment = route.request().postDataJSON();
