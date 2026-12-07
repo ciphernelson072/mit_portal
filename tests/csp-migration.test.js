@@ -109,6 +109,82 @@ test('CSP dispatcher resolves the argument sentinel used by rendered markup', ()
   assert.equal(submitEvent.defaultPrevented, true);
 });
 
+test('CSP dispatcher blocks duplicate mutations and restores controls after success or failure', async () => {
+  const authSource = fs.readFileSync(path.join(staticRoot, 'js/auth.js'), 'utf8');
+  const listeners = new Map();
+  const documentElement = {};
+  class TestElement {
+    constructor() {
+      this.dataset = {
+        cspAction: 'approveGrade',
+        cspEvent: 'click',
+        cspArgs: '%5B%5D',
+      };
+      this.parentElement = documentElement;
+      this.disabled = false;
+    }
+  }
+  const element = new TestElement();
+  const errors = [];
+  let actionCalls = 0;
+  let actionResult;
+  const context = {
+    Element: TestElement,
+    URL,
+    console: { error: (...args) => errors.push(args) },
+    document: {
+      documentElement,
+      addEventListener: (type, listener) => listeners.set(type, listener),
+      querySelector: () => null,
+      createElement: () => ({ dataset: {} }),
+      head: { appendChild() {} },
+    },
+    navigator: {},
+    window: {
+      location: { href: 'http://localhost/' },
+      approveGrade: () => {
+        actionCalls += 1;
+        return actionResult;
+      },
+      fetch: async () => ({}),
+      setTimeout,
+      clearTimeout,
+    },
+  };
+  vm.runInNewContext(authSource, context);
+
+  const dispatchClick = () => {
+    const event = {
+      target: element,
+      type: 'click',
+      defaultPrevented: false,
+      preventDefault() { this.defaultPrevented = true; },
+    };
+    listeners.get('click')(event);
+    return event;
+  };
+  const flushAction = () => new Promise(resolve => setImmediate(resolve));
+
+  actionResult = Promise.resolve();
+  dispatchClick();
+  assert.equal(element.disabled, true);
+  assert.equal(dispatchClick().defaultPrevented, true);
+  assert.equal(actionCalls, 1);
+  await flushAction();
+  assert.equal(element.disabled, false);
+  assert.equal(element.dataset.cspInFlight, undefined);
+
+  actionResult = Promise.reject(new Error('approval failed'));
+  dispatchClick();
+  assert.equal(element.disabled, true);
+  assert.equal(dispatchClick().defaultPrevented, true);
+  assert.equal(actionCalls, 2);
+  await flushAction();
+  assert.equal(element.disabled, false);
+  assert.equal(element.dataset.cspInFlight, undefined);
+  assert.equal(errors.length, 1);
+});
+
 test('generated performance report uses its external stylesheet', () => {
   const monitor = fs.readFileSync(path.join(staticRoot, 'js/performance-monitor.js'), 'utf8');
   assert.match(monitor, /\/css\/performance-report\.css/);

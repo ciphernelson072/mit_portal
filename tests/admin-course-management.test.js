@@ -155,3 +155,60 @@ test('automatic assignment summaries report registrations and review items', () 
   assert.match(status, /1 need review/);
   assert.match(status, /CSC101: No active section is available/);
 });
+
+test('program award type action is globally available and reports save results', async () => {
+  const state = createAdminScriptContext({ coursesByPage: [[]] });
+  const requests = [];
+  state.context.document.getElementById('program-award-type-17').value = 'BACHELOR';
+  state.context.apiFetch = async (pathValue, options) => {
+    requests.push({ pathValue, options });
+    return { json: async () => ({ name: 'Information Technology' }) };
+  };
+
+  await state.context.saveProgramAwardType(17);
+
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].pathValue, '/admin/institution/programs/17/award-type');
+  assert.equal(requests[0].options.method, 'PUT');
+  assert.deepEqual(JSON.parse(requests[0].options.body), { awardType: 'BACHELOR' });
+  assert.equal(
+    state.context.document.getElementById('programStatus').textContent,
+    'Award type saved for Information Technology.',
+  );
+  assert.equal(state.context.document.getElementById('programStatus').className, 'teacher-status success');
+});
+
+test('switching admin modules resets the page scroll so the new module is visible', () => {
+  const moduleClasses = new Set();
+  const navigationClasses = new Set();
+  const module = { classList: {
+    add: value => moduleClasses.add(value),
+    remove: value => moduleClasses.delete(value),
+  } };
+  const navigationItem = {
+    classList: {
+      add: value => navigationClasses.add(value),
+      remove: value => navigationClasses.delete(value),
+    },
+    closest: selector => selector === '.nav-item' ? navigationItem : null,
+  };
+  const scrollCalls = [];
+  const context = {
+    document: {
+      addEventListener() {},
+      getElementById: id => id === 'reportsModule' ? module : null,
+      querySelectorAll: selector => selector === '.module'
+        ? [module]
+        : selector === '.nav-item' ? [navigationItem] : [],
+    },
+    window: { scrollTo: (...args) => scrollCalls.push(args) },
+    console,
+  };
+  vm.runInNewContext(adminScript, context, { filename: 'admin-script.js' });
+
+  context.switchModule('reports', navigationItem);
+
+  assert.ok(moduleClasses.has('active'));
+  assert.ok(navigationClasses.has('active'));
+  assert.deepEqual(scrollCalls, [[0, 0]]);
+});

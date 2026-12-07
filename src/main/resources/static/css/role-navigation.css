@@ -361,6 +361,7 @@ body:not(.role-nav-hover-ready) .role-sidebar:hover:not(:focus-within):not(.is-p
   .role-nav-pinned.student-dashboard .role-sidebar {
     position: fixed;
     inset: 0 auto 0 0;
+    z-index: 1100;
     display: flex;
     flex-direction: column;
     align-items: stretch;
@@ -373,7 +374,9 @@ body:not(.role-nav-hover-ready) .role-sidebar:hover:not(:focus-within):not(.is-p
     box-shadow: 12px 0 32px rgba(15, 23, 42, .3);
   }
 
-  .role-nav-mobile-open .role-sidebar {
+  .role-nav-mobile-open .role-sidebar,
+  .role-nav-mobile-open .role-sidebar:hover,
+  .role-nav-mobile-open .role-sidebar:focus-within {
     transform: translateX(0);
   }
 

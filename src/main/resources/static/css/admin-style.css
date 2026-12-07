@@ -1731,9 +1731,9 @@ body {
 
 @media (max-width: 820px) {
   .settings-sections { grid-template-columns: 1fr; }
-  .admin-header { align-items: flex-start; flex-wrap: wrap; }
-  .header-title { flex: 1 1 100%; }
-  .header-actions { width: 100%; justify-content: flex-end; }
+  .admin-header { align-items: stretch; flex-wrap: nowrap; }
+  .header-title { flex: 0 1 auto; width: 100%; }
+  .header-actions { width: 100%; justify-content: flex-start; }
   .teacher-content .admin-header > .theme-controls,
   .teacher-content .admin-header > .teacher-notifications { flex: 0 1 auto; }
 }
@@ -1772,6 +1772,7 @@ body {
   flex: 0 0 auto;
   overflow: visible;
 }
+.teacher-dashboard .main-content > .stats-grid { width: auto; }
 .admin-dashboard .main-content > section {
   flex: 0 0 auto;
   overflow: visible;
@@ -1819,7 +1820,10 @@ body {
 .teacher-dashboard #rosterTable td,
 .teacher-dashboard #teacherCourseUnitRosterTable th,
 .teacher-dashboard #teacherCourseUnitRosterTable td { white-space: normal; overflow-wrap: anywhere; }
-.teacher-dashboard .teacher-card[id] { scroll-margin-top: 18px; }
+.teacher-dashboard .teacher-card[id] { scroll-margin-top: 150px; }
+@media (max-width: 820px) {
+  .teacher-dashboard .teacher-card[id] { scroll-margin-top: 170px; }
+}
 .admin-csv-exports { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .admin-csv-exports > p { flex-basis: 100%; margin: 0; color: var(--text-secondary); font-size: 13px; }
 .admin-csv-exports[hidden] { display: none; }
@@ -1871,9 +1875,13 @@ body.dark-mode #teacherPublicationStatusList .status-badge.pending { background:
   .teacher-content .header-title .btn-secondary { width: 100%; }
   .teacher-content .theme-controls,
   .teacher-content .teacher-notifications { width: 100%; margin-left: 0; }
+  .teacher-content .header-actions { flex-wrap: wrap; }
+  .teacher-content .header-actions > .btn-secondary,
+  .teacher-content .header-actions .teacher-notifications { width: auto; }
   .teacher-content .teacher-notifications > div { left: 0; right: auto; }
   .teacher-grid { gap: 14px; }
   .teacher-card { padding: 16px; }
+  .teacher-dashboard .teacher-card[id] { scroll-margin-top: 240px; }
   .teacher-field { grid-template-columns: 1fr; gap: 5px; }
   .teacher-actions { align-items: stretch; }
   .teacher-actions > button,

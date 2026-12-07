@@ -62,6 +62,16 @@ test('admin navigation collapses to a rail and expands as an overlay until pinne
   await expect.poll(() => header.evaluate(element => element.getBoundingClientRect().top)).toBe(0);
 });
 
+test('admin header controls stay within the tablet viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 900 });
+  await loginAs(page, { username: 'admin', password: 'admin123', role: 'ADMIN', path: '/admin-dashboard.html' });
+
+  const actions = page.locator('.admin-header .header-actions');
+  await expect.poll(() => actions.evaluate(element => (
+    element.getBoundingClientRect().right <= document.documentElement.clientWidth
+  ))).toBe(true);
+});
+
 test('teacher navigation opens and closes as an accessible mobile drawer', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await loginAs(page, { username: 'teacher1', password: 'teacher123', role: 'TEACHER', path: '/teacher-dashboard.html' });
@@ -71,12 +81,16 @@ test('teacher navigation opens and closes as an accessible mobile drawer', async
   const sidebar = page.locator('#roleSidebar');
   const backdrop = page.locator('[data-sidebar-backdrop]');
   await expect(header).toHaveCSS('position', 'sticky');
+  await expect.poll(() => page.locator('.stats-grid.teacher-summary').evaluate(element => (
+    element.getBoundingClientRect().right <= document.documentElement.clientWidth
+  ))).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await expect(sidebar).toHaveAttribute('aria-hidden', 'true');
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   await expect(sidebar).toHaveAttribute('aria-hidden', 'false');
+  await expect.poll(() => sidebar.evaluate(element => element.getBoundingClientRect().left)).toBe(0);
   await expect(backdrop).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(sidebar).toHaveAttribute('aria-hidden', 'true');
@@ -86,6 +100,33 @@ test('teacher navigation opens and closes as an accessible mobile drawer', async
   await expect(sidebar.locator('.nav-item span:not(.icon)').first()).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 500));
   await expect.poll(() => header.evaluate(element => element.getBoundingClientRect().top)).toBe(0);
+});
+
+test('teacher section links reveal their content below the sticky header', async ({ page }) => {
+  await loginAs(page, { username: 'teacher1', password: 'teacher123', role: 'TEACHER', path: '/teacher-dashboard.html' });
+  const sidebar = page.locator('#roleSidebar');
+  const links = sidebar.locator('.nav-item[href^="#"]');
+
+  for (const link of await links.all()) {
+    const targetId = (await link.getAttribute('href')).slice(1);
+    await link.click();
+    await expect(page).toHaveURL(new RegExp(`#${targetId}$`));
+    const target = page.locator(`#${targetId}`);
+    await expect(target).toBeVisible();
+    await expect.poll(async () => target.evaluate(element => (
+      element.getBoundingClientRect().top
+      >= document.querySelector('.admin-header').getBoundingClientRect().bottom - 1
+    ))).toBe(true);
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('[data-sidebar-toggle]').click();
+  await sidebar.locator('.nav-item[href="#teacher-leave"]').click();
+  await expect(page.locator('#teacher-leave')).toBeVisible();
+  await expect.poll(async () => page.locator('#teacher-leave').evaluate(element => (
+    element.getBoundingClientRect().top
+    >= document.querySelector('.admin-header').getBoundingClientRect().bottom - 1
+  ))).toBe(true);
 });
 
 test('student dashboard receives the same navigation and labels the current page', async ({ page }) => {

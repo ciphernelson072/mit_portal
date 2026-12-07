@@ -19,7 +19,7 @@
 
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; scroll-padding-top: 100px; }
-body { min-width: 320px; margin: 0; line-height: 1.65; }
+body { min-width: min(320px, 100%); margin: 0; line-height: 1.65; }
 button, input, select { font: inherit; }
 a { color: inherit; }
 a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {

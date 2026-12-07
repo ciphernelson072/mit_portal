@@ -51,6 +51,57 @@ function createContext(apiGet) {
   return { context, elements };
 }
 
+function createDashboardContext(apiGet) {
+  const elements = new Map();
+  const statValues = Array.from({ length: 4 }, () => ({ textContent: 'waiting' }));
+  const recentStudents = { innerHTML: '' };
+  const elementIds = [
+    'pendingActionsList',
+    'pendingTaskCount',
+    'pendingActionsRefreshButton',
+    'studentNavCount',
+    'staffNavCount',
+    'courseNavCount',
+  ];
+
+  elementIds.forEach(id => elements.set(id, {
+    attributes: {},
+    disabled: false,
+    innerHTML: '',
+    textContent: '',
+    addEventListener() {},
+    setAttribute(name, value) { this.attributes[name] = value; },
+  }));
+
+  const context = {
+    document: {
+      addEventListener() {},
+      getElementById(id) { return elements.get(id) || null; },
+      querySelector(selector) {
+        return selector === '#dashboardModule .card .table tbody' ? recentStudents : null;
+      },
+      querySelectorAll(selector) {
+        return selector === '#dashboardModule .stat-value' ? statValues : [];
+      },
+    },
+    window: {},
+    console,
+    apiGet,
+    escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, character => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+      })[character]);
+    },
+  };
+
+  vm.runInNewContext(adminScript, context, { filename: 'admin-script.js' });
+  return { context, elements, statValues };
+}
+
 function queueApi({ failPath } = {}) {
   return async requestPath => {
     if (requestPath === failPath) throw new Error('Queue source unavailable');
@@ -142,6 +193,100 @@ test('action queue lists individual open work with owner, recorded dates, status
   assert.equal(refresh.textContent, 'Refresh queue');
 });
 
+test('role-aware queue reads are limited to sources allowed for the active authority', async () => {
+  const cases = [
+    {
+      label: 'HOD',
+      authorities: ['HOD'],
+      expected: ['/admin/grades/pending'],
+    },
+    {
+      label: 'grade approval permission',
+      authorities: ['PERM_GRADE_APPROVAL'],
+      expected: ['/admin/grades/pending'],
+    },
+    {
+      label: 'admissions officer',
+      authorities: ['ADMISSIONS_OFFICER'],
+      expected: [
+        '/admissions/applications?status=SUBMITTED',
+        '/admissions/applications?status=UNDER_REVIEW',
+      ],
+    },
+    {
+      label: 'admissions review permission',
+      authorities: ['PERM_ADMISSIONS_REVIEW'],
+      expected: [
+        '/admissions/applications?status=SUBMITTED',
+        '/admissions/applications?status=UNDER_REVIEW',
+      ],
+    },
+    {
+      label: 'bursar',
+      authorities: ['BURSAR'],
+      expected: ['/finance/payments/attempts/pending', '/finance/refunds'],
+    },
+    {
+      label: 'payment confirmation permission',
+      authorities: ['PERM_FINANCE_PAYMENT_CONFIRM'],
+      expected: ['/finance/payments/attempts/pending'],
+    },
+    {
+      label: 'refund permission',
+      authorities: ['PERM_FINANCE_REFUND'],
+      expected: ['/finance/refunds'],
+    },
+    {
+      label: 'teacher',
+      authorities: ['TEACHER'],
+      expected: ['/attendance/disputes/admin'],
+    },
+    {
+      label: 'attendance permission',
+      authorities: ['PERM_ATTENDANCE_MANAGE'],
+      expected: ['/attendance/disputes/admin'],
+    },
+    {
+      label: 'admin',
+      authorities: ['ADMIN'],
+      expected: ['/admin/grade-appeals', '/student/requests/admin', '/hr/leave/pending'],
+    },
+    {
+      label: 'service request permission',
+      authorities: ['PERM_SERVICE_REQUEST_MANAGE'],
+      expected: ['/admin/grade-appeals', '/student/requests/admin'],
+    },
+    {
+      label: 'HR management permission',
+      authorities: ['PERM_HR_MANAGE'],
+      expected: ['/hr/leave/pending'],
+    },
+    {
+      label: 'student',
+      authorities: ['STUDENT'],
+      expected: [],
+    },
+  ];
+
+  for (const testCase of cases) {
+    const requestPaths = [];
+    const sourceApi = queueApi();
+    const state = createContext(async requestPath => {
+      requestPaths.push(requestPath);
+      if (requestPath === '/auth/authorities') return testCase.authorities;
+      return sourceApi(requestPath);
+    });
+
+    await state.context.loadPendingActions();
+
+    assert.deepEqual(
+      requestPaths.filter(requestPath => requestPath !== '/auth/authorities').sort(),
+      [...testCase.expected].sort(),
+      `${testCase.label} should only request its permitted queue sources`,
+    );
+  }
+});
+
 test('action queue reports failed sources while retaining the records that loaded', async () => {
   const state = createContext(queueApi({ failPath: '/attendance/disputes/admin' }));
 
@@ -177,4 +322,33 @@ test('queue refresh prevents overlapping duplicate requests', async () => {
   releaseGrades([]);
   await firstRefresh;
   assert.equal(state.elements.get('pendingActionsRefreshButton').disabled, false);
+});
+
+test('dashboard renders metrics and action queue before the system status probe finishes', async () => {
+  let releaseStatus;
+  const pendingStatus = new Promise(resolve => { releaseStatus = resolve; });
+  const apiGet = async requestPath => {
+    if (requestPath === '/v1/health') return { status: 'ok' };
+    if (requestPath === '/admin/system/status') return pendingStatus;
+    if (requestPath === '/admin/statistics') return {};
+    if (requestPath === '/admin/dashboard') {
+      return { totalStudents: 5, totalTeachers: 2, totalCourses: 1, totalRevenue: 100 };
+    }
+    if (requestPath === '/admin/system/email-deliveries') return [];
+    if (requestPath === '/auth/authorities') return [];
+    if (requestPath === '/admin/students?size=5&sort=id,desc') return { content: [] };
+    throw new Error(`Unexpected API request: ${requestPath}`);
+  };
+  const state = createDashboardContext(apiGet);
+
+  const dashboardLoad = state.context.loadDashboard();
+  await new Promise(resolve => setImmediate(resolve));
+  const studentsRenderedBeforeStatus = String(state.statValues[0].textContent);
+  const queueRenderedBeforeStatus = state.elements.get('pendingTaskCount').textContent;
+
+  releaseStatus({});
+  await dashboardLoad;
+
+  assert.equal(studentsRenderedBeforeStatus, '5');
+  assert.equal(queueRenderedBeforeStatus, '0');
 });

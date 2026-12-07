@@ -90,7 +90,10 @@ public class HrService {
 
     @Transactional(readOnly = true)
     public List<LeaveRequest> leavesForStaff(String username) {
-        Staff employee = staff.findByUserUsername(username).orElseThrow(() -> new IllegalArgumentException("Staff profile not found"));
+        Staff employee = staff.findByUserUsername(username).orElse(null);
+        if (employee == null || !Boolean.TRUE.equals(employee.getActive())) {
+            return List.of();
+        }
         return leaves.findByStaffIdOrderByCreatedAtDesc(employee.getId());
     }
 

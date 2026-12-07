@@ -62,7 +62,52 @@ function dispatchCspAction(event) {
         console.error(`Registered portal action is unavailable: ${actionName}`);
         return;
       }
-      const result = action.apply(actionElement, args);
+      if (event.type === 'click' || event.type === 'submit') {
+        const mutatingAction = ![
+          'loadPendingActions',
+          'loadDashboard',
+          'loadUsers',
+          'loadRequests',
+          'loadAdmissionApplications',
+          'loadAdminFinance',
+          'loadAdminRefunds',
+          'loadHrManagement',
+          'switchModule',
+          'closeModal',
+          'openStaffForm',
+          'openUserForm',
+          'openStudentForm',
+          'openEditStaffModal',
+          'openEditStudentModal',
+          'openEditUserModal',
+        ].includes(actionName);
+        if (mutatingAction && actionElement.dataset.cspInFlight === 'true') {
+          event.preventDefault();
+          return;
+        }
+        if (mutatingAction) {
+          actionElement.dataset.cspInFlight = 'true';
+          if ('disabled' in actionElement) actionElement.disabled = true;
+        }
+      }
+      let result;
+      try {
+        result = action.apply(actionElement, args);
+      } catch (error) {
+        if (actionElement.dataset.cspInFlight === 'true') {
+          delete actionElement.dataset.cspInFlight;
+          if ('disabled' in actionElement) actionElement.disabled = false;
+        }
+        throw error;
+      }
+      Promise.resolve(result).finally(() => {
+        if (actionElement.dataset.cspInFlight === 'true') {
+          delete actionElement.dataset.cspInFlight;
+          if ('disabled' in actionElement) actionElement.disabled = false;
+        }
+      }).catch(error => {
+        console.error('Portal action failed:', error);
+      });
       if (result === false || actionElement.dataset.cspPreventDefault === 'true') {
         event.preventDefault();
       }

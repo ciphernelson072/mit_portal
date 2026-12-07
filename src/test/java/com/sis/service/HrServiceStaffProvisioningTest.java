@@ -84,6 +84,16 @@ class HrServiceStaffProvisioningTest {
     }
 
     @Test
+    void leaveHistoryIsEmptyWhenTheAccountHasNoActiveHrProfile() {
+        when(staff.findByUserUsername("teacher1")).thenReturn(Optional.empty());
+
+        List<LeaveRequest> result = service.leavesForStaff("teacher1");
+
+        assertEquals(List.of(), result);
+        verify(leaves, never()).findByStaffIdOrderByCreatedAtDesc(anyLong());
+    }
+
+    @Test
     void leaveSubmissionNotifiesActiveAdministratorsExceptTheRequester() {
         User employeeUser = user(Role.TEACHER, true);
         User administrator = user(Role.ADMIN, true);

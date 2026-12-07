@@ -252,11 +252,11 @@ class GradeApprovalWorkflowTest {
                 return java.util.Optional.empty();
             });
 
-        com.sis.service.EmailService emailService = Mockito.mock(com.sis.service.EmailService.class);
         GradeApprovalService service = new GradeApprovalService(gradeRepository, studentRepository,
             studentService, auditLogs, users, notifications,
             Mockito.mock(com.sis.service.AcademicResultCorrectionService.class),
-            components, assessmentMarks, calculations, emailService);
+            components, assessmentMarks, calculations);
+        Mockito.when(studentService.calculateCGPA(14L)).thenReturn(new BigDecimal("4.50"));
         service.submitForApproval(submitted, "teacher1");
         service.acknowledgeAssessmentReview(52L, "admin");
         service.approve(52L, "admin");
@@ -284,14 +284,13 @@ class GradeApprovalWorkflowTest {
                 "Your grade submission for Database Systems was rejected: Missing assessment evidence",
                 com.sis.entity.NotificationCategory.GRADE);
         verify(notifications).createInAppOnly(
-                42L, "Grade approved", "Your grade for Database Systems has been approved.",
+                42L, "Grade approved", "Your grade for Database Systems has been approved. "
+                        + "Grade: A. Your current CGPA is 4.50.",
                 com.sis.entity.NotificationCategory.GRADE);
         Mockito.verify(notifications, Mockito.times(2)).create(
                 Mockito.anyLong(), Mockito.anyString(), Mockito.anyString(),
                 Mockito.eq(com.sis.entity.NotificationCategory.GRADE));
-        Mockito.verify(notifications, Mockito.times(2)).emailNotificationsEnabled(42L);
-        Mockito.verify(emailService, Mockito.never()).sendGradeNotification(
-                Mockito.anyString(), Mockito.anyString(), Mockito.anyString(), Mockito.anyString());
+        Mockito.verify(notifications, Mockito.times(1)).emailNotificationsEnabled(42L);
 
         Grade changedAfterReview = new Grade();
         changedAfterReview.setId(54L);

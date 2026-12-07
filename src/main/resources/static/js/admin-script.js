@@ -60,25 +60,25 @@ function setupHeaderDropdowns() {
         dropdown.classList.remove('active');
       });
     }
-
-    async function saveProgramAwardType(programId) {
-      const awardType = document.getElementById(`program-award-type-${programId}`)?.value;
-      if (!awardType) {
-        setAdminStatus('programStatus', 'Select Bachelor or Diploma before saving the award type.', 'error');
-        return;
-      }
-      try {
-        const response = await apiFetch(`/admin/institution/programs/${programId}/award-type`, {
-          method: 'PUT',
-          body: JSON.stringify({ awardType }),
-        });
-        const program = await response.json();
-        setAdminStatus('programStatus', `Award type saved for ${program.name}.`, 'success');
-      } catch (err) {
-        setAdminStatus('programStatus', err.message || 'Unable to save award type.', 'error');
-      }
-    }
   });
+}
+
+async function saveProgramAwardType(programId) {
+  const awardType = document.getElementById(`program-award-type-${programId}`)?.value;
+  if (!awardType) {
+    setAdminStatus('programStatus', 'Select Bachelor or Diploma before saving the award type.', 'error');
+    return;
+  }
+  try {
+    const response = await apiFetch(`/admin/institution/programs/${programId}/award-type`, {
+      method: 'PUT',
+      body: JSON.stringify({ awardType }),
+    });
+    const program = await response.json();
+    setAdminStatus('programStatus', `Award type saved for ${program.name}.`, 'success');
+  } catch (err) {
+    setAdminStatus('programStatus', err.message || 'Unable to save award type.', 'error');
+  }
 }
 
 function toggleDropdown(type) {
@@ -152,6 +152,17 @@ async function loadAdminAttendance() {
 async function loadAdminAttendanceDisputes() {
   const container = document.getElementById('adminAttendanceDisputeList');
   if (!container) return;
+  try {
+    const authorities = await apiGet('/auth/authorities');
+    if (!authorities.some(authority =>
+      ['TEACHER', 'ATTENDANCE_MANAGE', 'PERM_ATTENDANCE_MANAGE'].includes(authority))) {
+      container.textContent = 'Attendance dispute review is available only to the attendance role.';
+      return;
+    }
+  } catch (error) {
+    container.textContent = error.message || 'Unable to verify attendance dispute access.';
+    return;
+  }
   container.textContent = 'Loading attendance disputes…';
   try {
     const disputes = await apiGet('/attendance/disputes/admin');
@@ -173,11 +184,18 @@ async function loadAdminAttendanceDisputes() {
 async function reviewAdminAttendanceDispute(disputeId, status) {
   const resolution = prompt('Resolution note:');
   if (!resolution) return;
-  await apiFetch(`/attendance/disputes/${disputeId}/review`, {
-    method: 'PATCH',
-    body: JSON.stringify({ status, resolution }),
-  });
-  await loadAdminAttendanceDisputes();
+  try {
+    await apiFetch(`/attendance/disputes/${disputeId}/review`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status, resolution }),
+    });
+    await loadAdminAttendanceDisputes();
+    void loadPendingActions();
+  } catch (error) {
+    document.getElementById('adminAttendanceDisputeList')?.prepend(
+      Object.assign(document.createElement('p'), { textContent: error.message || 'Unable to review the attendance dispute.' }),
+    );
+  }
 }
 
 function setupAdminFilters() {
@@ -242,6 +260,7 @@ function switchModule(moduleName, clickedElement = null) {
     || Array.from(document.querySelectorAll('.sidebar-nav .nav-item[data-module]'))
       .find(item => item.dataset.module === moduleName);
   activeNavigationItem?.classList.add('active');
+  window.scrollTo(0, 0);
 
   if (moduleName === 'students') loadStudents();
   else if (moduleName === 'courses') loadCourses();
@@ -1034,6 +1053,7 @@ async function confirmGradeAppealConsultation(id) {
   try {
     await apiFetch(`/admin/grade-appeals/${id}/confirm-teacher-consultation`, { method: 'POST' });
     await loadAdminGradeAppeals();
+    void loadPendingActions();
   } catch (error) {
     setAdminStatus('gradeAppealAdminStatus', error.message || 'Unable to record teacher consultation.', 'error');
   }
@@ -1058,6 +1078,7 @@ async function decideGradeAppeal(id, decision) {
           : 'Appeal rejected and the student has been notified.',
         'success');
     }
+    void loadPendingActions();
   } catch (error) {
     setAdminStatus('gradeAppealAdminStatus', error.message || 'Unable to record the appeal decision.', 'error');
   }
@@ -1106,6 +1127,7 @@ async function approveGrade(id) {
     const response = await apiFetch(`/admin/grades/${id}/approve`, { method: 'POST' });
     const grade = await response.json();
     await loadAdminGrades();
+    void loadPendingActions();
     const summary = grade.automaticAssignments;
     showAdminToast(
       `Grade approved.${automaticAssignmentStatus(summary)}`,
@@ -1127,8 +1149,9 @@ async function rejectGrade(id) {
   if (!reason) return;
   if (reason.length > 1000) { alert('Rejection reasons must be 1,000 characters or fewer.'); return; }
   try {
-    const grade = await apiFetch(`/admin/grades/${id}/reject`, { method: 'POST', body: JSON.stringify({ reason }) });
+    await apiFetch(`/admin/grades/${id}/reject`, { method: 'POST', body: JSON.stringify({ reason }) });
     await loadAdminGrades();
+    void loadPendingActions();
   } catch (err) { alert(err.message); }
 }
 
@@ -1281,6 +1304,7 @@ async function confirmAdminPaymentAttempt(id) {
   try {
     await apiFetch(`/finance/payments/attempts/${id}/confirm`, { method: 'POST' });
     await loadAdminFinance();
+    void loadPendingActions();
   } catch (err) { alert(err.message || 'Unable to confirm the payment attempt.'); }
 }
 
@@ -1292,6 +1316,7 @@ async function rejectAdminPaymentAttempt(id) {
       method: 'POST', body: JSON.stringify({ reason: reason.trim() }),
     });
     await loadAdminFinance();
+    void loadPendingActions();
   } catch (err) { alert(err.message || 'Unable to reject the payment attempt.'); }
 }
 
@@ -1325,6 +1350,7 @@ async function completeAdminRefund(id) {
       method: 'POST', body: JSON.stringify({ refundReference: refundReference.trim() }),
     });
     await loadAdminFinance();
+    void loadPendingActions();
   } catch (err) { alert(err.message || 'Unable to complete the refund review.'); }
 }
 
@@ -1336,6 +1362,7 @@ async function rejectAdminRefund(id) {
       method: 'POST', body: JSON.stringify({ reason: reason.trim() }),
     });
     await loadAdminRefunds();
+    void loadPendingActions();
   } catch (err) { alert(err.message || 'Unable to reject the refund request.'); }
 }
 
@@ -1353,6 +1380,7 @@ async function approveDraftFee(feeId) {
   try {
     await apiFetch(`/admin/fees/${feeId}/approve`, { method: 'POST' });
     await loadAdminFinance();
+    void loadPendingActions();
   } catch (err) { alert(err.message || 'Fee approval failed.'); }
 }
 
@@ -1578,13 +1606,12 @@ async function refreshSystemStatus() {
 
 async function loadDashboard() {
   try {
-    const statusRefresh = refreshSystemStatus();
+    void refreshSystemStatus();
     const [statsResult, overviewResult, emailDeliveryResult] = await Promise.allSettled([
       apiGet('/admin/statistics'),
       apiGet('/admin/dashboard'),
       apiGet('/admin/system/email-deliveries'),
     ]);
-    await statusRefresh;
 
     const stats = statsResult.status === 'fulfilled' ? statsResult.value : {};
     const overview = overviewResult.status === 'fulfilled' ? overviewResult.value : {};
@@ -1661,6 +1688,46 @@ async function loadPendingActions() {
   };
 
   try {
+    let authorities = null;
+    try {
+      authorities = await apiGet('/auth/authorities');
+    } catch (error) {
+      authorities = null;
+    }
+    if (!Array.isArray(authorities)) authorities = null;
+    const hasAuthority = (...required) =>
+      authorities === null || required.some(authority => authorities.includes(authority));
+    const gradesQueue = hasAuthority('HOD', 'PERM_GRADE_APPROVAL', 'PERM_GRADE_APPROVAL_MANAGE')
+      ? readQueue('Grade approvals', () => apiGet('/admin/grades/pending'))
+      : Promise.resolve([]);
+    const admissionsQueue = hasAuthority('ADMISSIONS_OFFICER', 'PERM_ADMISSIONS_REVIEW')
+      ? Promise.all([
+          readQueue('Admissions', () => apiGet('/admissions/applications?status=SUBMITTED')),
+          readQueue('Admissions', () => apiGet('/admissions/applications?status=UNDER_REVIEW')),
+        ]).then(([submitted, underReview]) => submitted.concat(underReview))
+      : Promise.resolve([]);
+    const financeQueue = hasAuthority('BURSAR', 'FINANCE_PAYMENT_CONFIRM', 'PERM_FINANCE_PAYMENT_CONFIRM')
+      ? readQueue('Finance reviews', () => apiGet('/finance/payments/attempts/pending'))
+      : Promise.resolve([]);
+    const disputesQueue = hasAuthority('TEACHER', 'ATTENDANCE_MANAGE', 'PERM_ATTENDANCE_MANAGE')
+      ? readQueue('Attendance disputes', () => apiGet('/attendance/disputes/admin')).then(disputes =>
+          disputes.filter(dispute => ['OPEN', 'ESCALATED'].includes(dispute.status)))
+      : Promise.resolve([]);
+    const appealsQueue = hasAuthority('ADMIN', 'SERVICE_REQUEST_MANAGE', 'PERM_SERVICE_REQUEST_MANAGE')
+      ? readQueue('Grade appeals', () => apiGet('/admin/grade-appeals')).then(appeals =>
+          appeals.filter(appeal => ['OPEN', 'TEACHER_REVIEW', 'READY_FOR_DECISION'].includes(appeal.status)))
+      : Promise.resolve([]);
+    const requestsQueue = hasAuthority('ADMIN', 'SERVICE_REQUEST_MANAGE', 'PERM_SERVICE_REQUEST_MANAGE')
+      ? readQueue('Service requests', () => apiGet('/student/requests/admin')).then(requests =>
+          requests.filter(request => ['OPEN', 'IN_PROGRESS'].includes(request.status)))
+      : Promise.resolve([]);
+    const leaveQueue = hasAuthority('ADMIN', 'HR_MANAGE', 'PERM_HR_MANAGE')
+      ? readQueue('HR leave requests', () => apiGet('/hr/leave/pending'))
+      : Promise.resolve([]);
+    const refundsQueue = hasAuthority('BURSAR', 'FINANCE_REFUND', 'PERM_FINANCE_REFUND')
+      ? readQueue('Refund requests', () => apiGet('/finance/refunds'))
+      : Promise.resolve([]);
+
     const [
       gradesResult,
       admissionsResult,
@@ -1671,20 +1738,14 @@ async function loadPendingActions() {
       leaveResult,
       refundsResult,
     ] = await Promise.allSettled([
-      readQueue('Grade approvals', () => apiGet('/admin/grades/pending')),
-      Promise.all([
-        readQueue('Admissions', () => apiGet('/admissions/applications?status=SUBMITTED')),
-        readQueue('Admissions', () => apiGet('/admissions/applications?status=UNDER_REVIEW')),
-      ]).then(([submitted, underReview]) => submitted.concat(underReview)),
-      readQueue('Finance reviews', () => apiGet('/finance/payments/attempts/pending')),
-      readQueue('Attendance disputes', () => apiGet('/attendance/disputes/admin')).then(disputes =>
-        disputes.filter(dispute => ['OPEN', 'ESCALATED'].includes(dispute.status))),
-      readQueue('Grade appeals', () => apiGet('/admin/grade-appeals')).then(appeals =>
-        appeals.filter(appeal => ['OPEN', 'TEACHER_REVIEW', 'READY_FOR_DECISION'].includes(appeal.status))),
-      readQueue('Service requests', () => apiGet('/student/requests/admin')).then(requests =>
-        requests.filter(request => ['OPEN', 'IN_PROGRESS'].includes(request.status))),
-      readQueue('HR leave requests', () => apiGet('/hr/leave/pending')),
-      readQueue('Refund requests', () => apiGet('/finance/refunds')),
+      gradesQueue,
+      admissionsQueue,
+      financeQueue,
+      disputesQueue,
+      appealsQueue,
+      requestsQueue,
+      leaveQueue,
+      refundsQueue,
     ]);
 
     const results = [
@@ -1973,7 +2034,8 @@ async function decideAdmission(id, decision) {
       method: 'PATCH',
       body: JSON.stringify({ status: decision, reviewerNotes }),
     });
-    await Promise.all([loadAdmissionApplications(), loadPendingActions()]);
+    await loadAdmissionApplications();
+    void loadPendingActions();
     setAdminStatus('admissionQueueStatus', `Application ${decision.toLowerCase()}.`, 'success');
   } catch (err) {
     setAdminStatus('admissionQueueStatus', err.message || 'Unable to decide this application.', 'error');
@@ -2019,7 +2081,8 @@ async function enrollAcceptedApplication(applicationId) {
           body: JSON.stringify(studentDetails),
         });
         const credentials = await response.json();
-        await Promise.all([loadAdmissionApplications(), loadPendingActions()]);
+          await loadAdmissionApplications();
+          void loadPendingActions();
         setAdminStatus(
           'admissionQueueStatus',
           `Student account created and applicant enrolled successfully.${automaticAssignmentStatus(credentials.automaticAssignments)}`,
@@ -2085,7 +2148,8 @@ async function submitAdmissionEnrollment(applicationId, studentId) {
     body: JSON.stringify({ studentId }),
   });
   const enrollment = await response.json();
-  await Promise.all([loadAdmissionApplications(), loadPendingActions()]);
+  await loadAdmissionApplications();
+  void loadPendingActions();
   setAdminStatus(
     'admissionQueueStatus',
     `Accepted applicant enrolled successfully.${automaticAssignmentStatus(enrollment.automaticAssignments)}`,
@@ -3294,6 +3358,7 @@ async function reviewHrLeave(id, status) {
     await apiFetch(`/hr/leave/${id}/review`, { method: 'POST', body: JSON.stringify({ status }) });
     setAdminStatus('hrLeaveStatus', `Leave request ${status.toLowerCase()}.`, 'success');
     await loadHrManagement();
+    void loadPendingActions();
   } catch (err) {
     setAdminStatus('hrLeaveStatus', err.message || 'Unable to review leave request.', 'error');
   }

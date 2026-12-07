@@ -44,6 +44,23 @@ test('admin sidebar buttons open their matching modules and external workspaces'
   }
 });
 
+test('switching admin modules from a deep scroll position brings the new content into view', async ({ page }) => {
+  await loginAdmin(page);
+  await routeApiWithCsrf(page, route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: '[]',
+  }));
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+
+  await page.locator('.sidebar-nav .nav-item[data-module="finance"]').click();
+
+  await expect(page.locator('#financeModule')).toBeVisible();
+  await expect(page.locator('#financeModule .module-header h2')).toBeInViewport();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+});
+
 test('admin can create an admin account from user management', async ({ page }) => {
   await loginAdmin(page);
   const users = [{ id: 1, username: 'admin', role: 'ADMIN', isActive: true }];

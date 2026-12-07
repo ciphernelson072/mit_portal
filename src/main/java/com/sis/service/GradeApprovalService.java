@@ -35,7 +35,6 @@ public class GradeApprovalService {
     private final com.sis.repository.GradeAssessmentMarkRepository assessmentMarks;
     private final AssessmentCalculationService assessmentCalculations;
     private final NotificationService notifications;
-    private final EmailService emailService;
 
     public GradeApprovalService(GradeRepository gradeRepository,
                                  StudentRepository studentRepository,
@@ -56,8 +55,7 @@ public class GradeApprovalService {
                                  AcademicResultCorrectionService resultCorrections,
                                  com.sis.repository.CourseAssessmentComponentRepository assessmentComponents,
                                  com.sis.repository.GradeAssessmentMarkRepository assessmentMarks,
-                                 AssessmentCalculationService assessmentCalculations,
-                                 EmailService emailService) {
+                                 AssessmentCalculationService assessmentCalculations) {
         this.gradeRepository = gradeRepository;
         this.studentRepository = studentRepository;
         this.studentService = studentService;
@@ -68,7 +66,6 @@ public class GradeApprovalService {
         this.assessmentMarks = assessmentMarks;
         this.assessmentCalculations = assessmentCalculations;
         this.notifications = notifications;
-        this.emailService = emailService;
     }
 
     public GradeApprovalService(GradeRepository gradeRepository,
@@ -79,21 +76,7 @@ public class GradeApprovalService {
                                 NotificationService notifications,
                                 AcademicResultCorrectionService resultCorrections) {
         this(gradeRepository, studentRepository, studentService, auditLogs, users, notifications,
-                resultCorrections, null, null, null, null);
-    }
-
-    public GradeApprovalService(GradeRepository gradeRepository,
-                                StudentRepository studentRepository,
-                                StudentService studentService,
-                                AuditLogRepository auditLogs,
-                                UserRepository users,
-                                NotificationService notifications,
-                                AcademicResultCorrectionService resultCorrections,
-                                com.sis.repository.CourseAssessmentComponentRepository assessmentComponents,
-                                com.sis.repository.GradeAssessmentMarkRepository assessmentMarks,
-                                AssessmentCalculationService assessmentCalculations) {
-        this(gradeRepository, studentRepository, studentService, auditLogs, users, notifications,
-                resultCorrections, assessmentComponents, assessmentMarks, assessmentCalculations, null);
+                resultCorrections, null, null, null);
     }
 
     public Grade submitForApproval(Grade grade, String submittedBy) {
@@ -162,9 +145,9 @@ public class GradeApprovalService {
         grade.setRejectedAt(null);
         Grade saved = gradeRepository.save(grade);
         if (resultCorrections != null) resultCorrections.markApproved(saved.getId(), approvedBy);
-        studentService.calculateCGPA(saved.getStudent().getId());
+        BigDecimal currentCgpa = studentService.calculateCGPA(saved.getStudent().getId());
         audit(approvedBy, "GRADE_APPROVED", "Grade #" + saved.getId() + " approved");
-        notifyStudent(saved, true, null);
+        notifyStudent(saved, true, null, currentCgpa);
         return reloadGradeForResponse(saved);
     }
 
@@ -303,7 +286,7 @@ public class GradeApprovalService {
         studentService.calculateCGPA(saved.getStudent().getId());
         audit(rejectedBy, "GRADE_REJECTED", "Grade #" + saved.getId() + " rejected");
         notifySubmittingTeacher(saved, reason);
-        notifyStudent(saved, false, reason);
+        notifyStudent(saved, false, reason, null);
         return reloadGradeForResponse(saved);
     }
 
@@ -321,7 +304,7 @@ public class GradeApprovalService {
         });
     }
 
-    private void notifyStudent(Grade grade, boolean approved, String reason) {
+    private void notifyStudent(Grade grade, boolean approved, String reason, BigDecimal currentCgpa) {
         if (grade.getStudent() == null || grade.getStudent().getUser() == null
                 || grade.getCourse() == null) {
             return;
@@ -330,36 +313,18 @@ public class GradeApprovalService {
         if (userId != null && notifications != null) {
             String title = approved ? "Grade approved" : "Grade needs revision";
             String message = approved
-                    ? "Your grade for " + grade.getCourse().getName() + " has been approved."
+                    ? "Your grade for " + grade.getCourse().getName() + " has been approved. Grade: "
+                            + grade.getGradeValue() + ". Your current CGPA is " + currentCgpa.toPlainString() + "."
                     : "Your grade submission for " + grade.getCourse().getName() + " was rejected: " + reason;
             if (approved) {
-                notifications.createInAppOnly(userId, title, message, NotificationCategory.GRADE);
+                if (notifications.emailNotificationsEnabled(userId)) {
+                    notifications.create(userId, title, message, NotificationCategory.GRADE);
+                } else {
+                    notifications.createInAppOnly(userId, title, message, NotificationCategory.GRADE);
+                }
             } else {
                 notifications.create(userId, title, message, NotificationCategory.GRADE);
             }
-        }
-        String contactEmail = grade.getStudent().getEmail();
-        if (emailService == null || notifications == null || userId == null
-                || !notifications.emailNotificationsEnabled(userId)
-                || !ProfileContactEmailService.isValidEmail(contactEmail)) {
-            return;
-        }
-        try {
-            if (approved) {
-                emailService.sendGradeNotification(
-                        contactEmail,
-                        grade.getStudent().getFullName(),
-                        grade.getCourse().getName(),
-                        grade.getGradeValue());
-                if (grade.getStudent().getCgpa() != null) {
-                    emailService.sendCGPAUpdateNotification(
-                            contactEmail,
-                            grade.getStudent().getFullName(),
-                            grade.getStudent().getCgpa().toPlainString());
-                }
-            }
-        } catch (IllegalArgumentException | IllegalStateException ex) {
-            LOGGER.warning("Academic notification email was not delivered: " + ex.getMessage());
         }
     }
 

@@ -66,6 +66,25 @@ function createTeacherContext(apiGet) {
   };
 }
 
+test('teacher sidebar destinations exist and leave space for the sticky header', () => {
+  const html = fs.readFileSync(
+    path.join(__dirname, '../src/main/resources/static/teacher-dashboard.html'),
+    'utf8',
+  );
+  const css = fs.readFileSync(
+    path.join(__dirname, '../src/main/resources/static/css/admin-style.css'),
+    'utf8',
+  );
+  const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(([, id]) => id));
+  const destinations = [...html.matchAll(/href="#(teacher-[^"]+)"/g)].map(([, id]) => id);
+
+  assert.equal(destinations.length, 8);
+  for (const id of destinations) assert.ok(ids.has(id), `Teacher menu target #${id} should exist`);
+  assert.match(css, /\.teacher-dashboard \.teacher-card\[id\] \{ scroll-margin-top: 150px; \}/);
+  assert.match(css, /@media \(max-width: 820px\)[\s\S]*?\.teacher-dashboard \.teacher-card\[id\] \{ scroll-margin-top: 170px; \}/);
+  assert.match(css, /@media \(max-width: 560px\)[\s\S]*?\.teacher-dashboard \.teacher-card\[id\] \{ scroll-margin-top: 240px; \}/);
+});
+
 test('assigned course-unit roster loads automatically when course lookup fails', async () => {
   const { context, elements, courseUnitRosterBody } = createTeacherContext(path => {
     if (path === '/teacher/my-courses') return Promise.reject(new Error('Course service is unavailable.'));
