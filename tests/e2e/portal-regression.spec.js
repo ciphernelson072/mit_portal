@@ -836,7 +836,9 @@ test.describe('responsive portal surfaces', () => {
           await page.locator('[data-sidebar-toggle]').click();
           await expect(page.locator('.sidebar-nav')).toBeVisible();
           await expect(page.locator('.sidebar-nav .nav-item').filter({ hasText: 'Students' })).toBeVisible();
-          await page.locator('[data-sidebar-backdrop]').click();
+          await page.locator('[data-sidebar-backdrop]').click({
+            position: { x: viewport.width - 8, y: viewport.height / 2 },
+          });
           await expect.poll(() => page.locator('.sidebar').evaluate(element => (
             element.getBoundingClientRect().right
           ))).toBeLessThanOrEqual(0);
@@ -844,7 +846,9 @@ test.describe('responsive portal surfaces', () => {
         if (viewport.width <= 480 && role.url === '/teacher-dashboard.html') {
           await page.locator('[data-sidebar-toggle]').click();
           await expect(page.locator('.sidebar-footer .btn-logout')).toBeVisible();
-          await page.locator('[data-sidebar-backdrop]').click();
+          await page.locator('[data-sidebar-backdrop]').click({
+            position: { x: viewport.width - 8, y: viewport.height / 2 },
+          });
           await expect.poll(() => page.locator('.sidebar').evaluate(element => (
             element.getBoundingClientRect().right
           ))).toBeLessThanOrEqual(0);
