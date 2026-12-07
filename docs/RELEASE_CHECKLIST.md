@@ -5,7 +5,30 @@ the phased runbook for closing these items and deploying to Render. This
 checklist records evidence; do not mark an item complete until verified in the
 actual target environment.
 
-## Current scoped-RBAC and migration release (2 December 2026)
+## Current deployment-safety update (8 December 2026)
+
+- [x] GitHub Actions run
+  [47921148192](https://github.com/ciphernelson072/mit_portal/actions/runs/47921148192)
+  passed verification, published commit `6d9535f`, deployed it to Render, and
+  passed readiness.
+- [x] Confirmed the `render-test` GitHub environment targeted the same Render
+  service shown in the dashboard's `Production` environment. This was not an
+  isolated staging deployment or production-readiness approval.
+- [x] Rotated the Render Deploy Hook; removed its invalidated GitHub secret and
+  the old Production target variables from `render-test`. Added the
+  Production service ID for the staging collision check.
+- [x] Updated the workflow to pause Render deployments by default and reject a
+  staging service ID equal to the Production service ID.
+- [x] GitHub Actions run
+  [47933059180](https://github.com/ciphernelson072/mit_portal/actions/runs/47933059180)
+  passed verification and image publication; the Render deployment job was
+  skipped. The current Production service remains live and readiness reports
+  `UP`.
+- [ ] Provision a dedicated staging database and Render service before
+  enabling staging deployment. The owner chose to keep deployments paused and
+  has not confirmed that a separate staging database is ready.
+
+## Historical scoped-RBAC and migration release (2 December 2026)
 
 - [x] GitHub Actions run
   [169](https://github.com/ciphernelson072/mit_portal/actions/runs/46757448751)

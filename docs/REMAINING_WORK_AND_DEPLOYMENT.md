@@ -1,6 +1,6 @@
 # Remaining Work and Render Deployment Runbook
 
-Last reviewed: 7 December 2026
+Last reviewed: 8 December 2026
 
 This document records current release status and remaining production-readiness
 work. Use it with
@@ -10,26 +10,33 @@ the [Render deployment details](./RENDER_DEPLOYMENT.md), the
 The role-by-role cross-workflow findings are recorded in
 [ROLE_WORKFLOW_GAPS.md](./ROLE_WORKFLOW_GAPS.md).
 
-## Current release update (7 December 2026)
+## Current release update (8 December 2026)
 
-Render deployment
-[`dep-dcbc3t0jo6nc73e4oo8g`](https://dashboard.render.com/web/srv-dbgdds6tlv9c73dveld0/deploys/dep-dcbc3t0jo6nc73e4oo8g)
-is Live on the immutable image
-`docker.io/ciphernelson/mit-portal:sha-0ed0eeef5feef32da7971ccb6ede4923a012a4b5`
-for commit `0ed0eeef5feef32da7971ccb6ede4923a012a4b5`. GitHub Actions run
-[177](https://github.com/ciphernelson072/mit_portal/actions/runs/47839967847)
-passed backend, MySQL migration, frontend, browser E2E, and image-publication
-checks, then automatically triggered this Render deployment. The exact
-deployment reached Live and `/actuator/health/readiness` returned `UP` in CI;
-an independent readiness probe also returned `{"status":"UP"}`.
+GitHub Actions run
+[47921148192](https://github.com/ciphernelson072/mit_portal/actions/runs/47921148192)
+passed verification, published the immutable image for commit
+`6d9535f6646856578efe7ec9d42c3129f402d6ec`, and reported the Render deployment
+Live with readiness `UP`. The live image digest was
+`sha256:b962a9115612ca13d016396e2642f8b91d1ed5079b0f6387d872d9c6731e216d`.
+An independent readiness probe also returned `UP`.
 
-The `render-test` GitHub environment is now configured with the required
-secrets and service variables and restricted to the `main` branch. Its Render
-API key can read deployment information but cannot trigger deployments; the
-existing deploy hook is used for that purpose. This verifies automated release
-to the controlled test service only. The Render project environment is labeled
-`Production`, but that label is not production-readiness approval; keep real
-campus and student data out of this service.
+The Render service is in the dashboard's `Production` environment. The
+GitHub `render-test` environment had been configured with that same service
+ID and URL, so the successful “test” deployment updated Production; it was
+not an isolated staging deployment or production-readiness approval. Later
+commits changed deployment controls and documentation only, not portal code.
+The Render service remains live on the `6d9535f` application image.
+
+GitHub Actions run
+[47933059180](https://github.com/ciphernelson072/mit_portal/actions/runs/47933059180)
+passed verification and image publication, while its Render deployment job
+was intentionally skipped. The production Deploy Hook was rotated; its
+invalidated secret and the old Production-target ID/URL variables were removed
+from `render-test`. `RENDER_PRODUCTION_SERVICE_ID` is retained only for the
+staging/production collision guard. The Render test deployment is fail-closed:
+`RENDER_TEST_DEPLOY_ENABLED` is unset, no dedicated staging service or database
+is configured, and the owner chose to keep deployments paused. Do not enable
+the job or provision paid resources without a separate approval.
 
 On 7 December 2026, the owner confirmed that the active TiDB database is an
 isolated test database with a least-privilege application account. This is an
@@ -39,7 +46,7 @@ selected, operational owners remain unassigned, and no written campus-pilot
 or real-data approval was provided. Keep the service synthetic-data-only and
 do not provision paid resources.
 
-## Current test deployment status (2 December 2026)
+## Historical test deployment status (2 December 2026)
 
 Render reports deployment
 [`dep-dc7sen3m8hqs73dg0m80`](https://dashboard.render.com/web/srv-dbgdds6tlv9c73dveld0/deploys/dep-dc7sen3m8hqs73dg0m80)
@@ -491,15 +498,21 @@ are historical evidence and are superseded where they conflict with the
 
 ### Phase 0 - Production and campus-pilot prerequisites
 
-The Render Free test image is already deployed. These gates remain
-prerequisites for a production service or campus-user pilot; they are not
-evidence that the current test deployment is production-ready.
+The current Render service is in the dashboard's Production environment and
+was incorrectly targeted by the `render-test` workflow. These gates remain
+prerequisites for a separate staging service, production authorization, or a
+campus-user pilot; the current live image is not evidence that these gates
+have passed.
 
-- [x] The controlled test release commit
-  `0ed0eeef5feef32da7971ccb6ede4923a012a4b5` is on `origin/main`; GitHub
-  Actions run 177 passed its verification gates, published the immutable
-  image, deployed it to Render, and verified readiness. This proves the test
-  release path, not production or campus readiness.
+- [x] GitHub Actions run
+  [47933059180](https://github.com/ciphernelson072/mit_portal/actions/runs/47933059180)
+  passed verification and image publication. The Render deployment job was
+  skipped as intended; the production service remains on the previously
+  verified `6d9535f` application image.
+- [ ] Provision and verify a dedicated staging database and Render service
+  before configuring staging deployment variables or enabling the workflow.
+  The owner chose to keep automated Render deployment paused; no separate
+  staging database is ready.
 - [ ] Before any future deployment, confirm the intended source/image, CI
   result, database backup, migration compatibility, operator, and rollback
   owner. Do not force-push or replace the active Render image without review.
@@ -598,11 +611,13 @@ allowlist the exact host IP, use only the disposable `_test` database, disable
 external links and email/payments, and shut it down after the session. Such a
 demo is **not** an acceptable substitute for a campus-user pilot over HTTPS.
 
-### Phase 1 - Configure a separate Render environment if required
+### Phase 1 - Configure a separate Render staging environment when approved
 
-The current image-based Free test service is already deployed. Use these
-Blueprint steps only when creating a separate environment; do not replace or
-reconfigure the active service without an approved change.
+No separate staging service or database is currently configured. The owner
+chose to keep test deployment paused and has not authorized new spending.
+Do not execute these provisioning steps until a dedicated MySQL-compatible
+test database and any required budget are approved. Do not reuse the existing
+Production Render service or database.
 
 1. In Render, create a Blueprint from the connected repository and review
    `render.yaml` before applying it. Confirm the service is Docker-based, uses
@@ -651,7 +666,11 @@ Validate the complete migration set against the selected database engine
 before deployment. Do not enable bootstrap against a populated database or
 treat it as an account recovery mechanism.
 
-### Phase 2 - Verify the deployed test instance
+### Phase 2 - Verify a dedicated staging instance
+
+The current Render service is not an isolated staging target. Complete these
+checks only after a dedicated staging database and Render service are
+configured and the deployment gate is explicitly enabled.
 
 Use test accounts and synthetic data. Record date, build/revision, migration
 version, outcome, and the operator; do not record passwords, tokens, or
@@ -775,9 +794,12 @@ decisions are maintained in [INTEGRATION_GAPS.md](./INTEGRATION_GAPS.md).
 
 ## Stop/go decision
 
-The active Render service is deployed for controlled test use; this does not
-complete the remaining Phase 0 prerequisites or authorize a campus pilot. It
-is **not ready for real institutional data** until the database adoption and
-backup/restore plans, production secrets and access boundaries, operational
-monitoring, file durability, and required integrations have been verified in
-the actual target environment and the release owner has approved the evidence.
+The current Render service is labeled `Production`, and the last automated
+deployment originated from the misconfigured `render-test` environment. The
+deployment gate is now paused pending a separate staging target. This does not
+complete the remaining Phase 0 prerequisites or authorize a campus pilot. The
+service is **not approved for real institutional data** until the database
+adoption and backup/restore plans, production secrets and access boundaries,
+operational monitoring, file durability, and required integrations have been
+verified in the actual target environment and the release owner has approved
+the evidence.
