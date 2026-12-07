@@ -1,5 +1,29 @@
 # Render deployment for testing
 
+## Release status (8 December 2026)
+
+GitHub Actions run
+[47921148192](https://github.com/ciphernelson072/mit_portal/actions/runs/47921148192)
+passed verification, published the immutable image for commit
+`6d9535f6646856578efe7ec9d42c3129f402d6ec`, and reported the Render deployment
+live with readiness `UP`. The live image digest
+`sha256:b962a9115612ca13d016396e2642f8b91d1ed5079b0f6387d872d9c6731e216d`
+matches the published `latest` image.
+
+The Render service is in the dashboard's `Production` environment, and the
+GitHub `render-test` environment was configured with that same service ID and
+URL. Therefore this workflow's successful “test” deployment updated the
+Production service; it was not an isolated staging deployment or production
+readiness approval. Render auto-deploy is disabled. The `render-test`
+deployment job is now paused unless `RENDER_TEST_DEPLOY_ENABLED` is explicitly
+set to `true`, and it rejects a staging service ID that matches the
+production service ID. Do not enable it until a dedicated staging service and
+its own deploy hook are configured.
+
+The production Deploy Hook was visible in a dashboard snapshot and has been
+rotated. The old hook secret was removed from the `render-test` environment;
+configure only a dedicated staging hook there after staging is provisioned.
+
 ## Latest test deployment (7 December 2026)
 
 Render reports deployment
@@ -21,10 +45,10 @@ This confirms automatic deployment to the controlled test service, not
 approval for a production service or real institutional data.
 
 The Render dashboard labels this service's project environment `Production`,
-while this runbook treats the free service as a controlled test deployment.
-This label mismatch is not production-readiness approval. Keep the service
-isolated from real student data and verify the target environment before
-expanding access. Earlier manual deployment
+while this runbook historically treated the free service as a controlled test
+deployment. The 8 December release status above records the confirmed
+environment mismatch and the pause on automated test deployment. Keep the
+service isolated from real student data. Earlier manual deployment
 [`dep-dcbb1butlv9c73f3c16g`](https://dashboard.render.com/web/srv-dbgdds6tlv9c73dveld0/deploys/dep-dcbb1butlv9c73f3c16g)
 followed GitHub Actions run 175, whose deployment job failed before the
 environment settings were added.
@@ -124,33 +148,35 @@ Connect the intended branch to GitHub Actions CI before enabling student access.
 
 ## Image-based Render service and release flow
 
-The Render test service consumes a prebuilt Docker Hub image rather than
-building the Git branch directly. On pushes to `main`, GitHub Actions runs the
-verification gates, publishes `latest` and an immutable
-`sha-<commit>` image tag, then triggers the Render test service with that
-commit-specific tag. The deployment job waits for that exact Render deployment
-to become live and confirms `/actuator/health/readiness` reports `UP`.
+The Render service consumes a prebuilt Docker Hub image rather than building
+the Git branch directly. On pushes to `main`, GitHub Actions runs the
+verification gates and publishes `latest` and an immutable `sha-<commit>`
+image tag. The Render test deployment job is disabled by default; when a
+dedicated staging service is configured and explicitly enabled, it triggers
+that service with the commit-specific tag, waits for that exact deployment to
+become live, and confirms `/actuator/health/readiness` reports `UP`.
 Pull requests and non-`main` branches do not publish or deploy an image.
 
 To enable automatic test deployments, create the GitHub Actions environment
-`render-test`, restrict its allowed deployment branches to `main`, and
-configure:
+`render-test`, restrict its allowed deployment branches to `main`, provision a
+dedicated staging service, and configure:
 
 | Environment setting | Type | Value |
 |---|---|---|
-| `RENDER_DEPLOY_HOOK_URL` | Secret | Deploy Hook URL for the image-based Render test service |
+| `RENDER_TEST_DEPLOY_ENABLED` | Variable | Set to `true` only after staging is configured |
+| `RENDER_DEPLOY_HOOK_URL` | Secret | Deploy Hook URL for the dedicated staging service |
 | `RENDER_API_KEY` | Secret | Render API key used to retrieve the deployment status |
-| `RENDER_SERVICE_ID` | Variable | The service ID, such as `srv-...` |
-| `RENDER_SERVICE_URL` | Variable | The service HTTPS origin, without a path |
+| `RENDER_STAGING_SERVICE_ID` | Variable | Dedicated staging service ID |
+| `RENDER_STAGING_SERVICE_URL` | Variable | Staging service HTTPS origin, without a path |
+| `RENDER_PRODUCTION_SERVICE_ID` | Variable | Production service ID, used to reject staging/production ID collisions |
 
 Keep both credentials in GitHub's environment secrets, never in the
 repository or chat. The deploy hook is used only to request deployment; the
 API key is used by CI to poll the returned deployment ID. If these settings
 are absent or the deployment/readiness check fails, the deployment job fails
 visibly rather than treating image publication as a successful release.
-This automation targets the controlled test service only. Do not point it at a
-production service without a separately reviewed environment and approval
-policy.
+The deployment job remains skipped unless `RENDER_TEST_DEPLOY_ENABLED` is
+exactly `true`. Never set it while the staging ID equals the production ID.
 
 A Git push alone is not deployment evidence. Confirm the GitHub workflow's
 deployment job and readiness check before reporting a release as live.

@@ -7,24 +7,18 @@ separate JavaScript framework build is required.
 
 ## Current deployment
 
-The Render service is a **test environment**, not a production-ready student
-service. On 26 November 2026, Render reported deployment
-`dep-dc3utlt6e07s73dm37vg` live on image/commit
-`sha-4a3f1c1b63ab664704268e61774b15d9ac76a501`. GitHub Actions run
-[141](https://github.com/ciphernelson072/mit_portal/actions/runs/45782376626)
-passed its backend, MySQL migration, frontend, browser, image-build, and image-
-publication gates. Public `/actuator/health` returned HTTP 200 with status
-`UP`; Render's deployment log also recorded the readiness check returning 200.
-The live service worker reports cache v40, and the served authentication script
-clears its cached CSRF token after state-changing requests. The administrator
-reported that the login/MFA flow now works and shared a screenshot showing
-admin-dashboard access. The exact filter that rejected the earlier MFA request
-was not captured, so this is successful post-deployment verification, not proof
-of the original 403's precise cause. Email delivery, Render secret
-configuration, and production readiness remain unverified. See
-[Security hardening and release checks](docs/SECURITY_HARDENING.md) and
-[Render deployment](docs/RENDER_DEPLOYMENT.md) for the evidence and remaining
-target-environment checks.
+The Render service is currently live on the verified image for commit
+`6d9535f6646856578efe7ec9d42c3129f402d6ec`; its readiness probe passed in
+GitHub Actions run
+[47921148192](https://github.com/ciphernelson072/mit_portal/actions/runs/47921148192).
+The dashboard identifies the target as the `Production` environment, but the
+GitHub `render-test` environment was configured to deploy to that same service.
+This successful deployment therefore does not represent isolated staging or
+approval to use real institutional data. Automated Render test deployments are
+paused until a dedicated staging service is configured. The current Free
+service uses ephemeral uploads and is not approved as a production-ready
+student service. See [Render deployment](docs/RENDER_DEPLOYMENT.md) for the
+release evidence and environment-safety requirements.
 
 The homepage is a portal gateway:
 

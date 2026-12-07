@@ -141,7 +141,10 @@ jobs:
 
   deploy-render-test:
     name: Deploy verified image to Render test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      vars.RENDER_TEST_DEPLOY_ENABLED == 'true'
     needs: publish-render-image
     runs-on: ubuntu-latest
     environment: render-test
@@ -155,13 +158,14 @@ jobs:
         env:
           RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
-          RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
-          RENDER_SERVICE_URL: ${{ vars.RENDER_SERVICE_URL }}
+          RENDER_STAGING_SERVICE_ID: ${{ vars.RENDER_STAGING_SERVICE_ID }}
+          RENDER_STAGING_SERVICE_URL: ${{ vars.RENDER_STAGING_SERVICE_URL }}
+          RENDER_PRODUCTION_SERVICE_ID: ${{ vars.RENDER_PRODUCTION_SERVICE_ID }}
         run: |
           set -euo pipefail
-          for name in RENDER_DEPLOY_HOOK_URL RENDER_API_KEY RENDER_SERVICE_ID RENDER_SERVICE_URL; do
+          for name in RENDER_DEPLOY_HOOK_URL RENDER_API_KEY RENDER_STAGING_SERVICE_ID RENDER_STAGING_SERVICE_URL RENDER_PRODUCTION_SERVICE_ID; do
             if [[ -z "${!name:-}" ]]; then
-              echo "::error::$name must be configured in the render-test GitHub environment."
+              echo "::error::$name must be configured before enabling Render staging deployments."
               exit 1
             fi
           done
@@ -169,12 +173,20 @@ jobs:
             echo "::error::RENDER_DEPLOY_HOOK_URL must be the Render service deploy hook URL."
             exit 1
           fi
-          if [[ ! "$RENDER_SERVICE_ID" =~ ^srv-[A-Za-z0-9]+$ ]]; then
-            echo "::error::RENDER_SERVICE_ID must be the Render service ID."
+          if [[ ! "$RENDER_STAGING_SERVICE_ID" =~ ^srv-[A-Za-z0-9]+$ ]]; then
+            echo "::error::RENDER_STAGING_SERVICE_ID must be a valid Render service ID."
             exit 1
           fi
-          if [[ ! "$RENDER_SERVICE_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?/?$ ]]; then
-            echo "::error::RENDER_SERVICE_URL must be the service HTTPS origin."
+          if [[ ! "$RENDER_PRODUCTION_SERVICE_ID" =~ ^srv-[A-Za-z0-9]+$ ]]; then
+            echo "::error::RENDER_PRODUCTION_SERVICE_ID must be a valid Render service ID."
+            exit 1
+          fi
+          if [[ "$RENDER_STAGING_SERVICE_ID" == "$RENDER_PRODUCTION_SERVICE_ID" ]]; then
+            echo "::error::Render staging service ID must not match the production service ID."
+            exit 1
+          fi
+          if [[ ! "$RENDER_STAGING_SERVICE_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?/?$ ]]; then
+            echo "::error::RENDER_STAGING_SERVICE_URL must be the staging service HTTPS origin."
             exit 1
           fi
 
@@ -210,11 +222,11 @@ jobs:
         shell: bash
         env:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
-          RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
+          RENDER_STAGING_SERVICE_ID: ${{ vars.RENDER_STAGING_SERVICE_ID }}
           DEPLOY_ID: ${{ steps.trigger.outputs.deploy_id }}
         run: |
           set -euo pipefail
-          api_url="https://api.render.com/v1/services/${RENDER_SERVICE_ID}/deploys/${DEPLOY_ID}"
+          api_url="https://api.render.com/v1/services/${RENDER_STAGING_SERVICE_ID}/deploys/${DEPLOY_ID}"
           for attempt in $(seq 1 120); do
             response="$(curl --fail --silent --show-error --retry 3 --retry-all-errors \
               --retry-delay 2 --max-time 20 \
@@ -245,10 +257,10 @@ jobs:
       - name: Verify Render readiness
         shell: bash
         env:
-          RENDER_SERVICE_URL: ${{ vars.RENDER_SERVICE_URL }}
+          RENDER_STAGING_SERVICE_URL: ${{ vars.RENDER_STAGING_SERVICE_URL }}
         run: |
           set -euo pipefail
-          service_url="${RENDER_SERVICE_URL%/}"
+          service_url="${RENDER_STAGING_SERVICE_URL%/}"
           health_url="${service_url}/actuator/health/readiness"
           for attempt in $(seq 1 12); do
             if response="$(curl --fail --silent --max-time 15 "$health_url")" \
