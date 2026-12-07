@@ -104,15 +104,42 @@ class PermissionServiceTest {
         com.sis.entity.User user = new com.sis.entity.User("teacher", "encoded", Role.TEACHER);
         Permission adminAlias = permission("ADMIN");
         Permission validPermission = permission("ATTENDANCE_MANAGE");
+        Permission crossDomainPermission = permission("HR_MANAGE");
         when(users.findByUsernameIgnoreCase("teacher")).thenReturn(java.util.Optional.of(user));
         when(assignments.findByRole(Role.TEACHER)).thenReturn(List.of(
-                assignment(adminAlias), assignment(validPermission)));
+                assignment(adminAlias), assignment(validPermission), assignment(crossDomainPermission)));
 
         var authorities = details.loadUserByUsername("teacher").getAuthorities();
 
         assertThat(authorities).extracting("authority")
                 .contains("TEACHER", "PERM_ATTENDANCE_MANAGE")
-                .doesNotContain("PERM_ADMIN");
+                .doesNotContain("PERM_ADMIN", "PERM_HR_MANAGE");
+    }
+
+    @Test
+    void cannotGrantPermissionOutsideTheRoleDomainAllowlist() {
+        Permission permission = permission("HR_MANAGE");
+        when(permissions.findById(1L)).thenReturn(java.util.Optional.of(permission));
+        AssignPermissionRequest request = new AssignPermissionRequest();
+        request.setRole(Role.TEACHER);
+        request.setPermissionId(1L);
+
+        assertThatThrownBy(() -> service.assign(request, "admin"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("not approved for the selected role");
+        verify(assignments, never()).save(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void cannotCreatePermissionOutsideTheApprovedCatalog() {
+        CreatePermissionRequest request = new CreatePermissionRequest();
+        request.setCode("UNAPPROVED_ACCESS");
+        request.setDescription("unapproved");
+
+        assertThatThrownBy(() -> service.create(request, "admin"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("approved permission catalog");
+        verify(permissions, never()).save(org.mockito.ArgumentMatchers.any());
     }
 
     @Test

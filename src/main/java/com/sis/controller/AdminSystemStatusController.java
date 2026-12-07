@@ -86,18 +86,16 @@ public class AdminSystemStatusController {
         return emailDeliveries.findTop100ByOrderByCreatedAtDesc().stream()
                 .map(delivery -> new EmailDeliveryAdminDto(
                         delivery.getId(),
-                        delivery.getUserId(),
-                        delivery.getNotification().getTitle(),
                         delivery.getStatus(),
                         delivery.getAttemptCount(),
                         delivery.getNextAttemptAt(),
-                        delivery.getLastError(),
                         delivery.getCreatedAt(),
                         delivery.getSentAt()))
                 .toList();
     }
 
     @PostMapping("/email-deliveries/{id}/retry")
+    @PreAuthorize("hasAuthority('PERM_EMAIL_CAMPAIGN_MANAGE')")
     public EmailDeliveryAdminDto retryEmailDelivery(@PathVariable Long id) {
         if (emailDeliveryService == null) {
             throw new IllegalStateException("Email delivery retry service is unavailable.");
@@ -105,12 +103,9 @@ public class AdminSystemStatusController {
         EmailNotificationDelivery delivery = emailDeliveryService.retryFailedDelivery(id);
         return new EmailDeliveryAdminDto(
                 delivery.getId(),
-                delivery.getUserId(),
-                delivery.getNotification().getTitle(),
                 delivery.getStatus(),
                 delivery.getAttemptCount(),
                 delivery.getNextAttemptAt(),
-                delivery.getLastError(),
                 delivery.getCreatedAt(),
                 delivery.getSentAt());
     }

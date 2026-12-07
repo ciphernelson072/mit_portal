@@ -6,21 +6,105 @@ let pendingAdminInputResolver = null;
 let adminToastTimer;
 let systemStatusRefreshing = false;
 let pendingActionsRefreshing = false;
+let isSystemAdministrator = false;
 
 // ===== INITIALIZATION =====
 document.addEventListener('DOMContentLoaded', function() {
   if (!requireRole(['ADMIN'], 'admin-login.html')) return;
-  document.getElementById('adminRole').textContent = 'Administrator';
+  isSystemAdministrator = String(getRole() || '').toUpperCase() === 'ADMIN';
+  document.getElementById('adminRole').textContent = isSystemAdministrator
+    ? 'System Administrator'
+    : 'Administrator';
   setupNavigation();
   setupAdminFilters();
   setupHeaderDropdowns();
   document.getElementById('refreshSystemStatusButton')?.addEventListener('click', refreshSystemStatus);
   document.getElementById('hrStaffForm')?.addEventListener('submit', createHrStaffRecord);
   document.getElementById('adminLeaveForm')?.addEventListener('submit', submitAdminLeaveRequest);
-  loadDashboard();
-  loadAdminAttendance();
-  loadAdminNotifications();
+  if (isSystemAdministrator) {
+    configureSystemAdministratorDashboard();
+    loadSystemAdministratorDashboard();
+    loadUsers();
+  } else {
+    loadDashboard();
+    loadAdminAttendance();
+    loadAdminNotifications();
+  }
 });
+
+function configureSystemAdministratorDashboard() {
+  const allowedModules = new Set(['dashboard', 'users', 'settings']);
+  document.querySelectorAll('.sidebar-nav .nav-item').forEach(item => {
+    const moduleName = item.dataset.module;
+    if (!moduleName || !allowedModules.has(moduleName)) item.hidden = true;
+  });
+  document.querySelectorAll('.module').forEach(module => {
+    module.hidden = !allowedModules.has(module.id.replace(/Module$/, ''));
+  });
+
+  const dashboard = document.getElementById('dashboardModule');
+  if (dashboard) {
+    const heading = dashboard.querySelector('.module-header h2');
+    if (heading) heading.textContent = 'System Status';
+    const publishButton = dashboard.querySelector('.module-header button');
+    if (publishButton) publishButton.hidden = true;
+    const businessStats = dashboard.querySelector('.stats-grid');
+    if (businessStats) businessStats.hidden = true;
+    dashboard.querySelectorAll('.dashboard-grid > .card').forEach(card => {
+      const title = card.querySelector('h3')?.textContent.trim();
+      card.hidden = ![
+        'System Status',
+        'Email Delivery Activity',
+        'Security and Configuration Events',
+      ].includes(title);
+    });
+  }
+
+  document.querySelectorAll('#settingsModule .settings-card').forEach(card => {
+    const title = card.querySelector('h3')?.textContent.trim();
+    card.hidden = title !== 'Email Configuration';
+  });
+
+  document.querySelectorAll('.sidebar-nav > a[href]:not([data-module])').forEach(item => {
+    item.hidden = true;
+  });
+  const subtitle = document.getElementById('pageSubtitle');
+  if (subtitle) subtitle.textContent = 'Infrastructure health, account provisioning, and audited system events';
+}
+
+async function loadSystemAdministratorDashboard() {
+  await Promise.all([
+    refreshSystemStatus(),
+    loadSystemEmailDeliveries(),
+    loadSystemAuditEvents(),
+  ]);
+}
+
+async function loadSystemEmailDeliveries() {
+  try {
+    renderEmailDeliveryActivity(await apiGet('/admin/system/email-deliveries'));
+  } catch (error) {
+    renderEmailDeliveryActivity(null);
+    console.error('Failed to load system email delivery metadata', error);
+  }
+}
+
+async function loadSystemAuditEvents() {
+  const container = document.getElementById('systemAuditActivity');
+  if (!container) return;
+  try {
+    const events = await apiGet('/portal/admin/audit');
+    container.innerHTML = events.length ? `<ul class="task-list">${events.map(event => `
+      <li class="task-item">
+        <div class="task-info">
+          <p class="task-title">${escapeHtml(event.action)}</p>
+          <p>Actor #${Number(event.actorUserId || 0)} · ${escapeHtml(event.createdAt || '')}</p>
+        </div>
+      </li>`).join('')}</ul>` : '<p>No recent security or configuration events.</p>';
+  } catch (error) {
+    container.textContent = error.message || 'System audit events could not be loaded.';
+  }
+}
 
 function showAdminToast(message, type = 'info') {
   const toast = document.getElementById('adminToast');
@@ -268,7 +352,10 @@ function switchModule(moduleName, clickedElement = null) {
   else if (moduleName === 'staff') { loadStaff(); loadHrManagement(); }
   else if (moduleName === 'requests') loadRequests();
   else if (moduleName === 'admissions') loadAdmissionApplications();
-  else if (moduleName === 'dashboard') loadDashboard();
+  else if (moduleName === 'dashboard') {
+    if (isSystemAdministrator) loadSystemAdministratorDashboard();
+    else loadDashboard();
+  }
   else if (moduleName === 'finance') loadAdminFinance();
   else if (moduleName === 'grades') { loadAdminGrades(); loadAdminGradeAppeals(); }
   else if (moduleName === 'academic') setupAcademicForms();
@@ -913,7 +1000,7 @@ function openUserForm(user = null) {
   const roleOptions = user
     ? `<option value="${escapeHtml(user.role)}" selected>${escapeHtml(user.role)}</option>`
     : '<option value="ADMIN" selected>ADMIN</option>';
-  openModal(`<span class="modal-close" data-csp-action="closeModal" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([]))}">&times;</span><h2>${user ? 'Edit' : 'Add Administrator'}</h2><form id="userForm"><div class="modal-field"><label>Username</label><input name="username" value="${escapeHtml(user?.username || '')}" required ${user ? 'readonly' : ''}></div><div class="modal-field"><label>Password</label><input name="password" type="password" ${user ? '' : 'required'}></div><div class="modal-field"><label>Role</label><select name="role">${roleOptions}</select></div><div class="modal-field"><label>Account Email</label><input name="email" type="email" maxlength="254" autocomplete="email" value="${escapeHtml(user?.email || '')}"><small>Used for sign-in and password recovery. Student and teacher contact email is managed separately in their profiles.</small></div><div class="modal-field"><label>Phone</label><input name="phone" value="${escapeHtml(user?.phone || '')}"></div><div class="modal-actions"><button type="button" class="btn-secondary" data-csp-action="closeModal" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([]))}">Cancel</button><button class="btn-primary">Save</button></div></form>`);
+  openModal(`<span class="modal-close" data-csp-action="closeModal" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([]))}">&times;</span><h2>${user ? 'Edit' : 'Add Administrator'}</h2><form id="userForm"><div class="modal-field"><label>Username</label><input name="username" value="${escapeHtml(user?.username || '')}" required ${user ? 'readonly' : ''}></div><div class="modal-field"><label>Password</label><input name="password" type="password" ${user ? '' : 'required'}></div><div class="modal-field"><label>Role</label><select name="role">${roleOptions}</select></div><div class="modal-field"><label>Account Email</label><input name="email" type="email" maxlength="254" autocomplete="email" value="${escapeHtml(user?.email || '')}"><small>Used for sign-in and password recovery. Student and teacher contact email is managed separately in their profiles.</small></div><div class="modal-actions"><button type="button" class="btn-secondary" data-csp-action="closeModal" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([]))}">Cancel</button><button class="btn-primary">Save</button></div></form>`);
   document.getElementById('userForm').addEventListener('submit', async event => {
     event.preventDefault();
     const data = Object.fromEntries(new FormData(event.target));
@@ -2190,11 +2277,10 @@ function renderEmailDeliveryActivity(deliveries) {
   container.innerHTML = `<ul class="task-list">${deliveries.map(delivery => `
     <li class="task-item">
       <div class="task-info">
-        <p class="task-title">${escapeHtml(delivery.notificationTitle || 'Notification email')}</p>
-        <p>User #${Number(delivery.userId)} · ${escapeHtml(delivery.status)} · ${Number(delivery.attemptCount)} attempt(s)</p>
+        <p class="task-title">Notification delivery #${Number(delivery.id)}</p>
+        <p>${escapeHtml(delivery.status)} · ${Number(delivery.attemptCount)} attempt(s)</p>
         <p>${escapeHtml(delivery.sentAt || delivery.nextAttemptAt || delivery.createdAt || '')}</p>
-        ${delivery.lastError ? `<p class="teacher-status error">${escapeHtml(delivery.lastError)}</p>` : ''}
-        ${delivery.status === 'FAILED'
+        ${!isSystemAdministrator && delivery.status === 'FAILED'
           ? `<button class="btn-small" type="button" data-csp-action="retryEmailDelivery" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([(Number(delivery.id))]))}">Retry now</button>`
           : ''}
       </div>

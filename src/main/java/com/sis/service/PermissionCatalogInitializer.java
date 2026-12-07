@@ -16,7 +16,8 @@ public class PermissionCatalogInitializer {
             Map.entry("FINANCE_REFUND", "Process payment refunds"),
             Map.entry("FINANCE_RECONCILIATION", "Import and review bank reconciliation entries"),
             Map.entry("FINANCE_WAIVER", "Approve fee waivers"),
-            Map.entry("GRADE_APPROVAL_MANAGE", "Reserved for administrator grade-review operations; assignment alone does not authorize these actions"),
+            Map.entry("GRADE_APPROVAL_MANAGE", "Legacy permission; use the department-scoped grade approval workflow"),
+            Map.entry("GRADE_APPROVAL", "Review and approve grades within an assigned department"),
             Map.entry("EMAIL_CAMPAIGN_MANAGE", "View eligible email recipients and send bulk email campaigns"),
             Map.entry("PROCUREMENT_MANAGE", "Manage suppliers, procurement requests, and assets"),
             Map.entry("RESEARCH_REVIEW", "Review research projects and thesis submissions"),
@@ -28,7 +29,7 @@ public class PermissionCatalogInitializer {
             Map.entry("REGISTRATION_MANAGE", "Manage academic course sections, curriculum, and prerequisites"),
             Map.entry("SERVICE_REQUEST_MANAGE", "Review and update student and staff service requests"),
             Map.entry("EXAM_PERMIT_MANAGE", "Review and approve or reject exam permit requests"),
-            Map.entry("EXAM_RESULT_PUBLISH", "Reserved for administrator result-publication operations; assignment alone does not authorize these actions"),
+            Map.entry("EXAM_RESULT_PUBLISH", "Publish exam results within the examination officer workflow"),
             Map.entry("EXAM_MANAGE", "Manage exam scheduling, venues, and exam records"),
             Map.entry("ASSIGNMENT_MANAGE", "Create and manage class assignments and submissions"),
             Map.entry("ANNOUNCEMENT_MANAGE", "Create and manage official announcements"),
@@ -45,6 +46,10 @@ public class PermissionCatalogInitializer {
 
     public PermissionCatalogInitializer(PermissionRepository permissions) {
         this.permissions = permissions;
+    }
+
+    public static boolean isStandardPermissionCode(String code) {
+        return code != null && STANDARD_PERMISSIONS.containsKey(code.trim().toUpperCase(java.util.Locale.ROOT));
     }
 
     @PostConstruct

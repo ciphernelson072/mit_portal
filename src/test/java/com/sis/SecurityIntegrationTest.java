@@ -623,8 +623,6 @@ class SecurityIntegrationTest {
         assertEquals(HttpStatus.OK,
                 exchangeAs("teacher1", "teacher123", "/teacher-dashboard.html", HttpMethod.GET, null).getStatusCode());
         assertEquals(HttpStatus.OK,
-                exchangeAs("admin", "admin123", "/teacher-dashboard.html", HttpMethod.GET, null).getStatusCode());
-        assertEquals(HttpStatus.OK,
                 exchangeAs("admin", "admin123", "/admin-dashboard.html", HttpMethod.GET, null).getStatusCode());
         assertEquals(HttpStatus.OK,
                 exchangeAs("student1", "student123", "/announcements.html", HttpMethod.GET, null).getStatusCode());
@@ -634,8 +632,55 @@ class SecurityIntegrationTest {
         assertPageDeniedFor("teacher1", "teacher123", "/admin-dashboard.html");
         assertPageDeniedFor("student1", "student123", "/admin-dashboard.html");
         assertPageDeniedFor("admin", "admin123", "/dashboard.html");
+        assertPageDeniedFor("admin", "admin123", "/teacher-dashboard.html");
+        assertPageDeniedFor("admin", "admin123", "/operations.html");
+        assertPageDeniedFor("admin", "admin123", "/file-management.html");
         assertPageDeniedFor("teacher1", "teacher123", "/announcements.html");
         assertPageDeniedFor("admin", "admin123", "/announcements.html");
+    }
+
+    @Test
+    void systemAdministratorCanReadOnlyProvisioningAndSanitizedSystemPayloads() {
+        for (String endpoint : List.of(
+                "/api/admin/students",
+                "/api/admin/teachers",
+                "/api/admin/grades",
+                "/api/admin/fees",
+                "/api/admin/statistics",
+                "/api/admin/dashboard",
+                "/api/admin/attendance",
+                "/api/admin/email/recipients",
+                "/api/student/requests/admin",
+                "/api/files/admin/list")) {
+            assertEquals(HttpStatus.FORBIDDEN,
+                    exchangeAs("admin", "admin123", endpoint, HttpMethod.GET, null).getStatusCode(),
+                    endpoint);
+        }
+
+        ResponseEntity<String> accounts = exchangeAs(
+                "admin", "admin123", "/api/admin/users", HttpMethod.GET, null);
+        assertEquals(HttpStatus.OK, accounts.getStatusCode());
+        assertNotNull(accounts.getBody());
+        assertFalse(accounts.getBody().contains("\"phone\""));
+
+        ResponseEntity<String> status = exchangeAs(
+                "admin", "admin123", "/api/admin/system/status", HttpMethod.GET, null);
+        assertEquals(HttpStatus.OK, status.getStatusCode());
+
+        ResponseEntity<String> deliveries = exchangeAs(
+                "admin", "admin123", "/api/admin/system/email-deliveries", HttpMethod.GET, null);
+        assertEquals(HttpStatus.OK, deliveries.getStatusCode());
+        assertFalse(deliveries.getBody().contains("\"userId\""));
+        assertFalse(deliveries.getBody().contains("\"notificationTitle\""));
+        assertFalse(deliveries.getBody().contains("\"lastError\""));
+        assertEquals(HttpStatus.FORBIDDEN,
+                exchangeAs("admin", "admin123", "/api/admin/system/email-deliveries/999999/retry",
+                        HttpMethod.POST, null).getStatusCode());
+
+        ResponseEntity<String> audit = exchangeAs(
+                "admin", "admin123", "/api/portal/admin/audit", HttpMethod.GET, null);
+        assertEquals(HttpStatus.OK, audit.getStatusCode());
+        assertFalse(audit.getBody().contains("\"details\""));
     }
 
     @Test
@@ -1595,29 +1640,25 @@ class SecurityIntegrationTest {
                     HttpMethod.GET, null).getStatusCode());
         } finally {
             jdbcTemplate.update("DELETE FROM role_permissions WHERE role_name = ? AND permission_id = ?",
-                Role.TEACHER.name(), permission.getId());
+                Role.BURSAR.name(), permission.getId());
         }
     }
 
     @Test
-    void emailCampaignEndpointsAreAdministratorOnlyAndValidateRequests() {
+    void systemAdministratorCannotAccessBusinessEmailCampaigns() {
         assertEquals(HttpStatus.FORBIDDEN,
             exchangeAs("student1", "student123", "/api/admin/email/recipients", HttpMethod.GET, null)
                 .getStatusCode());
-
-        ResponseEntity<String> recipients = exchangeAs(
-            "admin", "admin123", "/api/admin/email/recipients", HttpMethod.GET, null);
-        assertEquals(HttpStatus.OK, recipients.getStatusCode());
-        assertFalse(recipients.getBody().contains("\"password\""));
-
-        ResponseEntity<String> emptyCampaign = exchangeAs(
-            "admin", "admin123", "/api/admin/email/campaign", HttpMethod.POST,
-            "{\"recipientIds\":[],\"subject\":\"Update\",\"content\":\"Hello\"}");
-        assertEquals(HttpStatus.BAD_REQUEST, emptyCampaign.getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
+            exchangeAs("admin", "admin123", "/api/admin/email/recipients", HttpMethod.GET, null)
+                .getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
+            exchangeAs("admin", "admin123", "/api/admin/email/campaign", HttpMethod.POST,
+                "{\"recipientIds\":[],\"subject\":\"Update\",\"content\":\"Hello\"}").getStatusCode());
     }
 
     @Test
-    void emailCampaignPermissionDelegatesAccessAndRejectsUnpermittedUsers() throws Exception {
+    void legacyEmailCampaignGrantDoesNotAuthorizeAnUnapprovedRole() throws Exception {
         Permission permission = permissionRepository.findByCode("EMAIL_CAMPAIGN_MANAGE").orElseThrow();
         RolePermission assignment = new RolePermission();
         assignment.setRole(Role.TEACHER);
@@ -1625,10 +1666,10 @@ class SecurityIntegrationTest {
         rolePermissionRepository.saveAndFlush(assignment);
 
         try {
-            assertEquals(HttpStatus.OK,
+            assertEquals(HttpStatus.FORBIDDEN,
                 exchangeAs("teacher1", "teacher123", "/api/admin/email/recipients",
                     HttpMethod.GET, null).getStatusCode());
-            assertEquals(HttpStatus.BAD_REQUEST,
+            assertEquals(HttpStatus.FORBIDDEN,
                 exchangeAs("teacher1", "teacher123", "/api/admin/email/campaign",
                     HttpMethod.POST,
                     "{\"recipientIds\":[],\"subject\":\"Update\",\"content\":\"Hello\"}").getStatusCode());
@@ -1834,15 +1875,18 @@ class SecurityIntegrationTest {
         assertTrue(report.path("courseGrades").isEmpty());
         assertTrue(report.path("performanceSummary").asText().contains("not yet available"));
 
-        JsonNode adminStudents = objectMapper.readTree(exchangeAs(
-            "admin", "admin123", "/api/admin/students?size=20", HttpMethod.GET, null).getBody());
-        assertTrue(adminStudents.path("content").isArray());
-        adminStudents.path("content").forEach(student -> assertTrue(student.path("cgpa").isNull()));
+        User registrar = createUserWithRole(Role.ACADEMIC_REGISTRAR);
+        JsonNode registrarStudents = objectMapper.readTree(exchangeAs(
+            registrar.getUsername(), "RoleTest123!",
+            "/api/admin/students?size=20", HttpMethod.GET, null).getBody());
+        assertTrue(registrarStudents.path("content").isArray());
+        registrarStudents.path("content").forEach(student -> assertTrue(student.path("cgpa").isNull()));
     }
 
     @Test
-    void adminStudentListingSearchesAndFiltersTheFullPagedResultSet() throws Exception {
-        ResponseEntity<String> response = exchangeAs("admin", "admin123",
+    void registrarStudentListingSearchesAndFiltersTheFullPagedResultSet() throws Exception {
+        User registrar = createUserWithRole(Role.ACADEMIC_REGISTRAR);
+        ResponseEntity<String> response = exchangeAs(registrar.getUsername(), "RoleTest123!",
             "/api/admin/students?q=ALICE&active=true&size=20", HttpMethod.GET, null);
         assertEquals(HttpStatus.OK, response.getStatusCode());
         JsonNode page = objectMapper.readTree(response.getBody());
@@ -1854,17 +1898,14 @@ class SecurityIntegrationTest {
     }
 
     @Test
-    void adminFileListingIsRestrictedToAdministrators() throws Exception {
+    void systemAdministratorCannotListOrDownloadBusinessFiles() {
         assertEquals(HttpStatus.FORBIDDEN,
             exchangeAs("student1", "student123", "/api/files/admin/list", HttpMethod.GET, null)
                 .getStatusCode());
 
-        ResponseEntity<String> listing = exchangeAs(
-            "admin", "admin123", "/api/files/admin/list", HttpMethod.GET, null);
-        assertEquals(HttpStatus.OK, listing.getStatusCode());
-        JsonNode response = objectMapper.readTree(listing.getBody());
-        assertTrue(response.path("files").isArray());
-        assertTrue(response.path("truncated").isBoolean());
+        assertEquals(HttpStatus.FORBIDDEN,
+            exchangeAs("admin", "admin123", "/api/files/admin/list", HttpMethod.GET, null)
+                .getStatusCode());
         assertEquals(HttpStatus.FORBIDDEN,
             exchangeAs("admin", "admin123",
                 "/api/files/download?filePath=students/1_private.png", HttpMethod.GET, null)
@@ -1878,22 +1919,22 @@ class SecurityIntegrationTest {
                 .getStatusCode());
         ResponseEntity<String> retiredEndpoint = exchangeAs("admin", "admin123",
             "/api/fees/999999/pay", HttpMethod.POST, null);
-        assertEquals(HttpStatus.GONE, retiredEndpoint.getStatusCode());
-        assertTrue(retiredEndpoint.getBody().contains("payment attempt"));
+        assertEquals(HttpStatus.FORBIDDEN, retiredEndpoint.getStatusCode());
     }
 
     @Test
     void feeManagementPermissionAllowsFeeCreationWithoutPaymentConfirmation() throws Exception {
         Permission permission = permissionRepository.findByCode("FINANCE_FEE_MANAGE").orElseThrow();
         RolePermission assignment = new RolePermission();
-        assignment.setRole(Role.TEACHER);
+        assignment.setRole(Role.BURSAR);
         assignment.setPermission(permission);
         rolePermissionRepository.saveAndFlush(assignment);
 
+        User bursar = createUserWithRole(Role.BURSAR);
         Long createdFeeId = null;
         try {
             Student student = studentRepository.findByUserUsername("student1").orElseThrow();
-            ResponseEntity<String> created = exchangeAs("teacher1", "teacher123", "/api/fees",
+            ResponseEntity<String> created = exchangeAs(bursar.getUsername(), "RoleTest123!", "/api/fees",
                 HttpMethod.POST, "{\"studentId\":" + student.getId()
                     + ",\"description\":\"Delegated fee test\",\"amount\":\"125.00\",\"dueDate\":\"2026-11-01\"}");
             assertEquals(HttpStatus.CREATED, created.getStatusCode());
@@ -1907,7 +1948,7 @@ class SecurityIntegrationTest {
                 feeRepository.deleteById(createdFeeId);
             }
             jdbcTemplate.update("DELETE FROM role_permissions WHERE role_name = ? AND permission_id = ?",
-                Role.TEACHER.name(), permission.getId());
+                Role.BURSAR.name(), permission.getId());
         }
     }
 
@@ -1915,28 +1956,29 @@ class SecurityIntegrationTest {
     void feeManagementPermissionAllowsFeeListingButNotGeneralAdminAccess() {
         Permission permission = permissionRepository.findByCode("FINANCE_FEE_MANAGE").orElseThrow();
         RolePermission assignment = new RolePermission();
-        assignment.setRole(Role.TEACHER);
+        assignment.setRole(Role.BURSAR);
         assignment.setPermission(permission);
         rolePermissionRepository.saveAndFlush(assignment);
+        User bursar = createUserWithRole(Role.BURSAR);
 
         try {
             assertEquals(HttpStatus.OK,
-                exchangeAs("teacher1", "teacher123", "/api/admin/fees",
+                exchangeAs(bursar.getUsername(), "RoleTest123!", "/api/admin/fees",
                     HttpMethod.GET, null).getStatusCode());
             assertEquals(HttpStatus.FORBIDDEN,
-                exchangeAs("teacher1", "teacher123", "/api/admin/students",
+                exchangeAs(bursar.getUsername(), "RoleTest123!", "/api/admin/students",
                     HttpMethod.GET, null).getStatusCode());
             assertEquals(HttpStatus.FORBIDDEN,
                 exchangeAs("student1", "student123", "/api/admin/fees",
                     HttpMethod.GET, null).getStatusCode());
         } finally {
             jdbcTemplate.update("DELETE FROM role_permissions WHERE role_name = ? AND permission_id = ?",
-                Role.TEACHER.name(), permission.getId());
+                Role.BURSAR.name(), permission.getId());
         }
     }
 
     @Test
-    void financePermissionsDoNotAuthorizeUnrelatedOperations() {
+    void legacyFinancePermissionDoesNotAuthorizeAnUnapprovedRole() {
         Permission permission = permissionRepository.findByCode("FINANCE_REFUND").orElseThrow();
         RolePermission assignment = new RolePermission();
         assignment.setRole(Role.TEACHER);
@@ -1944,7 +1986,7 @@ class SecurityIntegrationTest {
         rolePermissionRepository.saveAndFlush(assignment);
 
         try {
-            assertEquals(HttpStatus.BAD_REQUEST,
+            assertEquals(HttpStatus.FORBIDDEN,
                 exchangeAs("teacher1", "teacher123", "/api/finance/refunds", HttpMethod.POST,
                     "{\"paymentAttemptId\":999999,\"amount\":\"1.00\",\"reason\":\"test\"}")
                     .getStatusCode());
@@ -1967,7 +2009,7 @@ class SecurityIntegrationTest {
     }
 
     @Test
-    void eachFinancePermissionAuthorizesOnlyItsOwnOperation() {
+    void legacyFinancePermissionsDoNotAuthorizeTeachers() {
         String[][] permissionChecks = {
             {"FINANCE_PAYMENT_CONFIRM", "/api/finance/payments/attempts/pending", "GET", null},
             {"FINANCE_PAYMENT_CONFIRM", "/api/finance/payments/attempts/reconciliation", "GET", null},
@@ -1986,10 +2028,6 @@ class SecurityIntegrationTest {
             {"/api/finance/refunds", "POST",
                 "{\"paymentAttemptId\":999999,\"amount\":\"1.00\",\"reason\":\"test\"}"}
         };
-        HttpStatus[] expectedAllowedStatuses = {
-            HttpStatus.OK, HttpStatus.OK, HttpStatus.OK, HttpStatus.BAD_REQUEST, HttpStatus.BAD_REQUEST
-        };
-
         for (int index = 0; index < permissionChecks.length; index++) {
             Permission permission = permissionRepository.findByCode(permissionChecks[index][0]).orElseThrow();
             RolePermission assignment = new RolePermission();
@@ -2001,8 +2039,8 @@ class SecurityIntegrationTest {
                 ResponseEntity<String> allowed = exchangeAs("teacher1", "teacher123",
                     permissionChecks[index][1], HttpMethod.valueOf(permissionChecks[index][2]),
                     permissionChecks[index][3]);
-                assertEquals(expectedAllowedStatuses[index], allowed.getStatusCode(),
-                    permissionChecks[index][0] + " should authorize its own operation");
+                assertEquals(HttpStatus.FORBIDDEN, allowed.getStatusCode(),
+                    permissionChecks[index][0] + " must not authorize a teacher");
 
                 ResponseEntity<String> unrelated = exchangeAs("teacher1", "teacher123",
                     unrelatedOperations[index][0], HttpMethod.valueOf(unrelatedOperations[index][1]),
@@ -2139,20 +2177,14 @@ class SecurityIntegrationTest {
     void portalSettingsPermissionCannotManageRolePermissions() {
         Permission settingsPermission = permissionRepository.findByCode("PORTAL_SETTINGS_MANAGE")
                 .orElseThrow();
-        boolean alreadyAssigned = rolePermissionRepository
-                .existsByRoleAndPermissionId(Role.TEACHER, settingsPermission.getId());
         AssignPermissionRequest request = new AssignPermissionRequest();
         request.setRole(Role.TEACHER);
         request.setPermissionId(settingsPermission.getId());
-        if (!alreadyAssigned) permissionService.assign(request, "admin");
-
-        try {
-            ResponseEntity<String> response = exchangeAs("teacher1", "teacher123",
-                    "/api/permissions", HttpMethod.GET, null);
-            assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
-        } finally {
-            if (!alreadyAssigned) permissionService.revoke(request, "admin");
-        }
+        assertThrows(IllegalArgumentException.class,
+                () -> permissionService.assign(request, "admin"));
+        ResponseEntity<String> response = exchangeAs("teacher1", "teacher123",
+                "/api/permissions", HttpMethod.GET, null);
+        assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
     }
 
     @Test
@@ -2258,62 +2290,39 @@ class SecurityIntegrationTest {
         }
 
     @Test
-    void procurementReviewWritesActorAttributedAuditRecord() {
-        Student student = studentRepository.findByUserUsername("student1").orElseThrow();
-        ProcurementRequest request = new ProcurementRequest();
-        request.setRequesterId(student.getUser().getId());
-        request.setDescription("Audit trail test request");
-        request.setEstimatedAmount(new BigDecimal("1250.00"));
-        ProcurementRequest savedRequest = procurementRequestRepository.saveAndFlush(request);
+    void procurementPermissionIsNotGrantedToTheBursarPendingRoleApproval() {
         User bursar = createUserWithRole(Role.BURSAR);
         boolean addedProcurementPermission = grantPermissionForTest(Role.BURSAR, "PROCUREMENT_MANAGE");
 
         try {
-            assertEquals(HttpStatus.OK,
+            assertEquals(HttpStatus.FORBIDDEN,
                 exchangeAs(bursar.getUsername(), "RoleTest123!",
-                    "/api/procurement/requests/" + savedRequest.getId() + "/review",
+                    "/api/procurement/requests/1/review",
                     HttpMethod.POST, "{\"status\":\"APPROVED\"}").getStatusCode());
-
-            AuditLog audit = auditLogRepository.findAll().stream()
-                .filter(event -> "PROCUREMENT_REQUEST_REVIEWED".equals(event.getAction()))
-                .filter(event -> bursar.getId().equals(event.getUserId()))
-                .filter(event -> event.getDetails().contains("request #" + savedRequest.getId()))
-                .findFirst()
-                .orElseThrow();
-            assertTrue(audit.getDetails().contains("APPROVED"));
-            assertTrue(audit.getDetails().contains("1250.00"));
         } finally {
             if (addedProcurementPermission) removePermissionForTest(Role.BURSAR, "PROCUREMENT_MANAGE");
         }
     }
 
     @Test
-    void procurementCreatesAreAuditedWithExplicitlyAuthorizedFinanceActor() {
+    void procurementOperationsRemainDeniedUntilAProcurementRoleIsApproved() {
         User bursar = createUserWithRole(Role.BURSAR);
         boolean addedProcurementPermission = grantPermissionForTest(Role.BURSAR, "PROCUREMENT_MANAGE");
         String suffix = String.valueOf(System.nanoTime());
 
         try {
-            assertEquals(HttpStatus.CREATED,
+            assertEquals(HttpStatus.FORBIDDEN,
                 exchangeAs(bursar.getUsername(), "RoleTest123!", "/api/procurement/suppliers", HttpMethod.POST,
                     "{\"supplierCode\":\"AUDIT-" + suffix + "\",\"name\":\"Audit Supplier\"}")
                     .getStatusCode());
-            assertEquals(HttpStatus.CREATED,
+            assertEquals(HttpStatus.FORBIDDEN,
                 exchangeAs(bursar.getUsername(), "RoleTest123!", "/api/procurement/requests", HttpMethod.POST,
                     "{\"description\":\"Audit request " + suffix + "\",\"estimatedAmount\":\"125.00\"}")
                     .getStatusCode());
-            assertEquals(HttpStatus.CREATED,
+            assertEquals(HttpStatus.FORBIDDEN,
                 exchangeAs(bursar.getUsername(), "RoleTest123!", "/api/procurement/assets", HttpMethod.POST,
                     "{\"assetTag\":\"AUDIT-" + suffix + "\",\"name\":\"Audit Asset\",\"purchaseValue\":\"25.00\",\"purchaseDate\":\"2026-10-03\"}")
                     .getStatusCode());
-
-            List<AuditLog> events = auditLogRepository.findAll().stream()
-                .filter(event -> bursar.getId().equals(event.getUserId()))
-                .filter(event -> event.getDetails().contains(suffix))
-                .collect(java.util.stream.Collectors.toList());
-            assertTrue(events.stream().anyMatch(event -> "PROCUREMENT_SUPPLIER_CREATED".equals(event.getAction())));
-            assertTrue(events.stream().anyMatch(event -> "PROCUREMENT_REQUEST_CREATED".equals(event.getAction())));
-            assertTrue(events.stream().anyMatch(event -> "PROCUREMENT_ASSET_CREATED".equals(event.getAction())));
         } finally {
             if (addedProcurementPermission) removePermissionForTest(Role.BURSAR, "PROCUREMENT_MANAGE");
         }
@@ -2344,33 +2353,21 @@ class SecurityIntegrationTest {
     }
 
     @Test
-    void adminCanAssignServiceRequestAndReadItsTimestampedHistory() throws Exception {
+    void systemAdministratorCannotAssignOrReadServiceRequestPayloads() throws Exception {
         Student student = studentRepository.findByUserUsername("student1").orElseThrow();
         User requester = userRepository.findByUsername("student1").orElseThrow();
         Long requestId = serviceRequestService.create(
                 student, requester, "SUPPORT_TICKET", "Assignment test", "Assign to admin").getId();
-        Long adminId = userRepository.findByUsername("admin").orElseThrow().getId();
-
         try {
             ResponseEntity<String> assignmentResponse = exchangeAs(
                     "admin", "admin123", "/api/student/requests/admin/" + requestId + "/assignee",
-                    HttpMethod.PATCH, "{\"assigneeId\":" + adminId + "}");
-            assertEquals(HttpStatus.OK, assignmentResponse.getStatusCode());
-            assertTrue(objectMapper.readTree(assignmentResponse.getBody()).path("assigneeId").asLong() == adminId);
+                    HttpMethod.PATCH, "{\"assigneeId\":1}");
+            assertEquals(HttpStatus.FORBIDDEN, assignmentResponse.getStatusCode());
 
             ResponseEntity<String> historyResponse = exchangeAs(
                     "admin", "admin123", "/api/student/requests/admin/" + requestId + "/history",
                     HttpMethod.GET, null);
-            assertEquals(HttpStatus.OK, historyResponse.getStatusCode());
-            JsonNode history = objectMapper.readTree(historyResponse.getBody());
-            assertTrue(history.size() >= 2);
-            assertTrue(java.util.stream.StreamSupport.stream(history.spliterator(), false)
-                    .anyMatch(event -> "CREATED".equals(event.path("eventType").asText())
-                            && event.path("createdAt").isTextual()));
-            assertTrue(java.util.stream.StreamSupport.stream(history.spliterator(), false)
-                    .anyMatch(event -> "ASSIGNED".equals(event.path("eventType").asText())
-                            && "admin".equals(event.path("toAssigneeUsername").asText())
-                            && "admin".equals(event.path("actorUsername").asText())));
+            assertEquals(HttpStatus.FORBIDDEN, historyResponse.getStatusCode());
         } finally {
             serviceRequestRepository.deleteById(requestId);
         }
@@ -2409,7 +2406,7 @@ class SecurityIntegrationTest {
     }
 
     @Test
-    void hrLeaveReviewWritesActorAndDecisionToAuditLog() {
+    void systemAdministratorCannotReviewHrLeave() {
         Long adminId = userRepository.findByUsername("admin").orElseThrow().getId();
         com.sis.entity.User teacherUser = userRepository.findByUsername("teacher1").orElseThrow();
 
@@ -2430,17 +2427,14 @@ class SecurityIntegrationTest {
         leave.setReason("Audit review test");
         LeaveRequest savedLeave = leaveRequestRepository.saveAndFlush(leave);
 
-        assertEquals(HttpStatus.OK,
+        assertEquals(HttpStatus.FORBIDDEN,
             exchangeAs("admin", "admin123", "/api/hr/leave/" + savedLeave.getId() + "/review",
                 HttpMethod.POST, "{\"status\":\"APPROVED\"}").getStatusCode());
 
-        AuditLog audit = auditLogRepository.findAll().stream()
-            .filter(entry -> "HR_LEAVE_REVIEWED".equals(entry.getAction()))
-            .filter(entry -> adminId.equals(entry.getUserId()))
-            .filter(entry -> entry.getDetails().contains("Leave request #" + savedLeave.getId()))
-            .findFirst()
-            .orElseThrow();
-        assertTrue(audit.getDetails().contains("APPROVED"));
+        assertFalse(auditLogRepository.findAll().stream()
+            .anyMatch(entry -> "HR_LEAVE_REVIEWED".equals(entry.getAction())
+                    && adminId.equals(entry.getUserId())
+                    && entry.getDetails().contains("Leave request #" + savedLeave.getId())));
     }
 
     @Test
@@ -2503,17 +2497,13 @@ class SecurityIntegrationTest {
     }
 
     @Test
-    void permissionCreationAssignmentAndRevocationAreAudited() {
+    void permissionAssignmentAndRevocationAreAuditedForApprovedRoleDomains() {
         Long adminId = userRepository.findByUsername("admin").orElseThrow().getId();
-        String code = "AUDIT_TEST_" + System.nanoTime();
-        CreatePermissionRequest createRequest = new CreatePermissionRequest();
-        createRequest.setCode(code);
-        createRequest.setDescription("Temporary permission audit test");
-        Permission created = permissionService.create(createRequest, "admin");
+        Permission permission = permissionRepository.findByCode("ASSIGNMENT_MANAGE").orElseThrow();
 
         AssignPermissionRequest assignmentRequest = new AssignPermissionRequest();
         assignmentRequest.setRole(Role.TEACHER);
-        assignmentRequest.setPermissionId(created.getId());
+        assignmentRequest.setPermissionId(permission.getId());
 
         try {
             permissionService.assign(assignmentRequest, "admin");
@@ -2521,20 +2511,18 @@ class SecurityIntegrationTest {
 
             List<AuditLog> events = auditLogRepository.findAll().stream()
                 .filter(event -> adminId.equals(event.getUserId()))
-                .filter(event -> event.getDetails().contains(created.getCode()))
+                .filter(event -> event.getDetails().contains(permission.getCode()))
                 .collect(java.util.stream.Collectors.toList());
-            assertTrue(events.stream().anyMatch(event -> "PERMISSION_CREATED".equals(event.getAction())));
             assertTrue(events.stream().anyMatch(event -> "ROLE_PERMISSION_ASSIGNED".equals(event.getAction())));
             assertTrue(events.stream().anyMatch(event -> "ROLE_PERMISSION_REVOKED".equals(event.getAction())));
         } finally {
             jdbcTemplate.update("DELETE FROM role_permissions WHERE role_name = ? AND permission_id = ?",
-                Role.TEACHER.name(), created.getId());
-            permissionRepository.deleteById(created.getId());
+                Role.TEACHER.name(), permission.getId());
         }
     }
 
     @Test
-    void serviceRequestPermissionCanBeDelegatedWithoutGrantingAdminRole() {
+    void legacyServiceRequestGrantDoesNotAuthorizeAnUnapprovedRole() {
         Permission permission = permissionRepository.findByCode("SERVICE_REQUEST_MANAGE").orElseThrow();
         RolePermission assignment = new RolePermission();
         assignment.setRole(Role.TEACHER);
@@ -2542,10 +2530,10 @@ class SecurityIntegrationTest {
         rolePermissionRepository.saveAndFlush(assignment);
 
         try {
-            assertEquals(HttpStatus.OK,
+            assertEquals(HttpStatus.FORBIDDEN,
                 exchangeAs("teacher1", "teacher123", "/api/student/requests/admin", HttpMethod.GET, null)
                     .getStatusCode());
-            assertEquals(HttpStatus.NOT_FOUND,
+            assertEquals(HttpStatus.FORBIDDEN,
                 exchangeAs("teacher1", "teacher123", "/api/student/requests/admin/999999", HttpMethod.GET, null)
                     .getStatusCode());
         } finally {
@@ -2555,7 +2543,7 @@ class SecurityIntegrationTest {
     }
 
     @Test
-    void registrationPermissionCanManageCurriculumWithoutAdminRole() {
+    void registrationPermissionCannotBeDelegatedOutsideTheRegistrarRole() {
         String requestBody = "{\"programId\":999999,\"courseId\":999999,\"semesterNumber\":1,\"required\":true}";
         assertEquals(HttpStatus.FORBIDDEN,
             exchangeAs("teacher1", "teacher123", "/api/curriculum/courses", HttpMethod.POST, requestBody)
@@ -2568,7 +2556,7 @@ class SecurityIntegrationTest {
         rolePermissionRepository.saveAndFlush(assignment);
 
         try {
-            assertEquals(HttpStatus.BAD_REQUEST,
+            assertEquals(HttpStatus.FORBIDDEN,
                 exchangeAs("teacher1", "teacher123", "/api/curriculum/courses", HttpMethod.POST, requestBody)
                     .getStatusCode());
         } finally {
@@ -2578,50 +2566,41 @@ class SecurityIntegrationTest {
     }
 
     @Test
-    void examPermitPermissionCanReviewPermitQueueWithoutAdminRole() {
+    void examinationOfficerPermissionCanReviewPermitQueue() {
         assertEquals(HttpStatus.FORBIDDEN,
             exchangeAs("teacher1", "teacher123", "/api/admin/exam-permits/pending", HttpMethod.GET, null)
                 .getStatusCode());
 
         Permission permission = permissionRepository.findByCode("EXAM_PERMIT_MANAGE").orElseThrow();
         RolePermission assignment = new RolePermission();
-        assignment.setRole(Role.TEACHER);
+        assignment.setRole(Role.EXAMINATION_OFFICER);
         assignment.setPermission(permission);
         rolePermissionRepository.saveAndFlush(assignment);
 
         try {
             assertEquals(HttpStatus.OK,
-                exchangeAs("teacher1", "teacher123", "/api/admin/exam-permits/pending", HttpMethod.GET, null)
+                exchangeAs(createUserWithRole(Role.EXAMINATION_OFFICER).getUsername(), "RoleTest123!",
+                    "/api/admin/exam-permits/pending", HttpMethod.GET, null)
                     .getStatusCode());
         } finally {
             jdbcTemplate.update("DELETE FROM role_permissions WHERE role_name = ? AND permission_id = ?",
-                Role.TEACHER.name(), permission.getId());
+                Role.EXAMINATION_OFFICER.name(), permission.getId());
         }
     }
 
     @Test
-    void examResultPublicationRequiresAdministratorAccess() {
+    void examResultPublicationIsRestrictedToTheExaminationOfficer() {
         String endpoint = "/api/academic/exam-results/999999/publish";
         assertEquals(HttpStatus.FORBIDDEN,
             exchangeAs("teacher1", "teacher123", endpoint, HttpMethod.POST, null).getStatusCode());
 
-        Permission permission = permissionRepository.findByCode("EXAM_RESULT_PUBLISH").orElseThrow();
-        RolePermission assignment = new RolePermission();
-        assignment.setRole(Role.TEACHER);
-        assignment.setPermission(permission);
-        rolePermissionRepository.saveAndFlush(assignment);
-
-        try {
-            assertEquals(HttpStatus.FORBIDDEN,
-                exchangeAs("teacher1", "teacher123", endpoint, HttpMethod.POST, null).getStatusCode());
-        } finally {
-            jdbcTemplate.update("DELETE FROM role_permissions WHERE role_name = ? AND permission_id = ?",
-                Role.TEACHER.name(), permission.getId());
-        }
+        User examiner = createUserWithRole(Role.EXAMINATION_OFFICER);
+        assertEquals(HttpStatus.BAD_REQUEST,
+            exchangeAs(examiner.getUsername(), "RoleTest123!", endpoint, HttpMethod.POST, null).getStatusCode());
     }
 
     @Test
-    void qualityReviewPermissionCanReviewAccreditationWithoutAdminRole() {
+    void legacyQualityReviewGrantDoesNotAuthorizeAnUnapprovedRole() {
         String endpoint = "/api/quality/accreditations/999999/review";
         String requestBody = "{\"status\":\"ACCREDITED\"}";
         assertEquals(HttpStatus.FORBIDDEN,
@@ -2634,7 +2613,7 @@ class SecurityIntegrationTest {
         rolePermissionRepository.saveAndFlush(assignment);
 
         try {
-            assertEquals(HttpStatus.BAD_REQUEST,
+            assertEquals(HttpStatus.FORBIDDEN,
                 exchangeAs("teacher1", "teacher123", endpoint, HttpMethod.POST, requestBody).getStatusCode());
         } finally {
             jdbcTemplate.update("DELETE FROM role_permissions WHERE role_name = ? AND permission_id = ?",
@@ -2643,7 +2622,7 @@ class SecurityIntegrationTest {
     }
 
     @Test
-    void researchReviewPermissionCanReviewThesisWithoutAdminRole() {
+    void legacyResearchReviewGrantDoesNotAuthorizeAnUnapprovedRole() {
         String endpoint = "/api/research/theses/999999/review";
         String requestBody = "{\"status\":\"APPROVED\"}";
         assertEquals(HttpStatus.FORBIDDEN,
@@ -2656,7 +2635,7 @@ class SecurityIntegrationTest {
         rolePermissionRepository.saveAndFlush(assignment);
 
         try {
-            assertEquals(HttpStatus.BAD_REQUEST,
+            assertEquals(HttpStatus.FORBIDDEN,
                 exchangeAs("teacher1", "teacher123", endpoint, HttpMethod.POST, requestBody).getStatusCode());
         } finally {
             jdbcTemplate.update("DELETE FROM role_permissions WHERE role_name = ? AND permission_id = ?",
@@ -2665,32 +2644,22 @@ class SecurityIntegrationTest {
     }
 
     @Test
-    void admissionsReviewPermissionCanReviewApplicationsWithoutGrantingProcurement() {
+    void admissionsOfficerCanReviewApplicationsWithoutProcurementAccess() {
         assertEquals(HttpStatus.FORBIDDEN,
             exchangeAs("teacher1", "teacher123", "/api/admissions/applications", HttpMethod.GET, null)
                 .getStatusCode());
 
-        Permission permission = permissionRepository.findByCode("ADMISSIONS_REVIEW").orElseThrow();
-        RolePermission assignment = new RolePermission();
-        assignment.setRole(Role.TEACHER);
-        assignment.setPermission(permission);
-        rolePermissionRepository.saveAndFlush(assignment);
-
-        try {
-            assertEquals(HttpStatus.OK,
-                exchangeAs("teacher1", "teacher123", "/api/admissions/applications", HttpMethod.GET, null)
-                    .getStatusCode());
-            assertEquals(HttpStatus.FORBIDDEN,
-                exchangeAs("teacher1", "teacher123", "/api/procurement/suppliers", HttpMethod.GET, null)
-                    .getStatusCode());
-        } finally {
-            jdbcTemplate.update("DELETE FROM role_permissions WHERE role_name = ? AND permission_id = ?",
-                Role.TEACHER.name(), permission.getId());
-        }
+        User admissionsOfficer = createUserWithRole(Role.ADMISSIONS_OFFICER);
+        assertEquals(HttpStatus.OK,
+            exchangeAs(admissionsOfficer.getUsername(), "RoleTest123!",
+                "/api/admissions/applications", HttpMethod.GET, null).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
+            exchangeAs(admissionsOfficer.getUsername(), "RoleTest123!",
+                "/api/procurement/suppliers", HttpMethod.GET, null).getStatusCode());
     }
 
     @Test
-    void academicOperationsPermissionPassesTeacherPathGateWithoutGrantingProcurement() {
+    void legacyAcademicOperationsGrantDoesNotAuthorizeAnUnapprovedRole() {
         assertEquals(HttpStatus.FORBIDDEN,
             exchangeAs("student1", "student123", "/api/teacher/me", HttpMethod.GET, null)
                 .getStatusCode());
@@ -2704,8 +2673,8 @@ class SecurityIntegrationTest {
         try {
             ResponseEntity<String> teacherEndpoint = exchangeAs(
                 "student1", "student123", "/api/teacher/me", HttpMethod.GET, null);
-            assertEquals(HttpStatus.NOT_FOUND, teacherEndpoint.getStatusCode(),
-                "Delegated access should pass path and method security, then report no teacher profile");
+            assertEquals(HttpStatus.FORBIDDEN, teacherEndpoint.getStatusCode(),
+                "Unapproved role grants must be ignored.");
             assertEquals(HttpStatus.FORBIDDEN,
                 exchangeAs("student1", "student123", "/api/procurement/suppliers", HttpMethod.GET, null)
                     .getStatusCode(),
@@ -2717,7 +2686,7 @@ class SecurityIntegrationTest {
     }
 
     @Test
-    void procurementPermissionCanManageProcurementWithoutGrantingHrOrLibrary() {
+    void legacyProcurementGrantDoesNotAuthorizeAnUnapprovedRole() {
         String suppliersEndpoint = "/api/procurement/suppliers";
         assertEquals(HttpStatus.FORBIDDEN,
             exchangeAs("teacher1", "teacher123", suppliersEndpoint, HttpMethod.GET, null).getStatusCode());
@@ -2729,7 +2698,7 @@ class SecurityIntegrationTest {
         rolePermissionRepository.saveAndFlush(assignment);
 
         try {
-            assertEquals(HttpStatus.OK,
+            assertEquals(HttpStatus.FORBIDDEN,
                 exchangeAs("teacher1", "teacher123", suppliersEndpoint, HttpMethod.GET, null).getStatusCode());
             assertEquals(HttpStatus.FORBIDDEN,
                 exchangeAs("teacher1", "teacher123", "/api/hr/staff", HttpMethod.GET, null).getStatusCode());
@@ -2747,7 +2716,7 @@ class SecurityIntegrationTest {
     }
 
     @Test
-    void hrPermissionCanManageStaffWithoutGrantingLibraryOrAccommodation() {
+    void legacyHrGrantDoesNotAuthorizeAnUnapprovedRole() {
         assertEquals(HttpStatus.FORBIDDEN,
             exchangeAs("teacher1", "teacher123", "/api/hr/staff", HttpMethod.GET, null).getStatusCode());
 
@@ -2758,9 +2727,9 @@ class SecurityIntegrationTest {
         rolePermissionRepository.saveAndFlush(assignment);
 
         try {
-            assertEquals(HttpStatus.OK,
+            assertEquals(HttpStatus.FORBIDDEN,
                 exchangeAs("teacher1", "teacher123", "/api/hr/staff", HttpMethod.GET, null).getStatusCode());
-            assertEquals(HttpStatus.OK,
+            assertEquals(HttpStatus.FORBIDDEN,
                 exchangeAs("teacher1", "teacher123", "/api/hr/leave/pending", HttpMethod.GET, null)
                     .getStatusCode());
             assertEquals(HttpStatus.FORBIDDEN,
@@ -2778,7 +2747,7 @@ class SecurityIntegrationTest {
     }
 
     @Test
-    void libraryPermissionCanManageCatalogWithoutGrantingHrOrAccommodation() {
+    void legacyLibraryGrantDoesNotAuthorizeAnUnapprovedRole() {
         String itemEndpoint = "/api/library/items";
         String isbn = "LIB-" + System.nanoTime();
         String createItemBody = "{\"title\":\"Delegated library item\",\"author\":\"Test\",\"isbn\":\""
@@ -2794,7 +2763,7 @@ class SecurityIntegrationTest {
         rolePermissionRepository.saveAndFlush(assignment);
 
         try {
-            assertEquals(HttpStatus.CREATED,
+            assertEquals(HttpStatus.FORBIDDEN,
                 exchangeAs("teacher1", "teacher123", itemEndpoint, HttpMethod.POST, createItemBody).getStatusCode());
             assertEquals(HttpStatus.FORBIDDEN,
                 exchangeAs("teacher1", "teacher123", "/api/hr/staff", HttpMethod.GET, null).getStatusCode());
@@ -2810,7 +2779,7 @@ class SecurityIntegrationTest {
     }
 
     @Test
-    void accommodationPermissionCanViewRoomsWithoutGrantingOtherOperations() {
+    void legacyAccommodationGrantDoesNotAuthorizeAnUnapprovedRole() {
         assertEquals(HttpStatus.FORBIDDEN,
             exchangeAs("teacher1", "teacher123", "/api/accommodation/rooms",
                 HttpMethod.GET, null).getStatusCode());
@@ -2822,7 +2791,7 @@ class SecurityIntegrationTest {
         rolePermissionRepository.saveAndFlush(assignment);
 
         try {
-            assertEquals(HttpStatus.OK,
+            assertEquals(HttpStatus.FORBIDDEN,
                 exchangeAs("teacher1", "teacher123", "/api/accommodation/rooms",
                     HttpMethod.GET, null).getStatusCode());
             assertEquals(HttpStatus.FORBIDDEN,
@@ -2915,7 +2884,7 @@ class SecurityIntegrationTest {
     }
 
     @Test
-    void reportsPermissionDelegatesBroadReportingWithoutGrantingAdminAccess() {
+    void reportsRemainRestrictedToAcademicRegistrarScope() {
         Student firstStudent = studentRepository.findByUserUsername("student1").orElseThrow();
         Student secondStudent = studentRepository.findByUserUsername("student2").orElseThrow();
         Teacher teacher = teacherRepository.findByUserUsername("teacher1").orElseThrow();
@@ -2923,36 +2892,24 @@ class SecurityIntegrationTest {
 
         assertEquals(HttpStatus.FORBIDDEN,
             exchangeAs("teacher1", "teacher123", classReport, HttpMethod.GET, null).getStatusCode());
-
-        Permission permission = permissionRepository.findByCode("REPORTS_VIEW").orElseThrow();
-        RolePermission assignment = new RolePermission();
-        assignment.setRole(Role.TEACHER);
-        assignment.setPermission(permission);
-        rolePermissionRepository.saveAndFlush(assignment);
-
-        try {
-            assertEquals(HttpStatus.OK,
-                exchangeAs("teacher1", "teacher123", classReport, HttpMethod.GET, null).getStatusCode());
-            assertEquals(HttpStatus.OK,
-                exchangeAs("teacher1", "teacher123",
-                    "/api/reports/academic/" + secondStudent.getId(), HttpMethod.GET, null).getStatusCode());
-            assertEquals(HttpStatus.OK,
-                exchangeAs("teacher1", "teacher123",
-                    "/api/reports/compare?studentId1=" + firstStudent.getId() + "&studentId2="
-                        + secondStudent.getId(), HttpMethod.GET, null).getStatusCode());
-            assertEquals(HttpStatus.OK,
-                exchangeAs("teacher1", "teacher123",
-                    "/api/reports/teacher/" + teacher.getId(), HttpMethod.GET, null).getStatusCode());
-            assertEquals(HttpStatus.OK,
-                exchangeAs("teacher1", "teacher123",
-                    "/api/reports/top-students?className=Grade10", HttpMethod.GET, null).getStatusCode());
-            assertEquals(HttpStatus.FORBIDDEN,
-                exchangeAs("teacher1", "teacher123", "/api/portal/admin/audit", HttpMethod.GET, null)
-                    .getStatusCode());
-        } finally {
-            jdbcTemplate.update("DELETE FROM role_permissions WHERE role_name = ? AND permission_id = ?",
-                Role.TEACHER.name(), permission.getId());
-        }
+        User registrar = createUserWithRole(Role.ACADEMIC_REGISTRAR);
+        assertEquals(HttpStatus.OK,
+            exchangeAs(registrar.getUsername(), "RoleTest123!", classReport, HttpMethod.GET, null).getStatusCode());
+        assertEquals(HttpStatus.OK,
+            exchangeAs(registrar.getUsername(), "RoleTest123!",
+                "/api/reports/academic/" + secondStudent.getId(), HttpMethod.GET, null).getStatusCode());
+        assertEquals(HttpStatus.OK,
+            exchangeAs(registrar.getUsername(), "RoleTest123!",
+                "/api/reports/compare?studentId1=" + firstStudent.getId() + "&studentId2="
+                    + secondStudent.getId(), HttpMethod.GET, null).getStatusCode());
+        assertEquals(HttpStatus.OK,
+            exchangeAs(registrar.getUsername(), "RoleTest123!",
+                "/api/reports/teacher/" + teacher.getId(), HttpMethod.GET, null).getStatusCode());
+        assertEquals(HttpStatus.OK,
+            exchangeAs(registrar.getUsername(), "RoleTest123!",
+                "/api/reports/top-students?className=Grade10", HttpMethod.GET, null).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,
+            exchangeAs("admin", "admin123", classReport, HttpMethod.GET, null).getStatusCode());
     }
 
         @Test
@@ -3077,16 +3034,17 @@ class SecurityIntegrationTest {
     void authenticatedAuthorityEndpointIncludesRoleAndDelegatedPermissions() {
         Permission permission = permissionRepository.findByCode("FINANCE_PAYMENT_CONFIRM").orElseThrow();
         RolePermission assignment = new RolePermission();
-        assignment.setRole(Role.TEACHER);
+        assignment.setRole(Role.BURSAR);
         assignment.setPermission(permission);
         rolePermissionRepository.saveAndFlush(assignment);
+        User bursar = createUserWithRole(Role.BURSAR);
 
         try {
-            ResponseEntity<String> response = exchangeAs("teacher1", "teacher123",
+            ResponseEntity<String> response = exchangeAs(bursar.getUsername(), "RoleTest123!",
                     "/api/auth/authorities", HttpMethod.GET, null);
             assertEquals(HttpStatus.OK, response.getStatusCode());
             assertNotNull(response.getBody());
-            assertTrue(response.getBody().contains("\"TEACHER\""));
+            assertTrue(response.getBody().contains("\"BURSAR\""));
             assertTrue(response.getBody().contains("\"PERM_FINANCE_PAYMENT_CONFIRM\""));
         } finally {
             jdbcTemplate.update("DELETE FROM role_permissions WHERE role_name = ? AND permission_id = ?",

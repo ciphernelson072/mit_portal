@@ -81,6 +81,30 @@ public class SecurityConfig {
             };
         }
 
+        private static AuthorizationManager<RequestAuthorizationContext> systemAdminApiPolicy() {
+            return (authentication, context) -> {
+                Authentication current = authentication.get();
+                if (current == null || !current.isAuthenticated()) {
+                    return new AuthorizationDecision(false);
+                }
+                boolean systemAdmin = current.getAuthorities().stream()
+                        .anyMatch(granted -> "ADMIN".equals(granted.getAuthority()));
+                return new AuthorizationDecision(!systemAdmin || isSystemAdminApi(context.getRequest().getRequestURI()));
+            };
+        }
+
+        private static boolean isSystemAdminApi(String path) {
+            return path.equals("/api/admin/users")
+                    || path.startsWith("/api/admin/users/")
+                    || path.startsWith("/api/admin/role-assignments/")
+                    || path.startsWith("/api/admin/system/")
+                    || path.equals("/api/admin/email/test")
+                    || path.startsWith("/api/permissions/")
+                    || path.equals("/api/portal/admin/settings")
+                    || path.startsWith("/api/portal/admin/settings/")
+                    || path.equals("/api/portal/admin/audit");
+        }
+
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         CookieCsrfTokenRepository csrfTokenRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
@@ -144,10 +168,17 @@ public class SecurityConfig {
                         .requestMatchers("/api/admin/exam-permits/**")
                         .hasAnyAuthority("EXAMINATION_OFFICER", "PERM_EXAM_PERMIT_MANAGE")
                         .requestMatchers("/api/admin/grades/**")
-                        .hasAnyAuthority("HOD", "PERM_GRADE_APPROVAL", "PERM_GRADE_APPROVAL_MANAGE")
+                        .hasAnyAuthority("HOD", "PERM_GRADE_APPROVAL")
+                        .requestMatchers("/api/admin/email/test")
+                        .hasAuthority("ADMIN")
                         .requestMatchers("/api/admin/email/**")
-                        .hasAnyAuthority("ADMIN", "PERM_EMAIL_CAMPAIGN_MANAGE")
+                        .hasAuthority("PERM_EMAIL_CAMPAIGN_MANAGE")
                         .requestMatchers("/api/admin/users", "/api/admin/users/**")
+                        .hasAuthority("ADMIN")
+                        .requestMatchers("/api/admin/role-assignments/**", "/api/permissions/**")
+                        .hasAuthority("ADMIN")
+                        .requestMatchers("/api/portal/admin/settings", "/api/portal/admin/settings/**",
+                                "/api/portal/admin/audit")
                         .hasAuthority("ADMIN")
                         .requestMatchers("/api/admin/fees", "/api/admin/fees/**")
                         .hasAnyAuthority("BURSAR", "PERM_FINANCE_FEE_MANAGE")
@@ -183,7 +214,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET,
                                 "/api/admin/students", "/api/admin/students/**",
                                 "/api/admin/teachers", "/api/admin/teachers/**")
-                        .hasAnyAuthority("ADMIN", "ACADEMIC_REGISTRAR")
+                        .hasAuthority("ACADEMIC_REGISTRAR")
                         .requestMatchers(HttpMethod.POST,
                                 "/api/admin/course-categories", "/api/admin/course-categories/**",
                                 "/api/admin/courses", "/api/admin/courses/**",
@@ -201,17 +232,18 @@ public class SecurityConfig {
                         .requestMatchers("/api/admin/courses/*/assessment-components")
                         .hasAuthority("ACADEMIC_REGISTRAR")
                         .requestMatchers("/api/admin/system/**")
-                        .hasAnyAuthority("ADMIN", "PERM_PORTAL_SETTINGS_MANAGE")
-                        .requestMatchers("/api/admin/**").hasAuthority("ADMIN")
+                        .hasAuthority("ADMIN")
+                        .requestMatchers("/api/admin/**").access(systemAdminApiPolicy())
                         .requestMatchers("/api/teacher/**")
                         .hasAnyAuthority("TEACHER", "HOD", "PERM_ACADEMIC_OPS_MANAGE")
                         .requestMatchers("/api/student/requests/admin/**")
-                        .hasAnyAuthority("ADMIN", "PERM_SERVICE_REQUEST_MANAGE")
+                        .hasAuthority("PERM_SERVICE_REQUEST_MANAGE")
                         .requestMatchers("/api/student/requests/**").hasAnyAuthority("STUDENT", "TEACHER")
                         .requestMatchers("/api/student/**").hasAuthority("STUDENT")
                         .requestMatchers("/api/files/admin/list", "/api/files/delete")
-                        .hasAnyAuthority("ADMIN", "PERM_PORTAL_SETTINGS_MANAGE")
-                        .requestMatchers("/api/files/**").hasAnyAuthority("ADMIN", "STUDENT", "TEACHER", "PERM_PORTAL_SETTINGS_MANAGE")
+                        .hasAuthority("PERM_PORTAL_SETTINGS_MANAGE")
+                        .requestMatchers("/api/files/**").hasAnyAuthority("STUDENT", "TEACHER", "PERM_PORTAL_SETTINGS_MANAGE")
+                        .requestMatchers("/api/**").access(systemAdminApiPolicy())
                         .requestMatchers("/account-security.html").hasAnyAuthority(
                                 "ADMIN", "TEACHER", "STUDENT", "ACADEMIC_REGISTRAR", "BURSAR", "HOD",
                                 "ADMISSIONS_OFFICER", "EXAMINATION_OFFICER",
@@ -227,9 +259,9 @@ public class SecurityConfig {
                         .requestMatchers("/admin-dashboard.html").hasAuthority("ADMIN")
                         .requestMatchers("/teacher-dashboard.html").hasAuthority("TEACHER")
                         .requestMatchers("/operations.html").hasAnyAuthority(
-                                "ADMIN", "TEACHER", "STUDENT", "ACADEMIC_REGISTRAR", "BURSAR", "HOD",
+                                "TEACHER", "STUDENT", "ACADEMIC_REGISTRAR", "BURSAR", "HOD",
                                 "ADMISSIONS_OFFICER", "EXAMINATION_OFFICER")
-                        .requestMatchers("/file-management.html").hasAnyAuthority("ADMIN", "PERM_PORTAL_SETTINGS_MANAGE")
+                        .requestMatchers("/file-management.html").hasAuthority("PERM_PORTAL_SETTINGS_MANAGE")
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(ex -> ex

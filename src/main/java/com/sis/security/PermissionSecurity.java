@@ -58,19 +58,19 @@ public class PermissionSecurity {
     }
 
     public boolean canPublishExamResults() {
-        return hasAnyAuthority("EXAMINATION_OFFICER", "PERM_EXAM_RESULTS_PUBLISH");
+        return hasAnyAuthority("EXAMINATION_OFFICER", "EXAM_RESULT_PUBLISH");
     }
 
     public boolean canReviewGradeApprovals() {
-        return hasAnyAuthority("HOD", "PERM_GRADE_APPROVAL");
+        return hasAnyAuthority("HOD", "GRADE_APPROVAL");
     }
 
     public boolean canManageEmailCampaigns() {
-        return hasAnyAuthority("ADMIN", "EMAIL_CAMPAIGN_MANAGE", "PERM_EMAIL_CAMPAIGN_MANAGE");
+        return hasAnyAuthority("EMAIL_CAMPAIGN_MANAGE");
     }
 
     public boolean canManageServiceRequests() {
-        return hasAnyAuthority("ADMIN", "SERVICE_REQUEST_MANAGE", "PERM_SERVICE_REQUEST_MANAGE");
+        return hasAnyAuthority("SERVICE_REQUEST_MANAGE");
     }
 
     public boolean canManageProcurement() {
@@ -78,7 +78,7 @@ public class PermissionSecurity {
     }
 
     public boolean canManageHumanResources() {
-        return hasAnyAuthority("ADMIN", "HR_MANAGE", "PERM_HR_MANAGE");
+        return hasAnyAuthority("HR_MANAGE");
     }
 
     public boolean canManageLibrary() {
@@ -102,7 +102,7 @@ public class PermissionSecurity {
     }
 
     public boolean canManagePortalSettings() {
-        return hasAnyAuthority("ADMIN", "PORTAL_SETTINGS_MANAGE", "PERM_PORTAL_SETTINGS_MANAGE");
+        return hasAnyAuthority("ADMIN");
     }
 
     public boolean canManageRolePermissions() {

@@ -8,6 +8,7 @@ import com.sis.repository.RolePermissionRepository;
 import com.sis.repository.UserRoleAssignmentRepository;
 import com.sis.security.PermissionAuthorityPolicy;
 import com.sis.security.RoleSeparationPolicy;
+import com.sis.security.RolePermissionPolicy;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -73,9 +74,11 @@ public class CustomUserDetailsService implements UserDetailsService {
             }
             if (role != Role.ADMIN) {
                 rolePermissionRepository.findByRole(role).stream()
+                        .filter(item -> item.getPermission() != null)
                         .filter(item -> Boolean.TRUE.equals(item.getPermission().getActive()))
                         .filter(item -> !PermissionAuthorityPolicy.isReservedRoleAuthority(
                                 item.getPermission().getCode()))
+                        .filter(item -> RolePermissionPolicy.canReceive(role, item.getPermission().getCode()))
                         .map(item -> "PERM_" + item.getPermission().getCode())
                         .forEach(authorities::add);
             }

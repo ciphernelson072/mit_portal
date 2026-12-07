@@ -28,6 +28,7 @@ import com.sis.dto.AssignmentSubmissionRequest;
 import com.sis.dto.AssignmentDto;
 import com.sis.dto.CreateExamRequest;
 import com.sis.dto.SaveSystemSettingRequest;
+import com.sis.dto.AuditLogAdminDto;
 import com.sis.entity.Assignment;
 import com.sis.entity.AssignmentSubmission;
 import com.sis.entity.NotificationCategory;
@@ -383,11 +384,11 @@ public class PortalController {
     }
 
     @GetMapping("/admin/settings")
-    @PreAuthorize("@permissionSecurity.canManagePortalSettings()")
+    @PreAuthorize("hasAuthority('ADMIN')")
     public List<SystemSetting> adminSettings() { return settings.findAll(); }
 
     @PutMapping("/admin/settings/{key}")
-    @PreAuthorize("@permissionSecurity.canManagePortalSettings()")
+    @PreAuthorize("hasAuthority('ADMIN')")
     public ResponseEntity<SystemSetting> saveSetting(@PathVariable String key,
                                                       @Valid @RequestBody SaveSystemSettingRequest body) {
         if (key == null || key.isBlank() || key.length() > 100) {
@@ -399,8 +400,15 @@ public class PortalController {
     }
 
     @GetMapping("/admin/audit")
-    @PreAuthorize("@permissionSecurity.canManagePortalSettings()")
-    public List<AuditLog> audit() { return auditLogs.findTop100ByOrderByCreatedAtDesc(); }
+    @PreAuthorize("hasAuthority('ADMIN')")
+    public List<AuditLogAdminDto> audit() {
+        return auditLogs.findTop100ByOrderByCreatedAtDesc().stream()
+                .filter(log -> log.getAction() != null
+                        && log.getAction().matches("^(ADMIN|ROLE|PERMISSION|AUTH|SYSTEM)_[A-Z0-9_]+$"))
+                .map(log -> new AuditLogAdminDto(
+                        log.getId(), log.getUserId(), log.getAction(), log.getCreatedAt()))
+                .toList();
+    }
 
     @PostMapping("/admin/assignments")
     @PreAuthorize("@permissionSecurity.canManageAssignments()")

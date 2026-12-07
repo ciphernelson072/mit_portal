@@ -28,8 +28,6 @@ public class CreateUserRequest {
     @Size(max = 254, message = "Email must not exceed 254 characters")
     private String email;
 
-    private String phone;
-
     public CreateUserRequest() {
     }
 
@@ -65,11 +63,4 @@ public class CreateUserRequest {
         this.email = email;
     }
 
-    public String getPhone() {
-        return phone;
-    }
-
-    public void setPhone(String phone) {
-        this.phone = phone;
-    }
 }

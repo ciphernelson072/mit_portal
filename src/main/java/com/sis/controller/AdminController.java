@@ -76,29 +76,32 @@ public class AdminController {
     // ===== USER MANAGEMENT ENDPOINTS =====
 
     @GetMapping("/users")
-    public ResponseEntity<List<UserDto>> getAllUsers() {
-        return ResponseEntity.ok(adminService.getAllActiveUsers());
+    @PreAuthorize("hasAuthority('ADMIN')")
+    public ResponseEntity<List<SystemAccountDto>> getAllUsers() {
+        return ResponseEntity.ok(adminService.getAllActiveUsers().stream()
+                .map(AdminController::toSystemAccountDto).toList());
     }
 
     @GetMapping("/users/{id}")
-    public ResponseEntity<UserDto> getUserById(@PathVariable Long id) {
-        return ResponseEntity.ok(adminService.getUserById(id));
+    @PreAuthorize("hasAuthority('ADMIN')")
+    public ResponseEntity<SystemAccountDto> getUserById(@PathVariable Long id) {
+        return ResponseEntity.ok(toSystemAccountDto(adminService.getUserById(id)));
     }
 
     @PostMapping("/users")
     @Transactional
     @PreAuthorize("hasAuthority('ADMIN')")
-    public ResponseEntity<UserDto> createUser(@Valid @RequestBody CreateUserRequest request) {
+    public ResponseEntity<SystemAccountDto> createUser(@Valid @RequestBody CreateUserRequest request) {
         UserDto created = adminService.createUser(request);
         auditAdminAccountChange("ADMIN_USER_CREATED", created.getId(),
                 "Created account with role " + created.getRole());
-        return ResponseEntity.status(HttpStatus.CREATED).body(created);
+        return ResponseEntity.status(HttpStatus.CREATED).body(toSystemAccountDto(created));
     }
 
     @PutMapping("/users/{id}")
     @Transactional
     @PreAuthorize("hasAuthority('ADMIN')")
-    public ResponseEntity<UserDto> updateUser(@PathVariable Long id, @Valid @RequestBody UpdateUserRequest request) {
+    public ResponseEntity<SystemAccountDto> updateUser(@PathVariable Long id, @Valid @RequestBody UpdateUserRequest request) {
         if (id.equals(currentAdminId())) {
             throw new IllegalArgumentException("Administrators cannot change their own account role here");
         }
@@ -110,13 +113,12 @@ public class AdminController {
             changedFields.add("role " + before.getRole() + " -> " + updated.getRole());
         }
         if (!Objects.equals(before.getEmail(), updated.getEmail())) changedFields.add("email");
-        if (!Objects.equals(before.getPhone(), updated.getPhone())) changedFields.add("phone");
         if (request.getPassword() != null && !request.getPassword().isBlank()) changedFields.add("password");
         if (!changedFields.isEmpty()) {
             auditAdminAccountChange("ADMIN_USER_UPDATED", id,
                     "Updated account fields: " + String.join(", ", changedFields));
         }
-        return ResponseEntity.ok(updated);
+        return ResponseEntity.ok(toSystemAccountDto(updated));
     }
 
     private Long currentAdminId() {
@@ -168,13 +170,21 @@ public class AdminController {
     }
 
     @GetMapping("/deleted-users")
-    public ResponseEntity<List<UserDto>> getDeletedUsers() {
-        return ResponseEntity.ok(adminService.getSoftDeletedUsers());
+    @PreAuthorize("hasAuthority('ADMIN')")
+    public ResponseEntity<List<SystemAccountDto>> getDeletedUsers() {
+        return ResponseEntity.ok(adminService.getSoftDeletedUsers().stream()
+                .map(AdminController::toSystemAccountDto).toList());
+    }
+
+    private static SystemAccountDto toSystemAccountDto(UserDto user) {
+        return new SystemAccountDto(user.getId(), user.getUsername(), user.getEmail(),
+                user.isEmailVerified(), user.getRole(), user.isActive());
     }
 
     // ===== STUDENT MANAGEMENT ENDPOINTS =====
 
     @GetMapping("/students")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<org.springframework.data.domain.Page<AdminStudentDto>> getAllStudents(
             @org.springframework.data.web.PageableDefault(size = 25, sort = "id") org.springframework.data.domain.Pageable pageable,
             @RequestParam(required = false, defaultValue = "") String q,
@@ -183,17 +193,20 @@ public class AdminController {
     }
 
     @GetMapping("/students/{id}")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<AdminStudentDto> getStudentById(@PathVariable Long id) {
         return ResponseEntity.ok(adminService.getStudentById(id));
     }
 
     @GetMapping("/students/{id}/programs")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<List<com.sis.dto.StudentProgramLifecycleDto>> getStudentProgramLifecycles(
             @PathVariable Long id) {
         return ResponseEntity.ok(adminService.getStudentProgramLifecycles(id));
     }
 
     @GetMapping("/students/{studentId}/programs/{programEnrollmentId}/progression-recommendation")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<ProgressionRecommendationDto> getProgressionRecommendation(
             @PathVariable Long studentId,
             @PathVariable Long programEnrollmentId) {
@@ -220,12 +233,14 @@ public class AdminController {
     }
 
     @GetMapping("/students/{id}/status-history")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<List<com.sis.dto.StudentStatusHistoryDto>> getStudentStatusHistory(
             @PathVariable Long id) {
         return ResponseEntity.ok(adminService.getStudentStatusHistory(id));
     }
 
     @GetMapping("/students/{id}/transfer-options")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<com.sis.dto.StudentTransferOptionsDto> getStudentTransferOptions(@PathVariable Long id) {
         return ResponseEntity.ok(adminService.getStudentTransferOptions(id));
     }
@@ -280,6 +295,7 @@ public class AdminController {
     }
 
     @GetMapping("/students/{id}/cgpa")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<StudentCGPADto> getStudentCGPA(@PathVariable Long id) {
         AdminStudentDto student = adminService.getStudentById(id);
         StudentCGPADto dto = new StudentCGPADto();
@@ -315,12 +331,14 @@ public class AdminController {
     // ===== TEACHER MANAGEMENT ENDPOINTS =====
 
     @GetMapping("/teachers")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<org.springframework.data.domain.Page<AdminTeacherDto>> getAllTeachers(
             @org.springframework.data.web.PageableDefault(size = 25, sort = "id") org.springframework.data.domain.Pageable pageable) {
         return ResponseEntity.ok(adminService.getAllTeachers(pageable));
     }
 
     @GetMapping("/teachers/{id}")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<AdminTeacherDto> getTeacherById(@PathVariable Long id) {
         return ResponseEntity.ok(adminService.getTeacherById(id));
     }
@@ -382,11 +400,13 @@ public class AdminController {
     // ===== STATISTICS AND REPORTING ENDPOINTS =====
 
     @GetMapping("/statistics")
+    @PreAuthorize("denyAll()")
     public ResponseEntity<AdminStatisticsDto> getStatistics() {
         return ResponseEntity.ok(adminService.getStatistics());
     }
 
     @GetMapping("/dashboard")
+    @PreAuthorize("denyAll()")
     public ResponseEntity<AdminDashboardOverviewDto> getDashboardOverview() {
         AdminStatisticsDto stats = adminService.getStatistics();
         List<AdminFeeDto> fees = schoolService.getAllFees();
@@ -411,6 +431,7 @@ public class AdminController {
     }
 
     @GetMapping("/attendance")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<List<AttendanceDto>> getAttendanceRecords() {
         return ResponseEntity.ok(attendanceService.getAllAttendance().stream()
                 .map(schoolService::toAttendanceDto)
@@ -431,12 +452,13 @@ public class AdminController {
     }
 
     @GetMapping("/grades")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<List<AdminGradeDto>> getGrades() {
         return ResponseEntity.ok(schoolService.getAllGradeDtos());
     }
 
     @PostMapping("/grades/import")
-    @PreAuthorize("hasAnyAuthority('HOD','PERM_GRADE_APPROVAL','PERM_GRADE_APPROVAL_MANAGE')")
+    @PreAuthorize("@permissionSecurity.canReviewGradeApprovals()")
     public ResponseEntity<AdminGradeDto> importGrade(@Valid @RequestBody AdminGradeImportRequest request) {
         String importedBy = SecurityContextHolder.getContext().getAuthentication().getName();
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -444,7 +466,7 @@ public class AdminController {
     }
 
     @PostMapping("/grades/import-file")
-    @PreAuthorize("hasAnyAuthority('HOD','PERM_GRADE_APPROVAL','PERM_GRADE_APPROVAL_MANAGE')")
+    @PreAuthorize("@permissionSecurity.canReviewGradeApprovals()")
     public ResponseEntity<List<AdminGradeDto>> importGradesFile(@RequestParam("file") MultipartFile file) {
         String importedBy = SecurityContextHolder.getContext().getAuthentication().getName();
         List<AdminGradeDto> imported = gradeImportService.importGrades(file, importedBy);
@@ -461,6 +483,7 @@ public class AdminController {
     // ===== COURSE MANAGEMENT ENDPOINTS =====
 
     @GetMapping("/course-categories")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<List<CourseCategoryDto>> getCourseCategories() {
         return ResponseEntity.ok(schoolService.listCourseCategories());
     }
@@ -492,6 +515,7 @@ public class AdminController {
     }
 
     @GetMapping("/courses")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<org.springframework.data.domain.Page<AdminCourseDto>> getAllCourses(
             @org.springframework.data.web.PageableDefault(size = 25, sort = "id") org.springframework.data.domain.Pageable pageable) {
         return ResponseEntity.ok(schoolService.listCourseDtos(pageable));
@@ -516,6 +540,7 @@ public class AdminController {
     }
 
     @GetMapping("/course-units")
+    @PreAuthorize("hasAuthority('ACADEMIC_REGISTRAR')")
     public ResponseEntity<List<CourseUnitDto>> getCourseUnits() {
         return ResponseEntity.ok(schoolService.listCourseUnits());
     }

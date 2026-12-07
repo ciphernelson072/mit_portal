@@ -686,6 +686,10 @@ body {
   display: block;
 }
 
+body.admin-dashboard [hidden] {
+  display: none !important;
+}
+
 /* ===== DASHBOARD STATS ===== */
 .stats-grid {
   display: grid;

@@ -221,7 +221,6 @@ public class AdminService {
         User user = new User(normalizedUsername, passwordEncoder.encode(request.getPassword()), request.getRole());
         user.setEmail(normalizedEmail);
         user.setEmailVerified(false);
-        user.setPhone(request.getPhone());
         user.setIsActive(true);
         user.setPasswordChangeRequired(request.getRole() == Role.STUDENT);
         User savedUser = userRepository.save(user);
@@ -253,8 +252,6 @@ public class AdminService {
                 requestEmailVerification(user, normalizedEmail);
             }
         }
-        user.setPhone(request.getPhone());
-
         boolean credentialsChanged = false;
 
         if (request.getPassword() != null && !request.getPassword().isBlank()) {

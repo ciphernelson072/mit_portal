@@ -11,6 +11,7 @@ import com.sis.repository.PermissionRepository;
 import com.sis.repository.RolePermissionRepository;
 import com.sis.repository.UserRepository;
 import com.sis.security.PermissionAuthorityPolicy;
+import com.sis.security.RolePermissionPolicy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,6 +38,9 @@ public class PermissionService {
         if (PermissionAuthorityPolicy.isReservedRoleAuthority(code)) {
             throw new IllegalArgumentException("Permission code cannot shadow a built-in role authority.");
         }
+        if (!PermissionCatalogInitializer.isStandardPermissionCode(code)) {
+            throw new IllegalArgumentException("Permission code is not in the approved permission catalog.");
+        }
         Permission permission = new Permission();
         permission.setCode(code);
         permission.setDescription(request.getDescription());
@@ -52,10 +56,18 @@ public class PermissionService {
         if (request.getRole() == Role.ADMIN) {
             throw new IllegalArgumentException("The System Admin role cannot receive delegated permissions.");
         }
+        Permission permission = permissions.findById(request.getPermissionId())
+                .orElseThrow(() -> new IllegalArgumentException("Permission not found"));
+        if (!Boolean.TRUE.equals(permission.getActive())) {
+            throw new IllegalArgumentException("Inactive permissions cannot be assigned.");
+        }
+        if (!RolePermissionPolicy.canReceive(request.getRole(), permission.getCode())) {
+            throw new IllegalArgumentException("This permission is not approved for the selected role.");
+        }
         if (rolePermissions.existsByRoleAndPermissionId(request.getRole(), request.getPermissionId())) throw new IllegalStateException("Permission is already assigned to this role");
         RolePermission assignment = new RolePermission();
         assignment.setRole(request.getRole());
-        assignment.setPermission(permissions.findById(request.getPermissionId()).orElseThrow(() -> new IllegalArgumentException("Permission not found")));
+        assignment.setPermission(permission);
         RolePermission saved = rolePermissions.save(assignment);
         audit(assignedBy, "ROLE_PERMISSION_ASSIGNED",
                 request.getRole().name() + " granted " + saved.getPermission().getCode());

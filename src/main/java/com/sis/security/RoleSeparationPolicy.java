@@ -11,12 +11,12 @@ public final class RoleSeparationPolicy {
 
     public static boolean conflictsWithAdmin(Role primaryRole, Collection<Role> activeRoles) {
         boolean hasAdminRole = primaryRole == Role.ADMIN || activeRoles.contains(Role.ADMIN);
-        boolean hasDecisionRole = isDecisionRole(primaryRole)
-                || activeRoles.stream().anyMatch(RoleSeparationPolicy::isDecisionRole);
-        return hasAdminRole && hasDecisionRole;
+        boolean hasOtherRole = isOtherRole(primaryRole)
+                || activeRoles.stream().anyMatch(RoleSeparationPolicy::isOtherRole);
+        return hasAdminRole && hasOtherRole;
     }
 
-    private static boolean isDecisionRole(Role role) {
-        return role != null && role != Role.ADMIN && role != Role.STUDENT;
+    private static boolean isOtherRole(Role role) {
+        return role != null && role != Role.ADMIN;
     }
 }

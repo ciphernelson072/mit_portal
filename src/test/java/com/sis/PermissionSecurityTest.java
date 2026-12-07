@@ -92,7 +92,7 @@ class PermissionSecurityTest {
     void academicAndExamOfficersCanApproveOrPublishOnlyTheirAssignedDecisions() {
         for (String authority : List.of(
                 "PERM_HR_MANAGE", "PERM_REPORTS_APPROVE", "PERM_GRADE_APPROVAL_MANAGE",
-                "PERM_EXAM_RESULT_PUBLISH", "TEACHER", "ADMIN")) {
+                "PERM_EXAM_RESULTS_PUBLISH", "TEACHER", "ADMIN")) {
             SecurityContextHolder.getContext().setAuthentication(authentication(authority));
             assertFalse(permissionSecurity.canApproveStudentReports(), authority);
             assertFalse(permissionSecurity.canPublishExamResults(), authority);
@@ -116,7 +116,9 @@ class PermissionSecurityTest {
         assertFalse(permissionSecurity.canManageEmailCampaigns());
 
         SecurityContextHolder.getContext().setAuthentication(authentication("ADMIN"));
-        assertTrue(permissionSecurity.canManageEmailCampaigns());
+        assertFalse(permissionSecurity.canManageEmailCampaigns());
+        assertFalse(permissionSecurity.canManageServiceRequests());
+        assertFalse(permissionSecurity.canManageHumanResources());
     }
 
     @Test
@@ -129,9 +131,9 @@ class PermissionSecurityTest {
     }
 
     @Test
-    void portalSettingsPermissionIsDistinctFromAdminRole() {
+    void portalSettingsAreLimitedToTheSystemAdministrator() {
         SecurityContextHolder.getContext().setAuthentication(authentication("PERM_PORTAL_SETTINGS_MANAGE"));
-        assertTrue(permissionSecurity.canManagePortalSettings());
+        assertFalse(permissionSecurity.canManagePortalSettings());
         assertFalse(permissionSecurity.canManageRolePermissions());
 
         SecurityContextHolder.getContext().setAuthentication(authentication("TEACHER"));
@@ -140,6 +142,7 @@ class PermissionSecurityTest {
 
         SecurityContextHolder.getContext().setAuthentication(authentication("ADMIN"));
         assertTrue(permissionSecurity.canManageRolePermissions());
+        assertTrue(permissionSecurity.canManagePortalSettings());
     }
 
     @Test
