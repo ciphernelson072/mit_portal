@@ -21,8 +21,11 @@ production service ID. Do not enable it until a dedicated staging service and
 its own deploy hook are configured.
 
 The production Deploy Hook was visible in a dashboard snapshot and has been
-rotated. The old hook secret was removed from the `render-test` environment;
-configure only a dedicated staging hook there after staging is provisioned.
+rotated. GitHub required account reauthentication before it would remove or
+replace the now-invalid `RENDER_DEPLOY_HOOK_URL` secret in `render-test`.
+Automated deployment is paused, so the stale secret is not consumed. Complete
+GitHub reauthentication to remove it, then configure only a dedicated staging
+hook after staging is provisioned.
 
 ## Latest test deployment (7 December 2026)
 
