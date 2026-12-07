@@ -837,11 +837,17 @@ test.describe('responsive portal surfaces', () => {
           await expect(page.locator('.sidebar-nav')).toBeVisible();
           await expect(page.locator('.sidebar-nav .nav-item').filter({ hasText: 'Students' })).toBeVisible();
           await page.locator('[data-sidebar-backdrop]').click();
+          await expect.poll(() => page.locator('.sidebar').evaluate(element => (
+            element.getBoundingClientRect().right
+          ))).toBeLessThanOrEqual(0);
         }
         if (viewport.width <= 480 && role.url === '/teacher-dashboard.html') {
           await page.locator('[data-sidebar-toggle]').click();
           await expect(page.locator('.sidebar-footer .btn-logout')).toBeVisible();
           await page.locator('[data-sidebar-backdrop]').click();
+          await expect.poll(() => page.locator('.sidebar').evaluate(element => (
+            element.getBoundingClientRect().right
+          ))).toBeLessThanOrEqual(0);
         }
 
         const overlaps = await page.evaluate(pairs => pairs.map(([leftSelector, rightSelector]) => {
@@ -2088,7 +2094,13 @@ test('admin dashboard pending actions link to decision queues and support admiss
   await routeApiWithCsrf(page, async route => {
     const request = route.request();
     const url = new URL(request.url());
-    if (url.pathname === '/api/admin/grades/pending') {
+    if (url.pathname === '/api/auth/authorities') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(['PERM_GRADE_APPROVAL', 'PERM_ADMISSIONS_REVIEW']),
+      });
+    } else if (url.pathname === '/api/admin/grades/pending') {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([
         { id: 51, status: 'PENDING', studentName: 'Test Student', courseName: 'Biology' },
       ]) });

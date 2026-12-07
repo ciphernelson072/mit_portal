@@ -17,7 +17,9 @@ test('admin dashboard cards and modules fit their content', async ({ page }) => 
     const url = new URL(request.url());
     const pathname = url.pathname;
     let body = [];
-    if (pathname === '/api/admin/grades/pending') {
+    if (pathname === '/api/auth/authorities') {
+      body = ['PERM_GRADE_APPROVAL'];
+    } else if (pathname === '/api/admin/grades/pending') {
       body = [{
         id: 11,
         courseCode: 'BIO101',
