@@ -1,6 +1,6 @@
 # Integration Status and Remaining Work
 
-Last reviewed: 20 November 2026
+Last reviewed: 7 December 2026
 
 This inventory compares the portal UI, Spring API/services, and external
 systems. “Implemented” means the code path exists; it does not mean a live
@@ -8,11 +8,14 @@ provider or production environment has been configured or accepted. Integrations
 that depend on institutional scope are explicitly marked as decisions rather
 than assumed requirements.
 
-The current image is commit `682553db36256d08a93362e22b069776c8c2a096`,
-deployed to the Render Free test service on 20 November 2026. GitHub Actions
-run `44744430275` passed and health/readiness plus public login/admissions
-routes were verified. These checks do not establish authenticated role
-workflows, inbox delivery, or acceptance against an existing target database.
+The current Render test image is commit
+`f3e17cedc1e8f6cad8f8777969eb2313206fa289`, deployed automatically on
+7 December 2026 after GitHub Actions run
+[176](https://github.com/ciphernelson072/mit_portal/actions/runs/47832592553)
+passed verification and image publication. The exact Render deployment became
+Live and the readiness endpoint reported `UP`. This confirms the controlled
+test release path; it does not establish authenticated role workflows, inbox
+delivery, or acceptance against an approved institutional database.
 
 ## Confirmed integration work
 
@@ -48,7 +51,7 @@ workflows, inbox delivery, or acceptance against an existing target database.
 | File storage | UI uploads and downloads through portal endpoints. | Application file service writes to the configured filesystem upload directory. Production startup now declares `FILE_STORAGE_ADAPTER=filesystem` and rejects unsupported adapter values. No S3/object-storage client or shared-storage adapter was found. | **Local filesystem implementation guarded for single-instance use.** Provision persistent storage and test permissions/capacity/backups. Shared object storage or shared filesystem remains required before multiple instances. |
 | Rate limiting | Login and public admissions requests reach the application filter. | `RateLimitFilter` stores buckets in process memory. Production startup now rejects replica counts other than 1 and non-memory rate-limit stores. Blocked requests increment `sis.ratelimit.blocked`. | **Single-instance guard implemented.** The deployment remains formally limited to one instance until a shared store/gateway policy is implemented and proxy/spoofed-header behavior is verified across instances. |
 | Browser UI to backend/database | Student, teacher, and admin result screens call the matching APIs; server enforcement covers course assignment, review permission, current-version approval, and publication. | Historical source validation on 7 November 2026 passed 394 Java tests, 12 frontend unit tests, JavaScript validation for 30 files, and all 88 isolated Playwright tests. Fresh disposable MySQL 8.0 and local TiDB v8.5.0 schemas each applied Flyway V1-V49 and passed Hibernate schema validation. See [historical validation results](./VALIDATION_RESULTS_2026-11-07.md). | **The 20 November release CI run passed; broader target acceptance remains.** Browser E2E used isolated H2, not MySQL/TiDB. Synthetic authenticated end-to-end target-database workflows for payments, reports/PDF, files, and notifications remain required on the intended production topology. The TiDB check used single-node in-memory UniStore and does not establish distributed-cluster durability or performance. |
-| CI/CD deployment | GitHub Actions runs verification and publishes the Docker image for configured release branches; Render deploys the published `latest` image. | The Render Free test service deployment of commit `9c212d4` was verified on 10 November 2026 after CI passed. The repository also contains paid and Free Render Blueprint templates. | **Test release path verified; production release controls remain open.** Verify protected environments/approvals, secret injection, migration gates, artifact provenance, health checks, and rollback/roll-forward procedures before production. See [Render deployment](./RENDER_DEPLOYMENT.md). |
+| CI/CD deployment | GitHub Actions runs backend, migration, frontend, and browser verification, publishes an immutable commit-tagged Docker image, then triggers Render and polls the exact deployment before checking readiness. | Run 176 on 7 December 2026 passed and automatically deployed commit `f3e17cedc1e8f6cad8f8777969eb2313206fa289` to the controlled Render test service. The `render-test` environment is limited to `main`; its deployment hook and read-only status API key are stored as GitHub environment secrets. | **Controlled test release path verified end to end.** Production/campus deployment still needs an approved target, protected release policy, database migration and recovery plan, operational owner, and rollback/roll-forward acceptance. See [Render deployment](./RENDER_DEPLOYMENT.md). |
 
 ## Optional integrations: decide whether they are in launch scope
 

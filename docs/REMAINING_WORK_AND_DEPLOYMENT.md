@@ -13,23 +13,23 @@ The role-by-role cross-workflow findings are recorded in
 ## Current release update (7 December 2026)
 
 Render deployment
-[`dep-dcbb1butlv9c73f3c16g`](https://dashboard.render.com/web/srv-dbgdds6tlv9c73dveld0/deploys/dep-dcbb1butlv9c73f3c16g)
-is Live on the verified image for commit
-`895d975d143de4b20b89cf8fd5a97f68e4be0b36`; its source digest is
-`sha256:fdedf0789f015e4c82b29e480041777c7e08c900ab5fb9edf62cd3cba04f849a`.
-The readiness endpoint returned `UP`. GitHub Actions run
-[175](https://github.com/ciphernelson072/mit_portal/actions/runs/47803662797)
-passed verification and image publication. The deploy job initially failed
-because `render-test` had no Render settings; the image was deployed manually.
+[`dep-dcbbhkuk1f9s739ssed0`](https://dashboard.render.com/web/srv-dbgdds6tlv9c73dveld0/deploys/dep-dcbbhkuk1f9s739ssed0)
+is Live on the immutable image
+`docker.io/ciphernelson/mit-portal:sha-f3e17cedc1e8f6cad8f8777969eb2313206fa289`
+for commit `f3e17cedc1e8f6cad8f8777969eb2313206fa289`. GitHub Actions run
+[176](https://github.com/ciphernelson072/mit_portal/actions/runs/47832592553)
+passed backend, MySQL migration, frontend, browser E2E, and image-publication
+checks, then automatically triggered this Render deployment. The exact
+deployment reached Live and `/actuator/health/readiness` returned `UP` in CI;
+an independent readiness probe also returned `{"status":"UP"}`.
 
 The `render-test` GitHub environment is now configured with the required
 secrets and service variables and restricted to the `main` branch. Its Render
 API key can read deployment information but cannot trigger deployments; the
-existing deploy hook is used for that purpose. The next qualifying `main` push
-will verify the automated trigger, deployment-status poll, and readiness
-probe. The Render project environment is labeled `Production`, but the service
-continues to be treated as an isolated test deployment, not as approved for
-real campus or student data.
+existing deploy hook is used for that purpose. This verifies automated release
+to the controlled test service only. The Render project environment is labeled
+`Production`, but that label is not production-readiness approval; keep real
+campus and student data out of this service.
 
 ## Current test deployment status (2 December 2026)
 
@@ -487,10 +487,11 @@ The Render Free test image is already deployed. These gates remain
 prerequisites for a production service or campus-user pilot; they are not
 evidence that the current test deployment is production-ready.
 
-- [x] The reviewed release commit
-  `4a3f1c1b63ab664704268e61774b15d9ac76a501` is on `origin/main`; GitHub
-  Actions run 141 passed and Render deployed its immutable image tag above.
-  Future source pushes alone are not deployment evidence.
+- [x] The controlled test release commit
+  `f3e17cedc1e8f6cad8f8777969eb2313206fa289` is on `origin/main`; GitHub
+  Actions run 176 passed its verification gates, published the immutable
+  image, deployed it to Render, and verified readiness. This proves the test
+  release path, not production or campus readiness.
 - [ ] Before any future deployment, confirm the intended source/image, CI
   result, database backup, migration compatibility, operator, and rollback
   owner. Do not force-push or replace the active Render image without review.
@@ -760,9 +761,9 @@ decisions are maintained in [INTEGRATION_GAPS.md](./INTEGRATION_GAPS.md).
 
 ## Stop/go decision
 
-The Render Blueprint is suitable for a controlled test deployment after
-Phase 0 is complete. It is **not ready for real institutional data** until the
-database adoption and backup/restore plans, production secrets and access
-boundaries, operational monitoring, file durability, and required integrations
-have been verified in the actual target environment and the release owner has
-approved the evidence.
+The active Render service is deployed for controlled test use; this does not
+complete the remaining Phase 0 prerequisites or authorize a campus pilot. It
+is **not ready for real institutional data** until the database adoption and
+backup/restore plans, production secrets and access boundaries, operational
+monitoring, file durability, and required integrations have been verified in
+the actual target environment and the release owner has approved the evidence.
