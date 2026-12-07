@@ -97,21 +97,37 @@ test('teacher can view their own and assigned student photos, export scoped CSVs
   expect((await gradesDownload).suggestedFilename()).toBe('teacher-grades-CSC201.csv');
 });
 
-test('admin can download JSON and dataset-separated CSV exports', async ({ page }) => {
+test('System Administrator cannot download business data exports', async ({ page }) => {
   await setRoleHint(page, 'synthetic-admin', 'ADMIN');
   await serveProtectedWorkspace(page, 'admin-dashboard.html');
+  const businessApiRequests = [];
   await routeApiWithCsrf(page, async route => {
     const url = new URL(route.request().url());
-    let body = [];
-    if (url.pathname === '/api/admin/statistics') body = { totalStudents: 1, totalTeachers: 1 };
-    else if (url.pathname === '/api/admin/users') body = [{ id: 1, username: 'admin', role: 'ADMIN' }];
-    else if (['/api/admin/students', '/api/admin/teachers', '/api/admin/courses'].includes(url.pathname)) {
-      const resource = url.pathname.split('/').pop();
-      body = { content: [{ id: 7, name: `sample-${resource}` }], totalPages: 1 };
-    } else if (url.pathname === '/api/admin/grades') body = [{ id: 11, gradeValue: 'A' }];
-    else if (url.pathname === '/api/admin/fees') body = [{ id: 21, amount: 100 }];
-    else if (url.pathname === '/api/portal/admin/audit') body = [{ id: 31, action: 'TEST' }];
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+    const systemResponses = {
+      '/api/auth/authorities': ['ADMIN'],
+      '/api/auth/role-assignments': [],
+      '/api/v1/health': { status: 'ok' },
+      '/api/admin/users': [{ id: 1, username: 'admin', role: 'ADMIN' }],
+      '/api/admin/system/status': {
+        database: { status: 'online' },
+        email: { status: 'configured' },
+        backup: { status: 'online' },
+        uploadBackup: { status: 'online' },
+      },
+      '/api/admin/system/email-deliveries': [],
+      '/api/portal/admin/audit': [],
+    };
+    if (Object.prototype.hasOwnProperty.call(systemResponses, url.pathname)) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(systemResponses[url.pathname]),
+      });
+      return;
+    }
+
+    businessApiRequests.push(url.pathname);
+    await route.fulfill({ status: 403, contentType: 'application/json', body: '{}' });
   });
 
   await page.goto('/admin-dashboard.html');
@@ -121,11 +137,7 @@ test('admin can download JSON and dataset-separated CSV exports', async ({ page 
   }
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.locator('.nav-item').filter({ hasText: 'Settings' }).click();
-  const jsonDownload = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Download Admin Data Export' }).click();
-  expect((await jsonDownload).suggestedFilename()).toBe('portal-admin-data-export.json');
-  await expect(page.locator('#adminCsvExports')).toBeVisible();
-  const csvDownload = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Students CSV' }).click();
-  expect((await csvDownload).suggestedFilename()).toBe('portal-students.csv');
+  await expect(page.getByRole('button', { name: 'Download Admin Data Export' })).toBeHidden();
+  await expect(page.locator('#adminCsvExports')).toBeHidden();
+  expect(businessApiRequests).toEqual([]);
 });

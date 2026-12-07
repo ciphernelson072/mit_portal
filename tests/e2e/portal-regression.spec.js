@@ -863,10 +863,6 @@ test.describe('responsive portal surfaces', () => {
   });
 
   test('Operations home and logout destinations follow the authenticated role', async ({ page }) => {
-    await login(page, 'admin', 'admin123', true);
-    await page.goto('/operations.html');
-    await expect(page).toHaveURL(/unauthorized\.html\?reason=role/);
-
     const roleCases = [
       { username: 'teacher1', password: 'teacher123', adminLogin: true, role: 'TEACHER', dashboard: 'teacher-dashboard.html', loginPage: 'admin-login.html' },
       { username: 'student1', password: 'student123', adminLogin: false, role: 'STUDENT', dashboard: 'dashboard.html', loginPage: 'index.html' },
@@ -892,6 +888,10 @@ test.describe('responsive portal surfaces', () => {
       await page.waitForLoadState('domcontentloaded');
       expect(await page.evaluate(() => localStorage.getItem('mitRole'))).toBeNull();
     }
+
+    await login(page, 'admin', 'admin123', true);
+    await page.goto('/operations.html');
+    await expect(page).toHaveURL(/unauthorized\.html\?reason=role/);
   });
 
   test('Operations does not trust a forged localStorage administrator role', async ({ page }) => {
@@ -1160,7 +1160,7 @@ test.describe('responsive portal surfaces', () => {
       body: JSON.stringify(['TEACHER']),
     }));
     await page.goto('/operations.html');
-    await page.locator('#domainFilter').selectOption({ label: 'Research and theses' });
+    await expect(page.locator('#domainFilter option').filter({ hasText: 'Research and theses' })).toHaveCount(0);
     await expect(page.locator('.endpoint').filter({ hasText: 'Pending theses' })).toHaveCount(0);
   });
 
@@ -1848,6 +1848,12 @@ test('System Administrator dashboard never loads admission or grade decision que
           uploadBackup: { status: 'online' },
         }),
       });
+    } else if (pathname === '/api/auth/authorities') {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '["ADMIN"]' });
+    } else if (pathname === '/api/auth/role-assignments') {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    } else if (pathname === '/api/v1/health') {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '{"status":"ok"}' });
     } else if (pathname === '/api/admin/users' || pathname === '/api/admin/system/email-deliveries'
         || pathname === '/api/portal/admin/audit') {
       await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });

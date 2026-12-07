@@ -54,7 +54,8 @@ test('admin navigation collapses to a rail and expands as an overlay until pinne
   await expect(page.locator('body')).not.toHaveClass(/role-nav-pinned/);
   await expect(main).toHaveCSS('margin-left', '72px');
 
-  await sidebar.locator('.nav-item[data-module="students"]').click();
+  await expect(sidebar.locator('.nav-item[data-module="students"]')).toBeHidden();
+  await sidebar.locator('.nav-item[data-module="dashboard"]').click();
   await expect(sidebar).toHaveClass(/is-preview-dismissed/);
   await expect(sidebar).toHaveCSS('width', '72px');
   await expect(header).toHaveCSS('position', 'sticky');

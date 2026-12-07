@@ -19,6 +19,10 @@ test('system administrator dashboard is limited to system modules and data', asy
     let body = [];
     if (pathname === '/api/auth/authorities') {
       body = ['ADMIN'];
+    } else if (pathname === '/api/auth/role-assignments') {
+      body = [];
+    } else if (pathname === '/api/v1/health') {
+      body = { status: 'ok' };
     } else if (pathname === '/api/admin/users') {
       body = [{ id: 1, username: 'admin', role: 'ADMIN', isActive: true }];
     } else if (pathname === '/api/admin/system/status') {
