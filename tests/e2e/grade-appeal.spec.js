@@ -225,54 +225,20 @@ test('teacher can send an optional written consultation response safely', async 
   expect(appeal.teacherResponse).toBe('Assessment records were checked.');
 });
 
-test('administrator consults the teacher, records the decision, and keeps content escaped', async ({ page }) => {
-  const appeal = {
-    id: 3,
-    studentName: '<img src=x onerror=alert(1)>',
-    registrationNumber: 'MIT-001',
-    courseCode: 'CSC201',
-    courseName: 'Data Structures',
-    reason: '<script>alert(1)</script>Please verify the assessment total.',
-    status: 'OPEN',
-  };
+test('System Administrator cannot view or decide grade appeals', async ({ page }) => {
+  const appealRequests = [];
   await page.addInitScript(() => {
     localStorage.setItem('mitRole', 'ADMIN');
-    localStorage.setItem('mitUsername', 'appeal-admin');
+    localStorage.setItem('mitUsername', 'admin');
   });
   await serveStaticApp(page, async route => {
     const url = new URL(route.request().url());
-    if (url.pathname.startsWith('/api/admin/grade-appeals/') && route.request().method() === 'POST') {
-      if (url.pathname.endsWith('/teacher-consultation')) appeal.status = 'TEACHER_REVIEW';
-      if (url.pathname.endsWith('/confirm-teacher-consultation')) {
-        appeal.status = 'READY_FOR_DECISION';
-        appeal.teacherConsultedAt = '2026-11-10T12:00:00';
-      }
-      if (url.pathname.endsWith('/decision')) {
-        const request = route.request().postDataJSON();
-        appeal.status = request.decision;
-        appeal.decisionNote = request.note;
-      }
-      return { payload: appeal };
-    }
-    if (url.pathname === '/api/admin/grade-appeals') return { payload: [appeal] };
+    if (url.pathname.includes('/grade-appeals')) appealRequests.push(url.pathname);
     return { payload: [] };
   });
 
   await page.goto('/admin-dashboard.html');
-  await page.locator('[data-module="grades"]').click();
-  await expect(page.locator('#gradesModule #adminGradeAppealList')).toHaveCount(1);
-  await expect(page.locator('#adminGradeAppealList')).toContainText('OPEN');
-  await expect(page.locator('#adminGradeAppealList img, #adminGradeAppealList script')).toHaveCount(0);
-  await expect(page.locator('#adminGradeAppealList')).toContainText('<img src=x onerror=alert(1)>');
-  await expect(page.locator('#adminGradeAppealList')).toContainText('<script>alert(1)</script>');
-  await page.getByRole('button', { name: 'Request teacher consultation' }).click();
-  await expect.poll(() => appeal.status).toBe('TEACHER_REVIEW');
-  await page.once('dialog', dialog => dialog.accept());
-  await page.getByRole('button', { name: 'Confirm consulted; no written response' }).click();
-  await expect(page.locator('#adminGradeAppealList')).toContainText('READY_FOR_DECISION');
-  await page.once('dialog', dialog => dialog.accept('Separate correction authorization required.'));
-  await page.getByRole('button', { name: 'Approve appeal' }).click();
-  await expect(page.locator('#gradeAppealAdminStatus')).toContainText('separate authorization');
-  await expect(page.locator('#adminGradeAppealList')).toContainText('APPROVED');
-  expect(appeal.decisionNote).toBe('Separate correction authorization required.');
+  await expect(page.locator('[data-module="grades"]')).toBeHidden();
+  await expect(page.locator('#gradesModule')).toBeHidden();
+  expect(appealRequests).toEqual([]);
 });

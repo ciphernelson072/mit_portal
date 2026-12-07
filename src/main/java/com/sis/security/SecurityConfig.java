@@ -248,6 +248,7 @@ public class SecurityConfig {
                                 "ADMIN", "TEACHER", "STUDENT", "ACADEMIC_REGISTRAR", "BURSAR", "HOD",
                                 "ADMISSIONS_OFFICER", "EXAMINATION_OFFICER",
                                 "MFA_ENROLLMENT", "PASSWORD_CHANGE_REQUIRED")
+                        .requestMatchers("/messages.html").hasAnyAuthority("STUDENT", "TEACHER")
                         .requestMatchers("/dashboard.html").access(hasExactAuthority("STUDENT"))
                         .requestMatchers("/academics.html", "/attendance.html", "/finance.html", "/campus-support.html", "/profile.html")
                         .access(hasExactAuthority("STUDENT"))

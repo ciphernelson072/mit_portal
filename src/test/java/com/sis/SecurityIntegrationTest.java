@@ -635,6 +635,7 @@ class SecurityIntegrationTest {
         assertPageDeniedFor("admin", "admin123", "/teacher-dashboard.html");
         assertPageDeniedFor("admin", "admin123", "/operations.html");
         assertPageDeniedFor("admin", "admin123", "/file-management.html");
+        assertPageDeniedFor("admin", "admin123", "/messages.html");
         assertPageDeniedFor("teacher1", "teacher123", "/announcements.html");
         assertPageDeniedFor("admin", "admin123", "/announcements.html");
     }
@@ -649,7 +650,12 @@ class SecurityIntegrationTest {
                 "/api/admin/statistics",
                 "/api/admin/dashboard",
                 "/api/admin/attendance",
+                "/api/admin/grade-appeals",
                 "/api/admin/email/recipients",
+                "/api/finance/payments/attempts/pending",
+                "/api/finance/payments/attempts/reconciliation",
+                "/api/reports/academic/7",
+                "/api/messages/received",
                 "/api/student/requests/admin",
                 "/api/files/admin/list")) {
             assertEquals(HttpStatus.FORBIDDEN,

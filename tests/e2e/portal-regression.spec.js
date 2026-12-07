@@ -126,11 +126,12 @@ test('admin password change returns to the staff login form', async ({ page }) =
 test.describe('responsive portal surfaces', () => {
   test.use({ viewport: { width: 390, height: 800 } });
 
-  test('admin dashboard and file management fit mobile viewport', async ({ page }) => {
+  test('System Administrator dashboard fits mobile and file management is denied', async ({ page }) => {
     await login(page, 'admin', 'admin123', true);
     await page.goto('/admin-dashboard.html');
     await expectNoHorizontalOverflow(page);
     await page.goto('/file-management.html');
+    await expect(page).toHaveURL(/unauthorized\.html\?reason=role/);
     await expectNoHorizontalOverflow(page);
   });
 
@@ -200,64 +201,21 @@ test.describe('responsive portal surfaces', () => {
     await expect(page.locator('#paymentAttemptsList')).toContainText('bank-transfer-reference-42');
   });
 
-  test('admin can confirm or reject queued payment attempts', async ({ page }) => {
+  test('System Administrator cannot access queued payment review', async ({ page }) => {
     await login(page, 'admin', 'admin123', true);
-    await page.setViewportSize({ width: 1280, height: 900 });
-    const pending = [
-      { id: 81, feeId: 42, studentId: 7, amount: 50000, paymentChannel: 'BANK_TRANSFER', providerReference: 'bank-ref-confirm-81', createdAt: '2026-10-02T08:30:00', status: 'PENDING' },
-      { id: 82, feeId: 43, studentId: 8, amount: 25000, paymentChannel: 'MTN_MOMO', providerReference: 'mtn-ref-reject-82', createdAt: '2026-10-02T09:00:00', status: 'PENDING' },
-    ];
-    const lateFlutterwave = [
-      { id: 83, feeId: 44, studentId: 9, amount: 35000, paymentChannel: 'FLUTTERWAVE', providerReference: 'late-flw-ref-83', providerTransactionId: '123456', reviewNote: 'Verified successful Flutterwave payment arrived after attempt closure. Finance review required.', createdAt: '2026-10-02T09:30:00', status: 'FAILED' },
-    ];
-    let rejectionPayload;
-    let reconciliationRequested = false;
-    await routeApiWithCsrf(page, async route => {
-      const request = route.request();
-      const url = new URL(request.url());
-      if (url.pathname === '/api/admin/fees') {
-        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([
-          { id: 42, amount: 50000, paid: false, dueDate: '2026-10-30', studentName: 'Test Student', studentUsername: 'student1' },
-        ]) });
-      } else if (url.pathname === '/api/finance/payments/attempts/pending') {
-        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(pending) });
-      } else if (url.pathname === '/api/finance/payments/attempts/reconciliation') {
-        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(lateFlutterwave) });
-      } else if (url.pathname.endsWith('/83/reconcile') && request.method() === 'POST') {
-        reconciliationRequested = true;
-        lateFlutterwave.splice(0, lateFlutterwave.length);
-        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 83, status: 'COMPLETED' }) });
-      } else if (url.pathname.endsWith('/81/confirm') && request.method() === 'POST') {
-        pending.splice(pending.findIndex(attempt => attempt.id === 81), 1);
-        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 81, status: 'COMPLETED' }) });
-      } else if (url.pathname.endsWith('/82/reject') && request.method() === 'POST') {
-        rejectionPayload = JSON.parse(request.postData());
-        pending.splice(pending.findIndex(attempt => attempt.id === 82), 1);
-        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 82, status: 'FAILED', reviewNote: rejectionPayload.reason }) });
-      } else {
-        await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
-      }
+    for (const endpoint of [
+      '/api/finance/payments/attempts/pending',
+      '/api/finance/payments/attempts/reconciliation',
+    ]) {
+      expect((await page.request.get(endpoint)).status(), endpoint).toBe(403);
+    }
+    const confirmation = await postWithCsrf(page, '/api/finance/payments/attempts/81/confirm', { data: {} });
+    expect(confirmation.status()).toBe(403);
+    const rejection = await postWithCsrf(page, '/api/finance/payments/attempts/82/reject', {
+      data: { reason: 'Unmatched payment reference' },
     });
-
-    await page.getByRole('link', { name: 'Finance' }).click();
-    await expect(page.locator('#paymentAttemptTable')).toContainText('bank-ref-confirm-81');
-    await expect(page.locator('#paymentAttemptTable')).toContainText('mtn-ref-reject-82');
-    await expect(page.locator('#flutterwaveReconciliationTable')).toContainText('late-flw-ref-83');
-    await expect(page.locator('#financeModule')).toContainText('No fee balance was changed automatically');
-    await expect(page.getByRole('button', { name: 'Mark Paid' })).toHaveCount(0);
-    page.once('dialog', dialog => dialog.accept());
-    await page.getByRole('row').filter({ hasText: 'bank-ref-confirm-81' }).getByRole('button', { name: 'Confirm verified' }).click();
-    await expect(page.locator('#paymentAttemptTable')).not.toContainText('bank-ref-confirm-81');
-
-    page.once('dialog', dialog => dialog.accept('Provider statement did not match'));
-    await page.getByRole('row').filter({ hasText: 'mtn-ref-reject-82' }).getByRole('button', { name: 'Reject' }).click();
-    await expect(page.locator('#paymentAttemptTable')).toContainText('No pending payment attempts');
-    expect(rejectionPayload).toEqual({ reason: 'Provider statement did not match' });
-
-    page.once('dialog', dialog => dialog.accept());
-    await page.getByRole('row').filter({ hasText: 'late-flw-ref-83' }).getByRole('button', { name: 'Re-verify & confirm' }).click();
-    await expect(page.locator('#flutterwaveReconciliationTable')).toContainText('No late Flutterwave payments need reconciliation');
-    expect(reconciliationRequested).toBe(true);
+    expect(rejection.status()).toBe(403);
+    await expect(page.locator('.sidebar-nav .nav-item[data-module="finance"]')).toBeHidden();
   });
 
   test('student notifications page renders real notification data', async ({ page }) => {
@@ -340,21 +298,24 @@ test.describe('responsive portal surfaces', () => {
     await expect(page.locator('#composeCard')).toBeHidden();
   });
 
-  test('teacher and admin can use messages and return to their own dashboard', async ({ page }) => {
-    for (const account of [
-      { username: 'teacher1', password: 'teacher123', dashboard: 'teacher-dashboard.html' },
-      { username: 'admin', password: 'admin123', dashboard: 'admin-dashboard.html' },
-    ]) {
-      await login(page, account.username, account.password, true);
-      await page.route('**/api/messages/**', route => route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: '[]',
-      }));
-      await page.goto('/messages.html');
-      await expect(page.locator('.header-actions a')).toHaveAttribute('href', account.dashboard);
-      await expect(page.getByRole('heading', { name: 'Messages', exact: true })).toBeVisible();
-    }
+  test('teacher can use messages and return to the teacher dashboard', async ({ page }) => {
+    await login(page, 'teacher1', 'teacher123', true);
+    await page.route('**/api/messages/**', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: '[]',
+    }));
+    await page.goto('/messages.html');
+    await expect(page.locator('.header-actions a')).toHaveAttribute('href', 'teacher-dashboard.html');
+    await expect(page.getByRole('heading', { name: 'Messages', exact: true })).toBeVisible();
+  });
+
+  test('System Administrator cannot access messages or campaign data', async ({ page }) => {
+    await login(page, 'admin', 'admin123', true);
+    expect((await page.request.get('/api/messages/received')).status()).toBe(403);
+    expect((await page.request.get('/api/admin/email/recipients')).status()).toBe(403);
+    await page.goto('/messages.html');
+    await expect(page).toHaveURL(/unauthorized\.html\?reason=role/);
   });
 
   test('student assignment submission uses an accessible validated form', async ({ page }) => {
@@ -835,7 +796,7 @@ test.describe('responsive portal surfaces', () => {
         if (viewport.width <= 480 && role.url === '/admin-dashboard.html') {
           await page.locator('[data-sidebar-toggle]').click();
           await expect(page.locator('.sidebar-nav')).toBeVisible();
-          await expect(page.locator('.sidebar-nav .nav-item').filter({ hasText: 'Students' })).toBeVisible();
+          await expect(page.locator('.sidebar-nav .nav-item[data-module="students"]')).toBeHidden();
           await page.locator('[data-sidebar-backdrop]').click({
             position: { x: viewport.width - 8, y: viewport.height / 2 },
           });
@@ -874,27 +835,39 @@ test.describe('responsive portal surfaces', () => {
     }
   });
 
-  test('Operations search and JSON validation are interactive', async ({ page }) => {
-    await login(page, 'admin', 'admin123', true);
+  test('Operations search exposes only approved HOD grade workflows', async ({ page }) => {
+    await login(page, 'teacher1', 'teacher123', true);
+    await page.evaluate(() => {
+      localStorage.setItem('mitRole', 'HOD');
+      localStorage.setItem('mitActiveRoleAssignmentId', '901');
+    });
     await page.route('**/api/auth/authorities', route => route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify(['ADMIN', 'PERM_LIBRARY_MANAGE']),
+      body: JSON.stringify(['HOD', 'PERM_GRADE_APPROVAL', 'SCOPE_TYPE_DEPARTMENT', 'SCOPE_ID_42']),
+    }));
+    await page.route('**/api/auth/role-assignments', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([{ id: 901, role: 'HOD', label: 'Head of Department', scopeType: 'DEPARTMENT', scopeId: 42 }]),
     }));
     await page.goto('/operations.html');
-    await expect(page.locator('.workflow-card').first()).toBeVisible();
-    const initialCards = await page.locator('.workflow-card').count();
-    await page.locator('#searchInput').fill('library');
-    await expect(page.locator('.workflow-card')).toHaveCount(1);
-    expect(initialCards).toBeGreaterThan(1);
-    await page.locator('.endpoint button').filter({ hasText: 'Open' }).first().click();
-    await expect(page.locator('#fieldGrid [data-field]')).not.toHaveCount(0);
+    await page.locator('#domainFilter').selectOption({ label: 'Grade approvals' });
+    await page.locator('#searchInput').fill('Reject grade');
+    const rejectWorkflow = page.locator('.endpoint').filter({ hasText: 'Reject grade' });
+    await expect(rejectWorkflow).toHaveCount(1);
+    await rejectWorkflow.getByRole('button', { name: 'Open' }).click();
+    await expect(page.locator('#fieldGrid [data-field="reason"]')).toBeVisible();
     await expect(page.locator('#requestDialog')).toBeVisible();
+    await expect(page.locator('.endpoint').filter({ hasText: 'Create student fee' })).toHaveCount(0);
   });
 
   test('Operations home and logout destinations follow the authenticated role', async ({ page }) => {
+    await login(page, 'admin', 'admin123', true);
+    await page.goto('/operations.html');
+    await expect(page).toHaveURL(/unauthorized\.html\?reason=role/);
+
     const roleCases = [
-      { username: 'admin', password: 'admin123', adminLogin: true, role: 'ADMIN', dashboard: 'admin-dashboard.html', loginPage: 'admin-login.html' },
       { username: 'teacher1', password: 'teacher123', adminLogin: true, role: 'TEACHER', dashboard: 'teacher-dashboard.html', loginPage: 'admin-login.html' },
       { username: 'student1', password: 'student123', adminLogin: false, role: 'STUDENT', dashboard: 'dashboard.html', loginPage: 'index.html' },
     ];
@@ -994,18 +967,24 @@ test.describe('responsive portal surfaces', () => {
     await expect(page.locator('#status')).toContainText('completed (201)');
   });
 
-  test('Operations shows delegated workflows from server authorities', async ({ page }) => {
-    await login(page, 'student1', 'student123');
+  test('Operations shows finance workflows only to an approved Bursar authority', async ({ page }) => {
+    await login(page, 'teacher1', 'teacher123', true);
     await page.route('**/api/auth/authorities', route => route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify(['STUDENT', 'PERM_ACCOMMODATION_MANAGE']),
+      body: JSON.stringify(['BURSAR', 'PERM_FINANCE_FEE_MANAGE', 'SCOPE_TYPE_GLOBAL', 'SCOPE_ID_0']),
+    }));
+    await page.route('**/api/auth/role-assignments', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([{ id: 902, role: 'BURSAR', label: 'Bursar / Finance Officer', scopeType: 'GLOBAL', scopeId: 0 }]),
     }));
     await page.goto('/operations.html');
 
-    await expect(page.locator('#roleBadge')).toHaveText('STUDENT');
-    await expect(page.locator('.endpoint').filter({ hasText: 'Create room' })).toHaveCount(1);
-    await expect(page.locator('.endpoint').filter({ hasText: 'Create student fee' })).toHaveCount(0);
+    await expect(page.locator('#roleBadge')).toHaveText('BURSAR');
+    await page.locator('#domainFilter').selectOption({ label: 'Finance extensions' });
+    await expect(page.locator('.endpoint').filter({ hasText: 'Create student fee' })).toHaveCount(1);
+    await expect(page.locator('.endpoint').filter({ hasText: 'Create room' })).toHaveCount(0);
   });
 
   test('role switcher lists only active assignments and activates the selected assignment', async ({ page }) => {
@@ -1045,7 +1024,7 @@ test.describe('responsive portal surfaces', () => {
         contentType: 'application/json',
         body: JSON.stringify({
           role: activeRole,
-          username: 'admin',
+          username: 'teacher1',
           passwordChangeRequired: false,
           activeRoleAssignmentId: 902,
         }),
@@ -1083,7 +1062,7 @@ test.describe('responsive portal surfaces', () => {
     await page.route('**/api/auth/authorities', route => route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify(['ADMIN', 'SCOPE_TYPE_GLOBAL', 'SCOPE_ID_0']),
+      body: JSON.stringify(['BURSAR', 'SCOPE_TYPE_GLOBAL', 'SCOPE_ID_0']),
     }));
     await page.route('**/api/auth/switch-role', route => route.fulfill({
       status: 200,
@@ -1111,7 +1090,7 @@ test.describe('responsive portal surfaces', () => {
   });
 
   test('Operations sends institution filters as GET query parameters', async ({ page }) => {
-    await login(page, 'admin', 'admin123', true);
+    await login(page, 'teacher1', 'teacher123', true);
     await page.goto('/operations.html');
     await page.locator('#domainFilter').selectOption({ label: 'Institution directory' });
     await page.route('**/api/institution/faculties?*', async route => {
@@ -1127,7 +1106,19 @@ test.describe('responsive portal surfaces', () => {
   });
 
   test('Operations admission enrollment matches account-creation and candidate APIs', async ({ page }) => {
-    await login(page, 'admin', 'admin123', true);
+    await login(page, 'teacher1', 'teacher123', true);
+    await page.evaluate(() => {
+      localStorage.setItem('mitRole', 'ADMISSIONS_OFFICER');
+      localStorage.setItem('mitUsername', 'admissions1');
+      localStorage.setItem('mitActiveRoleAssignmentId', '904');
+    });
+    await page.route('**/api/auth/role-assignments', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([
+        { id: 904, role: 'ADMISSIONS_OFFICER', label: 'Admissions Officer', scopeType: 'GLOBAL', scopeId: 0 },
+      ]),
+    }));
     await page.route('**/api/auth/authorities', route => route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -1160,125 +1151,32 @@ test.describe('responsive portal surfaces', () => {
     });
   });
 
-  test('research reviewers can load and download pending thesis files', async ({ page }) => {
-    await login(page, 'admin', 'admin123', true);
-    await routeApiWithCsrf(page, async route => {
-      const url = new URL(route.request().url());
-      if (url.pathname === '/api/auth/authorities') {
-        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(['ADMIN', 'PERM_RESEARCH_REVIEW']) });
-      } else if (url.pathname === '/api/research/theses/pending') {
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify([{ id: 31, researchProjectId: 11, notes: 'Ready for review', status: 'SUBMITTED' }]),
-        });
-      } else if (url.pathname === '/api/research/theses/31/download') {
-        await route.fulfill({ status: 200, contentType: 'application/pdf', body: '%PDF-1.7 thesis' });
-      } else {
-        await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
-      }
-    });
+  test('research review stays unavailable without an approved role permission', async ({ page }) => {
+    await login(page, 'teacher1', 'teacher123', true);
+    expect((await page.request.get('/api/research/theses/pending')).status()).toBe(403);
+    await page.route('**/api/auth/authorities', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(['TEACHER']),
+    }));
     await page.goto('/operations.html');
     await page.locator('#domainFilter').selectOption({ label: 'Research and theses' });
-    await page.locator('.endpoint').filter({ hasText: 'Pending theses' }).getByRole('button', { name: 'Load' }).click();
-    await expect(page.locator('#resultContent')).toContainText('Ready for review');
-    const downloadPromise = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Download thesis PDF' }).click();
-    const download = await downloadPromise;
-    expect(download.suggestedFilename()).toBe('thesis-submission-31.pdf');
+    await expect(page.locator('.endpoint').filter({ hasText: 'Pending theses' })).toHaveCount(0);
   });
 
-  test('admin can approve and reject teacher-submitted grades', async ({ page }) => {
+  test('System Administrator cannot view or decide pending grades', async ({ page }) => {
     await login(page, 'admin', 'admin123', true);
-
-    let grades = [
-      { id: 101, studentId: 7, studentUsername: 'student1', studentName: 'Alice Student', courseId: 2, courseName: 'Computer Science', gradeValue: 'B+', gpaScore: 3.3, status: 'PENDING', submittedBy: 'teacher1', remarks: 'Good work' },
-      { id: 102, studentId: 8, studentUsername: 'student2', studentName: 'Brian Student', courseId: 2, courseName: 'Computer Science', gradeValue: 'C', gpaScore: 2.0, status: 'PENDING', submittedBy: 'teacher1', remarks: 'Needs review' },
-    ];
-    let rejectionReason;
-    let reviewAcknowledged = false;
-    await routeApiWithCsrf(page, async route => {
-      const url = new URL(route.request().url());
-      if (url.pathname === '/api/admin/grades' && route.request().method() === 'GET') {
-        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(grades) });
-      } else if (url.pathname === '/api/teacher/grades/101/assessment-marks') {
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify([{ componentId: 1, componentCode: 'CW', displayName: 'Coursework', componentType: 'COURSEWORK', score: 80, maxScore: 100, weightPercentage: 100 }]),
-        });
-      } else if (url.pathname === '/api/admin/grades/101/review' && route.request().method() === 'POST') {
-        reviewAcknowledged = true;
-        await route.fulfill({ status: 204 });
-      } else if (url.pathname === '/api/admin/grades/101/approve' && route.request().method() === 'POST') {
-        expect(reviewAcknowledged).toBe(true);
-        grades = grades.map(grade => grade.id === 101 ? { ...grade, status: 'APPROVED', approvedBy: 'admin' } : grade);
-        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(grades[0]) });
-      } else if (url.pathname === '/api/admin/grades/102/reject' && route.request().method() === 'POST') {
-        rejectionReason = route.request().postDataJSON().reason;
-        grades = grades.map(grade => grade.id === 102 ? { ...grade, status: 'REJECTED', rejectedBy: 'admin', rejectionReason } : grade);
-        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(grades[1]) });
-      } else {
-        await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
-      }
-    });
-
-    await page.goto('/admin-dashboard.html');
-    await page.evaluate(() => switchModule('grades'));
-    await expect(page.locator('#gradesModule .module-help')).toContainText(
-      'authorized batch or exceptional grade entry, not routine teacher marking',
-    );
-    const gradeRows = page.locator('#gradesModule table tbody tr');
-    await expect(gradeRows).toHaveCount(2);
-
-    const approvalRow = gradeRows.filter({ hasText: 'Alice Student' });
-    await approvalRow.getByRole('button', { name: 'Review marks' }).click();
-    await expect(page.getByRole('heading', { name: /Assessment review/ })).toBeVisible();
-    await page.getByRole('button', { name: 'Mark reviewed' }).click();
-    await approvalRow.getByRole('button', { name: 'Approve' }).click();
-    await expect(approvalRow).toContainText('APPROVED');
-
-    const rejectionRow = gradeRows.filter({ hasText: 'Brian Student' });
-    page.once('dialog', dialog => dialog.accept('Missing assessment evidence'));
-    await rejectionRow.getByRole('button', { name: 'Reject' }).click();
-    await expect(rejectionRow).toContainText('REJECTED');
-    await expect(rejectionRow).toContainText('Missing assessment evidence');
-    expect(rejectionReason).toBe('Missing assessment evidence');
+    expect((await page.request.get('/api/admin/grades/pending')).status()).toBe(403);
+    expect((await page.request.get('/api/admin/grades')).status()).toBe(403);
+    await expect(page.locator('.sidebar-nav .nav-item[data-module="grades"]')).toBeHidden();
+    await expect(page.locator('#gradesModule')).toBeHidden();
   });
 
-  test('admin configures a course-specific 100-percent assessment structure', async ({ page }) => {
+  test('System Administrator cannot configure course assessment structures', async ({ page }) => {
     await login(page, 'admin', 'admin123', true);
-    let savedStructure;
-    await routeApiWithCsrf(page, async route => {
-      const url = new URL(route.request().url());
-      if (url.pathname === '/api/teacher/courses/501/assessment-components' && route.request().method() === 'GET') {
-        await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
-      } else if (url.pathname === '/api/admin/courses/501/assessment-components' && route.request().method() === 'PUT') {
-        savedStructure = route.request().postDataJSON();
-        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(savedStructure) });
-      } else {
-        await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
-      }
-    });
-    await page.goto('/admin-dashboard.html');
-    await page.evaluate(() => configureCourseAssessments(501));
-    const row = page.locator('.assessment-component-row').first();
-    await row.locator('[name="componentCode"]').fill('CW');
-    await row.locator('[name="displayName"]').fill('Coursework');
-    await row.locator('[name="componentType"]').selectOption('COURSEWORK');
-    await row.locator('[name="weightPercentage"]').fill('40');
-    await row.locator('[name="maxScore"]').fill('40');
-    await page.getByRole('button', { name: 'Add component' }).click();
-    const second = page.locator('.assessment-component-row').nth(1);
-    await second.locator('[name="componentCode"]').fill('FINAL');
-    await second.locator('[name="displayName"]').fill('Final paper');
-    await second.locator('[name="componentType"]').selectOption('FINAL_PAPER');
-    await second.locator('[name="weightPercentage"]').fill('60');
-    await second.locator('[name="maxScore"]').fill('100');
-    await page.getByRole('button', { name: 'Save assessment structure' }).click();
-    await expect.poll(() => savedStructure?.length).toBe(2);
-    expect(savedStructure.reduce((sum, component) => sum + component.weightPercentage, 0)).toBe(100);
-    expect(savedStructure[1].componentType).toBe('FINAL_PAPER');
+    expect((await page.request.get('/api/admin/courses/501/assessment-components')).status()).toBe(403);
+    await expect(page.locator('.sidebar-nav .nav-item[data-module="courses"]')).toBeHidden();
+    await expect(page.locator('#coursesModule')).toBeHidden();
   });
 
   test('teacher records per-component marks and displays server-calculated grade', async ({ page }) => {
@@ -1316,40 +1214,12 @@ test.describe('responsive portal surfaces', () => {
     await expect(page.locator('#teacherGradeList')).toContainText('A');
   });
 
-  test('admin authorizes a correction for an approved grade with a reason', async ({ page }) => {
+  test('System Administrator cannot authorize academic grade corrections', async ({ page }) => {
     await login(page, 'admin', 'admin123', true);
-
-    let correctionRequest;
-    const grades = [
-      { id: 103, studentId: 9, studentUsername: 'student3', studentName: 'Chris Student', courseId: 3, courseName: 'Applied Computing', gradeValue: 'B', gpaScore: 3.0, status: 'APPROVED', approvedBy: 'admin' },
-    ];
-    await routeApiWithCsrf(page, async route => {
-      const url = new URL(route.request().url());
-      if (url.pathname === '/api/admin/grades' && route.request().method() === 'GET') {
-        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(grades) });
-      } else if (url.pathname === '/api/admin/grades/103/corrections' && route.request().method() === 'POST') {
-        correctionRequest = route.request().postDataJSON();
-        await route.fulfill({
-          status: 201,
-          contentType: 'application/json',
-          body: JSON.stringify({ id: 7, gradeId: 103, status: 'AUTHORIZED', reason: correctionRequest.reason }),
-        });
-      } else {
-        await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
-      }
+    const response = await postWithCsrf(page, '/api/admin/grades/103/corrections', {
+      data: { reason: 'Approved coursework mark needs correction' },
     });
-
-    await page.addInitScript(() => {
-      window.prompt = () => 'Approved coursework mark needs correction';
-      window.confirm = () => true;
-      window.alert = () => {};
-    });
-    await page.goto('/admin-dashboard.html');
-    await page.evaluate(() => switchModule('grades'));
-    const row = page.locator('#gradesModule table tbody tr').filter({ hasText: 'Chris Student' });
-    await expect(row.getByRole('button', { name: 'Authorize correction' })).toBeVisible();
-    await row.getByRole('button', { name: 'Authorize correction' }).click();
-    await expect.poll(() => correctionRequest).toEqual({ reason: 'Approved coursework mark needs correction' });
+    expect(response.status()).toBe(403);
   });
 
   test('teacher sees leave workflow but not admin-only HR actions', async ({ page }) => {
@@ -1863,40 +1733,12 @@ test('public admissions status lookup requires the application email without exp
   });
 });
 
-test('admin report approval uses an in-page form instead of a browser prompt', async ({ page }) => {
+test('System Administrator cannot read or approve student academic reports', async ({ page }) => {
   await login(page, 'admin', 'admin123', true);
-  let approvedStudentId;
-  await routeApiWithCsrf(page, async route => {
-    const request = route.request();
-    const url = new URL(request.url());
-    if (url.pathname === '/api/reports/academic/7/approve' && request.method() === 'POST') {
-      approvedStudentId = 7;
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          approved: true,
-          approvedBy: 'admin',
-          approvedAt: '2026-10-07T12:00:00',
-          resultsVersion: 'version-7',
-        }),
-      });
-      return;
-    }
-    await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
-  });
-
-  await page.getByRole('link', { name: /Reports/ }).click();
-  await page.locator('#reportsModule .report-card').filter({ hasText: 'Review & Publish Student Results' }).click();
-  await expect(page.getByRole('heading', { name: 'Approve student report', exact: true })).toBeVisible();
-  await page.locator('#approveStudentReportId').fill('7');
-  await page.getByRole('button', { name: 'Approve current version' }).click();
-
-  await expect.poll(() => approvedStudentId).toBe(7);
-  await expect(page.locator('#approveStudentReportMessage')).toContainText(
-    'Version version-7 approved. Students cannot see it until you publish this exact version.',
-  );
-  expect(approvedStudentId).toBe(7);
+  expect((await page.request.get('/api/reports/academic/7')).status()).toBe(403);
+  const approval = await postWithCsrf(page, '/api/reports/academic/7/approve', { data: {} });
+  expect(approval.status()).toBe(403);
+  await expect(page.locator('.sidebar-nav .nav-item[data-module="reports"]')).toBeHidden();
 });
 
 test('admin user management reads the API isActive field accurately', async ({ page }) => {
@@ -1934,100 +1776,14 @@ test('admin user management reads the API isActive field accurately', async ({ p
   await expect(inactiveUser).not.toContainText('Restore');
 });
 
-test('admin can configure institution directory and activate an academic year', async ({ page }) => {
+test('System Administrator cannot configure the institution directory', async ({ page }) => {
   await login(page, 'admin', 'admin123', true);
-  const directory = { campuses: [], faculties: [], departments: [], programs: [], years: [] };
-  let nextId = 1;
-  await page.route('**/api/admin/institution/**', async route => {
-    const request = route.request();
-    const url = new URL(request.url());
-    const pathname = url.pathname.replace('/api/admin/institution', '');
-    const method = request.method();
-    if (method === 'GET' && pathname === '/campuses') {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(directory.campuses) });
-    } else if (method === 'POST' && pathname === '/campuses') {
-      const campus = { id: nextId++, ...request.postDataJSON() };
-      directory.campuses.push(campus);
-      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(campus) });
-    } else if (method === 'GET' && pathname === '/faculties') {
-      const faculties = directory.faculties.filter(item => item.campusId === Number(url.searchParams.get('campusId')));
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(faculties) });
-    } else if (method === 'POST' && pathname === '/faculties') {
-      const faculty = { id: nextId++, ...request.postDataJSON() };
-      directory.faculties.push(faculty);
-      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(faculty) });
-    } else if (method === 'GET' && pathname === '/departments') {
-      const departments = directory.departments.filter(item => item.facultyId === Number(url.searchParams.get('facultyId')));
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(departments) });
-    } else if (method === 'POST' && pathname === '/departments') {
-      const department = { id: nextId++, ...request.postDataJSON() };
-      directory.departments.push(department);
-      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(department) });
-    } else if (method === 'GET' && pathname === '/programs') {
-      const programs = directory.programs.filter(item => item.departmentId === Number(url.searchParams.get('departmentId')));
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(programs) });
-    } else if (method === 'POST' && pathname === '/programs') {
-      const program = { id: nextId++, ...request.postDataJSON() };
-      directory.programs.push(program);
-      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(program) });
-    } else if (method === 'GET' && pathname === '/academic-years') {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(directory.years) });
-    } else if (method === 'POST' && pathname === '/academic-years') {
-      const year = { id: nextId++, ...request.postDataJSON() };
-      if (year.activate) directory.years.forEach(existing => { existing.active = false; });
-      year.active = year.activate;
-      directory.years.push(year);
-      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(year) });
-    } else if (method === 'PATCH' && /^\/academic-years\/\d+\/activate$/.test(pathname)) {
-      const yearId = Number(pathname.split('/')[2]);
-      directory.years.forEach(year => { year.active = year.id === yearId; });
-      const year = directory.years.find(item => item.id === yearId);
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(year) });
-    } else {
-      await route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ message: `Unexpected setup request: ${method} ${pathname}` }) });
-    }
+  expect((await page.request.get('/api/institution/campuses')).status()).toBe(403);
+  const createCampus = await postWithCsrf(page, '/api/admin/institution/campuses', {
+    data: { code: 'NORTH', name: 'North Campus' },
   });
-
-  await page.getByRole('link', { name: /Academic Operations/ }).click();
-  await expect(page.locator('#academicYearList')).toContainText('No academic years configured yet.');
-  await page.locator('#campusCode').fill('NORTH');
-  await page.locator('#campusName').fill('North Campus');
-  await page.getByRole('button', { name: 'Add Campus' }).click();
-  await expect(page.locator('#setupCampusSelect')).toHaveValue('1');
-
-  await page.locator('#facultyCode').fill('SCI');
-  await page.locator('#facultyName').fill('Faculty of Science');
-  await page.getByRole('button', { name: 'Add Faculty' }).click();
-  await expect(page.locator('#setupFacultySelect')).toHaveValue('2');
-
-  await page.locator('#departmentCode').fill('CS');
-  await page.locator('#departmentName').fill('Computer Science');
-  await page.getByRole('button', { name: 'Add Department' }).click();
-  await expect(page.locator('#setupDepartmentSelect')).toHaveValue('3');
-
-  await page.locator('#programCode').fill('BSC-CS');
-  await page.locator('#programName').fill('Bachelor of Computer Science');
-  await page.locator('#programAwardTitle').fill('Bachelor of Science');
-  await page.locator('#programAwardType').selectOption('BACHELOR');
-  await page.locator('#programDurationYears').fill('3');
-  await page.getByRole('button', { name: 'Add Programme' }).click();
-  await expect(page.locator('#institutionProgramList')).toContainText('Bachelor of Computer Science');
-
-  await page.locator('#academicYearCode').fill('AY-2027');
-  await page.locator('#academicYearName').fill('2027 Academic Year');
-  await page.locator('#academicYearStart').fill('2027-01-01');
-  await page.locator('#academicYearEnd').fill('2027-12-31');
-  await page.getByRole('button', { name: 'Add Academic Year' }).click();
-  await expect(page.locator('#academicYearList')).toContainText('Active');
-  await expect.poll(() => directory.programs).toHaveLength(1);
-  expect(directory.programs[0]).toMatchObject({
-    code: 'BSC-CS',
-    name: 'Bachelor of Computer Science',
-    awardTitle: 'Bachelor of Science',
-    departmentId: 3,
-    durationYears: 3,
-  });
-  expect(directory.years[0]).toMatchObject({ code: 'AY-2027', activate: true, active: true });
+  expect(createCampus.status()).toBe(403);
+  await expect(page.locator('.sidebar-nav .nav-item[data-module="academic"]')).toBeHidden();
 });
 
 test('institution setup and admissions APIs reject administrator decisions', async ({ page }) => {
@@ -2076,129 +1832,33 @@ test('admin test email failures use an accessible in-page notification', async (
   await expect(toast).toHaveCSS('border-left-style', 'solid');
 });
 
-test('admin dashboard pending actions link to decision queues and support admission decisions', async ({ page }) => {
+test('System Administrator dashboard never loads admission or grade decision queues', async ({ page }) => {
   await login(page, 'admin', 'admin123', true);
-  let applications = [
-    {
-      id: 41, applicationNumber: 'APP-41', applicantName: 'Amina Applicant',
-      email: 'amina@example.com', phone: '0700000041', programName: 'Bachelor of Science',
-      academicYearId: 2, academicYearName: '2027 Academic Year', status: 'SUBMITTED',
-      reviewerNotes: '', submittedAt: '2026-10-01T10:00:00', enrolled: false,
-    },
-    {
-      id: 42, applicationNumber: 'APP-42', applicantName: 'Ben Accepted',
-      email: 'ben@example.com', phone: '', programName: 'Bachelor of Arts',
-      academicYearId: 2, academicYearName: '2027 Academic Year', status: 'ACCEPTED',
-      reviewerNotes: 'Already accepted', submittedAt: '2026-09-30T10:00:00',
-    },
-  ];
-  let submittedDecision;
-  let submittedEnrollment;
-  let createdStudent;
-  await routeApiWithCsrf(page, async route => {
-    const request = route.request();
-    const url = new URL(request.url());
-    if (url.pathname === '/api/auth/authorities') {
+  const businessRequests = [];
+  await page.route('**/api/**', async route => {
+    const pathname = new URL(route.request().url()).pathname;
+    if (pathname === '/api/admin/system/status') {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify(['PERM_GRADE_APPROVAL', 'PERM_ADMISSIONS_REVIEW']),
+        body: JSON.stringify({
+          database: { status: 'online' },
+          email: { status: 'configured' },
+          backup: { status: 'online' },
+          uploadBackup: { status: 'online' },
+        }),
       });
-    } else if (url.pathname === '/api/admin/grades/pending') {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([
-        { id: 51, status: 'PENDING', studentName: 'Test Student', courseName: 'Biology' },
-      ]) });
-    } else if (url.pathname === '/api/admissions/applications' && request.method() === 'GET') {
-      const selected = url.searchParams.get('status');
-      const filtered = selected ? applications.filter(application => application.status === selected) : applications;
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(filtered) });
-    } else if (url.pathname === '/api/admissions/applications/41/decision' && request.method() === 'PATCH') {
-      submittedDecision = request.postDataJSON();
-      applications = applications.map(application => application.id === 41
-        ? { ...application, status: submittedDecision.status, reviewerNotes: submittedDecision.reviewerNotes }
-        : application);
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(applications[0]) });
-    } else if (url.pathname === '/api/admissions/applications/41/enrollment-candidates' && request.method() === 'GET') {
-      const candidates = createdStudent ? [{
-        id: createdStudent.id,
-        fullName: createdStudent.fullName,
-        username: createdStudent.username,
-        email: createdStudent.email,
-        registrationNumber: 'MIT/2027/00041',
-        enrolled: false,
-      }] : [];
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(candidates) });
-    } else if (url.pathname === '/api/admissions/applications/41/enroll-new' && request.method() === 'POST') {
-      submittedEnrollment = request.postDataJSON();
-      createdStudent = { id: 81, ...submittedEnrollment };
-      applications = applications.map(application => application.id === 41
-        ? { ...application, enrolled: true }
-        : application);
-      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({
-        id: 91, studentId: 81, programId: 1, academicYearId: 2, status: 'ACTIVE',
-        username: submittedEnrollment.username, temporaryPassword: 'GeneratedTempPass1234567890',
-        emailSent: false,
-        emailDeliveryMessage: 'Email is not configured; share the temporary password privately.',
-      }) });
-    } else {
+    } else if (pathname === '/api/admin/users' || pathname === '/api/admin/system/email-deliveries'
+        || pathname === '/api/portal/admin/audit') {
       await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    } else {
+      businessRequests.push(pathname);
+      await route.fulfill({ status: 403, contentType: 'application/json', body: '{}' });
     }
   });
 
   await page.reload();
-  await expect(page.locator('#pendingTaskCount')).toHaveText('2');
-  await expect(page.locator('#pendingActionsList')).toContainText('Grade #51');
-  await expect(page.locator('#pendingActionsList')).toContainText('Application APP-41');
-  await expect(page.locator('#pendingActionsList')).toContainText('Admissions team');
-  await page.locator('#pendingActionsList tr').filter({ hasText: 'APP-41' })
-    .getByRole('button', { name: 'Open Admission application workflow' }).click();
-  await expect(page.locator('#admissionsTable tbody')).toContainText('Amina Applicant');
-  await expect(page.locator('#admissionsNavCount')).toHaveText('1');
-  await expect(page.locator('#admissionsTable tbody')).toContainText('2027 Academic Year');
-
-  await page.getByRole('button', { name: 'Accept' }).click();
-  await expect(page.getByRole('heading', { name: 'Accept application' })).toBeVisible();
-  await page.locator('#adminInputValue').fill('Verified eligibility and documents.');
-  await page.getByRole('button', { name: 'Confirm' }).click();
-  await expect.poll(() => submittedDecision).toEqual({
-    status: 'ACCEPTED',
-    reviewerNotes: 'Verified eligibility and documents.',
-  });
-  await expect(page.locator('#admissionQueueStatus')).toContainText('Application accepted.');
-  await expect(page.locator('#admissionsTable tbody')).toContainText('ACCEPTED');
-  await expect(page.locator('#pendingTaskCount')).toHaveText('1');
-  expect(submittedDecision).toEqual({
-    status: 'ACCEPTED',
-    reviewerNotes: 'Verified eligibility and documents.',
-  });
-
-  await page.getByRole('row', { name: /APP-41 Amina Applicant/ }).getByRole('button', { name: 'Enroll student' }).click();
-  await expect(page.getByRole('heading', { name: 'Admit New Student' })).toBeVisible();
-  await expect(page.locator('#admitStudentForm input[name="email"]')).toHaveValue('amina@example.com');
-  await expect(page.locator('#admitStudentForm input[name="fullName"]')).toHaveValue('Amina Applicant');
-  await page.locator('#admitStudentForm input[name="username"]').fill('amina-applicant');
-  await expect(page.locator('#admitStudentForm input[name="password"]')).toHaveCount(0);
-  await expect(page.locator('#admitStudentForm')).toContainText('secure temporary password will be generated');
-  await page.getByRole('button', { name: 'Create account and enroll' }).click();
-  await expect(page.getByRole('heading', { name: 'Student account ready' })).toBeVisible();
-  await expect(page.locator('#admissionUsername')).toHaveValue('amina-applicant');
-  await expect(page.locator('#admissionTemporaryPassword')).toHaveValue('GeneratedTempPass1234567890');
-  await expect(page.locator('#modalBox')).toContainText('share the temporary password privately');
-  await expect(page.locator('#admissionLoginUrl')).toHaveValue(/\/index\.html$/);
-  await expect(page.locator('#admissionQueueStatus')).toContainText('Student account created and applicant enrolled successfully.');
-  expect(createdStudent).toMatchObject({
-    fullName: 'Amina Applicant',
-    email: 'amina@example.com',
-    phone: '0700000041',
-    username: 'amina-applicant',
-  });
-  expect(submittedEnrollment).toEqual({
-    fullName: 'Amina Applicant',
-    email: 'amina@example.com',
-    phone: '0700000041',
-    username: 'amina-applicant',
-  });
-  expect(submittedEnrollment).not.toHaveProperty('password');
-  await expect(page.getByRole('row', { name: /APP-41 Amina Applicant/ })).toContainText('Enrolled');
-  await expect(page.getByRole('row', { name: /APP-41 Amina Applicant/ }).getByRole('button', { name: 'Enroll student' })).toHaveCount(0);
+  await expect(page.locator('.sidebar-nav .nav-item[data-module="admissions"]')).toBeHidden();
+  await expect(page.locator('.sidebar-nav .nav-item[data-module="grades"]')).toBeHidden();
+  expect(businessRequests).toEqual([]);
 });

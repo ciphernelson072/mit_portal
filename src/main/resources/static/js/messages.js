@@ -1,11 +1,9 @@
-requireRole(['STUDENT', 'TEACHER', 'ADMIN']);
+requireRole(['STUDENT', 'TEACHER']);
 
 const dashboardLink = document.querySelector('.header-actions a');
 if (dashboardLink) {
   const role = String(getRole() || '').toUpperCase();
-  dashboardLink.href = role === 'ADMIN'
-    ? 'admin-dashboard.html'
-    : role === 'TEACHER' ? 'teacher-dashboard.html' : 'dashboard.html';
+  dashboardLink.href = role === 'TEACHER' ? 'teacher-dashboard.html' : 'dashboard.html';
 }
 
 const inboxList = document.getElementById('inboxList');
@@ -142,7 +140,7 @@ if (emailCampaignCard) {
     if (!Array.isArray(authorities) || authorities.some(authority => typeof authority !== 'string')) {
       throw new Error('The server returned an invalid authorities response.');
     }
-    if (authorities.includes('ADMIN') || authorities.includes('PERM_EMAIL_CAMPAIGN_MANAGE')) {
+    if (authorities.includes('PERM_EMAIL_CAMPAIGN_MANAGE')) {
       emailCampaignCard.hidden = false;
       loadEmailRecipients();
     }
