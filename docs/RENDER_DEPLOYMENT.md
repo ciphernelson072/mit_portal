@@ -21,11 +21,12 @@ production service ID. Do not enable it until a dedicated staging service and
 its own deploy hook are configured.
 
 The production Deploy Hook was visible in a dashboard snapshot and has been
-rotated. GitHub required account reauthentication before it would remove or
-replace the now-invalid `RENDER_DEPLOY_HOOK_URL` secret in `render-test`.
-Automated deployment is paused, so the stale secret is not consumed. Complete
-GitHub reauthentication to remove it, then configure only a dedicated staging
-hook after staging is provisioned.
+rotated. The invalidated `RENDER_DEPLOY_HOOK_URL` secret and the old
+Production-target `RENDER_SERVICE_ID` / `RENDER_SERVICE_URL` variables were
+removed from `render-test`. The Production service ID is retained there only
+as `RENDER_PRODUCTION_SERVICE_ID` for the future staging collision guard.
+Configure a dedicated staging hook and staging-only variables only after the
+staging service is provisioned.
 
 ## Latest test deployment (7 December 2026)
 
