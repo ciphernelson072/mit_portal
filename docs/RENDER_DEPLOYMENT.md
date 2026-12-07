@@ -3,14 +3,14 @@
 ## Latest test deployment (7 December 2026)
 
 Render reports deployment
-[`dep-dcbbhkuk1f9s739ssed0`](https://dashboard.render.com/web/srv-dbgdds6tlv9c73dveld0/deploys/dep-dcbbhkuk1f9s739ssed0)
+[`dep-dcbc3t0jo6nc73e4oo8g`](https://dashboard.render.com/web/srv-dbgdds6tlv9c73dveld0/deploys/dep-dcbc3t0jo6nc73e4oo8g)
 successful and Live on immutable image
-`docker.io/ciphernelson/mit-portal:sha-f3e17cedc1e8f6cad8f8777969eb2313206fa289`
-for commit `f3e17cedc1e8f6cad8f8777969eb2313206fa289`. The public
+`docker.io/ciphernelson/mit-portal:sha-0ed0eeef5feef32da7971ccb6ede4923a012a4b5`
+for commit `0ed0eeef5feef32da7971ccb6ede4923a012a4b5`. The public
 `/actuator/health/readiness` endpoint returned `{"status":"UP"}`.
 
 GitHub Actions run
-[176](https://github.com/ciphernelson072/mit_portal/actions/runs/47832592553)
+[177](https://github.com/ciphernelson072/mit_portal/actions/runs/47839967847)
 passed backend tests, MySQL migration validation, frontend checks, browser E2E,
 and image publication. Its deployment job triggered this exact Render
 deployment, waited for it to become Live, and passed the readiness probe. The

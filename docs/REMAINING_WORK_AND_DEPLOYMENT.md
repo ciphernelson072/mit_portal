@@ -13,11 +13,11 @@ The role-by-role cross-workflow findings are recorded in
 ## Current release update (7 December 2026)
 
 Render deployment
-[`dep-dcbbhkuk1f9s739ssed0`](https://dashboard.render.com/web/srv-dbgdds6tlv9c73dveld0/deploys/dep-dcbbhkuk1f9s739ssed0)
+[`dep-dcbc3t0jo6nc73e4oo8g`](https://dashboard.render.com/web/srv-dbgdds6tlv9c73dveld0/deploys/dep-dcbc3t0jo6nc73e4oo8g)
 is Live on the immutable image
-`docker.io/ciphernelson/mit-portal:sha-f3e17cedc1e8f6cad8f8777969eb2313206fa289`
-for commit `f3e17cedc1e8f6cad8f8777969eb2313206fa289`. GitHub Actions run
-[176](https://github.com/ciphernelson072/mit_portal/actions/runs/47832592553)
+`docker.io/ciphernelson/mit-portal:sha-0ed0eeef5feef32da7971ccb6ede4923a012a4b5`
+for commit `0ed0eeef5feef32da7971ccb6ede4923a012a4b5`. GitHub Actions run
+[177](https://github.com/ciphernelson072/mit_portal/actions/runs/47839967847)
 passed backend, MySQL migration, frontend, browser E2E, and image-publication
 checks, then automatically triggered this Render deployment. The exact
 deployment reached Live and `/actuator/health/readiness` returned `UP` in CI;
@@ -488,8 +488,8 @@ prerequisites for a production service or campus-user pilot; they are not
 evidence that the current test deployment is production-ready.
 
 - [x] The controlled test release commit
-  `f3e17cedc1e8f6cad8f8777969eb2313206fa289` is on `origin/main`; GitHub
-  Actions run 176 passed its verification gates, published the immutable
+  `0ed0eeef5feef32da7971ccb6ede4923a012a4b5` is on `origin/main`; GitHub
+  Actions run 177 passed its verification gates, published the immutable
   image, deployed it to Render, and verified readiness. This proves the test
   release path, not production or campus readiness.
 - [ ] Before any future deployment, confirm the intended source/image, CI
