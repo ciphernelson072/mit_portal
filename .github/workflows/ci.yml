@@ -138,3 +138,125 @@ jobs:
           tags: |
             ciphernelson/mit-portal:latest
             ciphernelson/mit-portal:sha-${{ github.sha }}
+
+  deploy-render-test:
+    name: Deploy verified image to Render test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: publish-render-image
+    runs-on: ubuntu-latest
+    environment: render-test
+    concurrency:
+      group: render-test-deploy
+      cancel-in-progress: false
+    timeout-minutes: 25
+    steps:
+      - name: Validate Render deployment settings
+        shell: bash
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
+          RENDER_SERVICE_URL: ${{ vars.RENDER_SERVICE_URL }}
+        run: |
+          set -euo pipefail
+          for name in RENDER_DEPLOY_HOOK_URL RENDER_API_KEY RENDER_SERVICE_ID RENDER_SERVICE_URL; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::$name must be configured in the render-test GitHub environment."
+              exit 1
+            fi
+          done
+          if [[ "$RENDER_DEPLOY_HOOK_URL" != https://api.render.com/deploy/* ]]; then
+            echo "::error::RENDER_DEPLOY_HOOK_URL must be the Render service deploy hook URL."
+            exit 1
+          fi
+          if [[ ! "$RENDER_SERVICE_ID" =~ ^srv-[A-Za-z0-9]+$ ]]; then
+            echo "::error::RENDER_SERVICE_ID must be the Render service ID."
+            exit 1
+          fi
+          if [[ ! "$RENDER_SERVICE_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?/?$ ]]; then
+            echo "::error::RENDER_SERVICE_URL must be the service HTTPS origin."
+            exit 1
+          fi
+
+      - name: Trigger deployment of the immutable image
+        id: trigger
+        shell: bash
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$RENDER_DEPLOY_HOOK_URL"
+          image="docker.io/ciphernelson/mit-portal:sha-${GITHUB_SHA}"
+          encoded_image="$(jq -nr --arg image "$image" '$image | @uri')"
+          separator='?'
+          if [[ "$RENDER_DEPLOY_HOOK_URL" == *'?'* ]]; then
+            separator='&'
+          fi
+          response="$(curl --fail --silent --show-error --max-time 30 \
+            --request POST "${RENDER_DEPLOY_HOOK_URL}${separator}imgURL=${encoded_image}")"
+          if ! deploy_id="$(jq -er '.deploy.id | select(type == "string" and length > 0)' \
+            <<< "$response" 2>/dev/null)"; then
+            echo "::error::Render accepted a deployment without returning an ID; an overlapping deploy may be queued, so this run cannot verify it."
+            exit 1
+          fi
+          if [[ ! "$deploy_id" =~ ^dep-[A-Za-z0-9]+$ ]]; then
+            echo "::error::Render returned an invalid deployment ID."
+            exit 1
+          fi
+          echo "deploy_id=$deploy_id" >> "$GITHUB_OUTPUT"
+          echo "Render accepted deployment for commit ${GITHUB_SHA}."
+
+      - name: Wait for this deployment to become live
+        shell: bash
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
+          DEPLOY_ID: ${{ steps.trigger.outputs.deploy_id }}
+        run: |
+          set -euo pipefail
+          api_url="https://api.render.com/v1/services/${RENDER_SERVICE_ID}/deploys/${DEPLOY_ID}"
+          for attempt in $(seq 1 120); do
+            response="$(curl --fail --silent --show-error --retry 3 --retry-all-errors \
+              --retry-delay 2 --max-time 20 \
+              --header "Authorization: Bearer ${RENDER_API_KEY}" \
+              --header 'Accept: application/json' "$api_url")"
+            status="$(jq -er '.status | strings' <<< "$response")"
+            case "$status" in
+              live)
+                echo "Render deployment ${DEPLOY_ID} is live."
+                exit 0
+                ;;
+              build_failed|update_failed|pre_deploy_failed|canceled|deactivated)
+                echo "::error::Render deployment ${DEPLOY_ID} ended with status ${status}."
+                exit 1
+                ;;
+              created|queued|build_in_progress|update_in_progress|pre_deploy_in_progress)
+                sleep 10
+                ;;
+              *)
+                echo "::error::Unexpected Render deployment status: ${status}."
+                exit 1
+                ;;
+            esac
+          done
+          echo "::error::Render deployment ${DEPLOY_ID} did not become live before the timeout."
+          exit 1
+
+      - name: Verify Render readiness
+        shell: bash
+        env:
+          RENDER_SERVICE_URL: ${{ vars.RENDER_SERVICE_URL }}
+        run: |
+          set -euo pipefail
+          service_url="${RENDER_SERVICE_URL%/}"
+          health_url="${service_url}/actuator/health/readiness"
+          for attempt in $(seq 1 12); do
+            if response="$(curl --fail --silent --max-time 15 "$health_url")" \
+              && jq -e '.status == "UP"' <<< "$response" >/dev/null; then
+              echo "Render readiness check passed."
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Render readiness did not report UP after deployment."
+          exit 1

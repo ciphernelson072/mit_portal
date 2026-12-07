@@ -95,15 +95,36 @@ Connect the intended branch to GitHub Actions CI before enabling student access.
 
 ## Image-based Render service and release flow
 
-The Render service consumes a prebuilt Docker Hub image rather than building
-the Git branch directly. The GitHub Actions workflow publishes
-`docker.io/ciphernelson/mit-portal:latest` and a commit-specific tag on pushes
-to `main` and `fix/admin-login-offline-styles`, after the CI gates pass.
-The 2 December deployment uses the `latest` reference, whose digest matched
-the commit-specific image tag for
-`c80ec51be9413e47f14b467749dd7273a5a745a2`.
-A Git push alone is not deployment evidence: confirm the workflow, the
-deployed release, and service health for each release.
+The Render test service consumes a prebuilt Docker Hub image rather than
+building the Git branch directly. On pushes to `main`, GitHub Actions runs the
+verification gates, publishes `latest` and an immutable
+`sha-<commit>` image tag, then triggers the Render test service with that
+commit-specific tag. The deployment job waits for that exact Render deployment
+to become live and confirms `/actuator/health/readiness` reports `UP`.
+Pull requests and non-`main` branches do not publish or deploy an image.
+
+To enable automatic test deployments, create the GitHub Actions environment
+`render-test`, restrict its allowed deployment branches to `main`, and
+configure:
+
+| Environment setting | Type | Value |
+|---|---|---|
+| `RENDER_DEPLOY_HOOK_URL` | Secret | Deploy Hook URL for the image-based Render test service |
+| `RENDER_API_KEY` | Secret | Render API key used to retrieve the deployment status |
+| `RENDER_SERVICE_ID` | Variable | The service ID, such as `srv-...` |
+| `RENDER_SERVICE_URL` | Variable | The service HTTPS origin, without a path |
+
+Keep both credentials in GitHub's environment secrets, never in the
+repository or chat. The deploy hook is used only to request deployment; the
+API key is used by CI to poll the returned deployment ID. If these settings
+are absent or the deployment/readiness check fails, the deployment job fails
+visibly rather than treating image publication as a successful release.
+This automation targets the controlled test service only. Do not point it at a
+production service without a separately reviewed environment and approval
+policy.
+
+A Git push alone is not deployment evidence. Confirm the GitHub workflow's
+deployment job and readiness check before reporting a release as live.
 
 The public-admissions Turnstile integration is opt-in. For an approved test
 domain, configure `TURNSTILE_ENABLED=true`, the public `TURNSTILE_SITE_KEY`,
@@ -115,11 +136,10 @@ and live verification have not been accepted for this test service.
 
 The GitHub Actions repository secrets `DOCKERHUB_USERNAME` and
 `DOCKERHUB_TOKEN` must be configured; never put registry tokens in workflow
-files or chat. The active service is configured to use the mutable `latest`
-image reference. The workflow also publishes an immutable commit-specific tag;
-verify its digest matches the deployed `latest` digest and check application
-health after each release. Do not claim that a Git push updated the service
-until those checks pass.
+files or chat. The Render hook deploys the immutable commit-specific tag, so
+the release is not dependent on when the mutable `latest` reference is
+refreshed. Do not claim that a Git push updated the service until the exact
+Render deployment and readiness checks pass.
 
 The CI workflow runs backend, MySQL migration, frontend, and browser tests and
 builds the same Docker image used by Render. For local release verification,
@@ -131,15 +151,9 @@ pushing a clean, verified commit, set `RENDER_DEPLOY_HOOK_URL` and
 waits for the service health endpoint. The script does not create external
 databases or generate Render/Brevo credentials.
 
-Render builds the commit on the branch configured for the service, not
-uncommitted local files. Confirm the reviewed commit is pushed to that connected
-branch and its GitHub Actions checks pass before deployment. Do not assume the
-branch name in an older deployment record is still configured for Render;
-verify the current setting in the Render service.
-The CI workflow currently publishes Docker images only for pushes to `main`
-and `fix/admin-login-offline-styles`; verify the Render-connected branch and
-workflow condition before selecting a release path. A push to another branch
-does not publish the image used by this service.
+Render deploys the immutable image published by GitHub Actions; it does not
+build uncommitted source. A push to another branch does not publish or deploy
+an image to the test service.
 
 After a frontend authentication or service-worker change, verify the deployed
 release commit and public login flows. The service worker uses a versioned cache;
