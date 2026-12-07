@@ -1,6 +1,6 @@
 # Remaining Work and Render Deployment Runbook
 
-Last reviewed: 2 December 2026
+Last reviewed: 7 December 2026
 
 This document records current release status and remaining production-readiness
 work. Use it with
@@ -9,6 +9,27 @@ the [Render deployment details](./RENDER_DEPLOYMENT.md), the
 [integration inventory](./INTEGRATION_GAPS.md).
 The role-by-role cross-workflow findings are recorded in
 [ROLE_WORKFLOW_GAPS.md](./ROLE_WORKFLOW_GAPS.md).
+
+## Current release update (7 December 2026)
+
+Render deployment
+[`dep-dcbb1butlv9c73f3c16g`](https://dashboard.render.com/web/srv-dbgdds6tlv9c73dveld0/deploys/dep-dcbb1butlv9c73f3c16g)
+is Live on the verified image for commit
+`895d975d143de4b20b89cf8fd5a97f68e4be0b36`; its source digest is
+`sha256:fdedf0789f015e4c82b29e480041777c7e08c900ab5fb9edf62cd3cba04f849a`.
+The readiness endpoint returned `UP`. GitHub Actions run
+[175](https://github.com/ciphernelson072/mit_portal/actions/runs/47803662797)
+passed verification and image publication. The deploy job initially failed
+because `render-test` had no Render settings; the image was deployed manually.
+
+The `render-test` GitHub environment is now configured with the required
+secrets and service variables and restricted to the `main` branch. Its Render
+API key can read deployment information but cannot trigger deployments; the
+existing deploy hook is used for that purpose. The next qualifying `main` push
+will verify the automated trigger, deployment-status poll, and readiness
+probe. The Render project environment is labeled `Production`, but the service
+continues to be treated as an isolated test deployment, not as approved for
+real campus or student data.
 
 ## Current test deployment status (2 December 2026)
 

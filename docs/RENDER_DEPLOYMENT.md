@@ -1,5 +1,32 @@
 # Render deployment for testing
 
+## Latest test deployment (7 December 2026)
+
+Render reports deployment
+[`dep-dcbb1butlv9c73f3c16g`](https://dashboard.render.com/web/srv-dbgdds6tlv9c73dveld0/deploys/dep-dcbb1butlv9c73f3c16g)
+successful and Live on the verified `latest` image. Render reports source
+digest
+`sha256:fdedf0789f015e4c82b29e480041777c7e08c900ab5fb9edf62cd3cba04f849a`,
+corresponding to the published image for commit
+`895d975d143de4b20b89cf8fd5a97f68e4be0b36`. The public
+`/actuator/health/readiness` endpoint returned `{"status":"UP"}`.
+
+GitHub Actions run
+[175](https://github.com/ciphernelson072/mit_portal/actions/runs/47803662797)
+passed verification and image publication. Its Render deploy step initially
+failed because the `render-test` environment had no Render settings; the image
+was then deployed manually and reached Live. The environment is now configured
+with the required secrets and service variables and permits deployments only
+from `main`. The Render API key is scoped to read deployment information only;
+the deploy hook performs the deployment trigger. The next qualifying push
+exercises the complete automatic deployment path.
+
+The Render dashboard labels this service's project environment `Production`,
+while this runbook treats the free service as a controlled test deployment.
+This label mismatch is not production-readiness approval. Keep the service
+isolated from real student data and verify the target environment before
+expanding access.
+
 ## Current test deployment
 
 On 2 December 2026, Render reported deployment
