@@ -31,6 +31,14 @@ to the controlled test service only. The Render project environment is labeled
 `Production`, but that label is not production-readiness approval; keep real
 campus and student data out of this service.
 
+On 7 December 2026, the owner confirmed that the active TiDB database is an
+isolated test database with a least-privilege application account. This is an
+owner confirmation; database grants were not independently audited. No new
+spending was authorized, no external backup or monitoring provider was
+selected, operational owners remain unassigned, and no written campus-pilot
+or real-data approval was provided. Keep the service synthetic-data-only and
+do not provision paid resources.
+
 ## Current test deployment status (2 December 2026)
 
 Render reports deployment
@@ -495,21 +503,27 @@ evidence that the current test deployment is production-ready.
 - [ ] Before any future deployment, confirm the intended source/image, CI
   result, database backup, migration compatibility, operator, and rollback
   owner. Do not force-push or replace the active Render image without review.
-- [ ] Provision a reachable MySQL-compatible database. Render's managed
+- [x] The owner confirmed on 7 December 2026 that the active TiDB database is
+  an isolated test database and its application account is least-privilege.
+  This confirmation has not been independently audited. Before production,
+  provision a separately approved MySQL-compatible database; Render's managed
   relational database is PostgreSQL and is not compatible with this app's
   MySQL JDBC driver and MySQL-specific Flyway migrations.
-- [ ] Create a dedicated, least-privilege, non-root database user. Keep the
-  database endpoint private where possible, require provider-supported TLS,
-  and allow only the Render service's required network access.
+- [x] The owner confirmed the active test database uses a least-privilege
+  application account. Independently audit grants, TLS, endpoint exposure, and
+  network restrictions before any production use; do not treat this test
+  confirmation as production authorization.
 - [ ] Decide whether this is a genuinely new empty database or an existing
   installation. For an existing database, stop and prepare a reviewed schema
   adoption/migration plan and verified backup; do not turn on Flyway
   auto-baselining as a shortcut.
-- [ ] Decide whether the test deployment may incur Render service, persistent
-  disk, external MySQL, outbound email, and backup-provider charges. The
-  Blueprint specifies a paid `starter` web service and a 1 GB persistent disk.
+- [ ] No new charges are authorized. Do not create a paid Render service,
+  persistent disk, external database, or paid backup/monitoring resource
+  without a separately approved budget. The Blueprint specifies a paid
+  `starter` web service and a 1 GB persistent disk.
 - [ ] Identify a deployment owner and an administrator who can receive the
-  initial account details and perform the acceptance checks.
+  initial account details and perform the acceptance checks. No operational
+  owners have been assigned yet.
 - [ ] If enabling admissions bot protection, register the approved test
   hostname and configure `TURNSTILE_ENABLED`, `TURNSTILE_SITE_KEY`, and
   `TURNSTILE_SECRET_KEY` as environment settings; keep Turnstile disabled until
