@@ -5,28 +5,27 @@ the phased runbook for closing these items and deploying to Render. This
 checklist records evidence; do not mark an item complete until verified in the
 actual target environment.
 
-## Current deployment-safety update (8 December 2026)
+## Current Production deployment and automation (8 December 2026)
 
-- [x] GitHub Actions run
-  [47921148192](https://github.com/ciphernelson072/mit_portal/actions/runs/47921148192)
-  passed verification, published commit `6d9535f`, deployed it to Render, and
-  passed readiness.
-- [x] Confirmed the `render-test` GitHub environment targeted the same Render
-  service shown in the dashboard's `Production` environment. This was not an
-  isolated staging deployment or production-readiness approval.
-- [x] Rotated the Render Deploy Hook; removed its invalidated GitHub secret and
-  the old Production target variables from `render-test`. Added the
-  Production service ID for the staging collision check.
-- [x] Updated the workflow to pause Render deployments by default and reject a
-  staging service ID equal to the Production service ID.
-- [x] GitHub Actions run
-  [47933059180](https://github.com/ciphernelson072/mit_portal/actions/runs/47933059180)
-  passed verification and image publication; the Render deployment job was
-  skipped. The current Production service remains live and readiness reports
-  `UP`.
-- [ ] Provision a dedicated staging database and Render service before
-  enabling staging deployment. The owner chose to keep deployments paused and
-  has not confirmed that a separate staging database is ready.
+- [x] Manual deployment
+  [`dep-dcbomumq1p3s73bcl58g`](https://dashboard.render.com/web/srv-dbgdds6tlv9c73dveld0/deploys/dep-dcbomumq1p3s73bcl58g)
+  reached Live on image digest
+  `sha256:5e89ff5eb7657c3f6932af5649b61aa584258f75115e5e3b97f0d797a2f34d27`;
+  readiness returned `UP` (HTTP 200).
+- [x] Owner authorized CI-gated automatic deployment directly to the Render
+  Production service. The workflow verifies, publishes the immutable commit
+  image, deploys that exact image, waits for its deployment ID, and checks
+  readiness; it is restricted to `main`.
+- [x] Pinned the Production service ID and URL in the workflow. The existing
+  GitHub environment remains named `render-test` for its main-only restriction
+  and existing read-only Render API key; Production uses its own hook secret
+  and enable flag.
+- [x] Render's independent auto-deploy remains disabled. The GitHub workflow
+  is the only automated deployment path.
+- [ ] Provision a separate staging service/database before enabling staging
+  deployments. No separate staging database exists.
+- [ ] Real institutional data and campus-pilot use remain unapproved pending
+  the remaining security, data, backup, monitoring, and operational gates.
 
 ## Historical scoped-RBAC and migration release (2 December 2026)
 

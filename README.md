@@ -7,18 +7,24 @@ separate JavaScript framework build is required.
 
 ## Current deployment
 
-The Render service is currently live on the verified image for commit
-`6d9535f6646856578efe7ec9d42c3129f402d6ec`; its readiness probe passed in
-GitHub Actions run
-[47921148192](https://github.com/ciphernelson072/mit_portal/actions/runs/47921148192).
-The dashboard identifies the target as the `Production` environment, but the
-GitHub `render-test` environment was configured to deploy to that same service.
-This successful deployment therefore does not represent isolated staging or
-approval to use real institutional data. Automated Render test deployments are
-paused until a dedicated staging service is configured. The current Free
-service uses ephemeral uploads and is not approved as a production-ready
-student service. See [Render deployment](docs/RENDER_DEPLOYMENT.md) for the
-release evidence and environment-safety requirements.
+The Render service is in the dashboard's `Production` environment. Its latest
+manual deployment on 8 December 2026 is live on image digest
+`sha256:5e89ff5eb7657c3f6932af5649b61aa584258f75115e5e3b97f0d797a2f34d27`,
+published from commit `e457106`; readiness returned `UP` (HTTP 200). That
+commit changed documentation only; the portal application code remains the
+same as the previously verified `6d9535f` release.
+
+Production CI/CD is being reactivated by explicit owner approval: pushes to
+`main` run verification, publish an immutable image, then deploy that exact
+image and verify Render readiness. The workflow pins the approved Production
+service ID and URL. Render's independent auto-deploy remains disabled. The
+GitHub environment is still named `render-test` and is restricted to `main`;
+its legacy name does not indicate a separate staging service. No dedicated
+staging service/database is configured, and this does not authorize real
+institutional data. The current Free service uses ephemeral uploads and is
+not approved as a production-ready student service. See
+[Render deployment](docs/RENDER_DEPLOYMENT.md) for release evidence and
+environment-safety requirements.
 
 The homepage is a portal gateway:
 

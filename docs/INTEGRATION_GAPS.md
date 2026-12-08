@@ -8,18 +8,20 @@ provider or production environment has been configured or accepted. Integrations
 that depend on institutional scope are explicitly marked as decisions rather
 than assumed requirements.
 
-The current Render service is in the dashboard's `Production` environment and
-is live on the image for commit `6d9535f`; readiness reports `UP`. GitHub
-Actions run
-[47921148192](https://github.com/ciphernelson072/mit_portal/actions/runs/47921148192)
-passed verification and deployed that image. The `render-test` GitHub
-environment had the same service ID and URL, so that run updated Production
-rather than an isolated staging service. Run
-[47933059180](https://github.com/ciphernelson072/mit_portal/actions/runs/47933059180)
-passed verification and image publication, but its Render deployment job was
-skipped after the workflow was changed to fail closed. Dedicated staging is
-not configured; do not enable deployment until a separate database and Render
-service are ready. See [Render deployment](./RENDER_DEPLOYMENT.md).
+The current Render service is in the dashboard's `Production` environment.
+Its latest manual deployment, from image commit `e457106`, is Live on digest
+`sha256:5e89ff5eb7657c3f6932af5649b61aa584258f75115e5e3b97f0d797a2f34d27`;
+readiness returned `UP` (HTTP 200). The image commit changed documentation
+only; application code remains the verified `6d9535f` release.
+
+The owner authorized CI-gated deployment to this Production service. The
+workflow is restricted to `main`, publishes an immutable commit image only
+after verification, pins the Production service ID/URL, and checks the exact
+Render deployment and readiness. Render auto-deploy remains disabled. The
+GitHub environment retains its legacy name `render-test` but is explicitly
+configured for the Production target; it is not a separate staging service.
+Dedicated staging is not configured, and automated deployment is not approval
+for real institutional data. See [Render deployment](./RENDER_DEPLOYMENT.md).
 
 ## Confirmed integration work
 
@@ -55,7 +57,7 @@ service are ready. See [Render deployment](./RENDER_DEPLOYMENT.md).
 | File storage | UI uploads and downloads through portal endpoints. | Application file service writes to the configured filesystem upload directory. Production startup now declares `FILE_STORAGE_ADAPTER=filesystem` and rejects unsupported adapter values. No S3/object-storage client or shared-storage adapter was found. | **Local filesystem implementation guarded for single-instance use.** Provision persistent storage and test permissions/capacity/backups. Shared object storage or shared filesystem remains required before multiple instances. |
 | Rate limiting | Login and public admissions requests reach the application filter. | `RateLimitFilter` stores buckets in process memory. Production startup now rejects replica counts other than 1 and non-memory rate-limit stores. Blocked requests increment `sis.ratelimit.blocked`. | **Single-instance guard implemented.** The deployment remains formally limited to one instance until a shared store/gateway policy is implemented and proxy/spoofed-header behavior is verified across instances. |
 | Browser UI to backend/database | Student, teacher, and admin result screens call the matching APIs; server enforcement covers course assignment, review permission, current-version approval, and publication. | Historical source validation on 7 November 2026 passed 394 Java tests, 12 frontend unit tests, JavaScript validation for 30 files, and all 88 isolated Playwright tests. Fresh disposable MySQL 8.0 and local TiDB v8.5.0 schemas each applied Flyway V1-V49 and passed Hibernate schema validation. See [historical validation results](./VALIDATION_RESULTS_2026-11-07.md). | **The 20 November release CI run passed; broader target acceptance remains.** Browser E2E used isolated H2, not MySQL/TiDB. Synthetic authenticated end-to-end target-database workflows for payments, reports/PDF, files, and notifications remain required on the intended production topology. The TiDB check used single-node in-memory UniStore and does not establish distributed-cluster durability or performance. |
-| CI/CD deployment | GitHub Actions runs backend, migration, frontend, and browser verification and publishes immutable commit-tagged Docker images. The Render job is gated, uses staging-specific settings, and checks for staging/production service-ID collisions. | Run 47921148192 deployed commit `6d9535f` to the Render Production service because `render-test` pointed at that same service. Run 47933059180 passed verification and image publication; Render deployment was skipped. The Render hook has been rotated and the invalidated secret removed. | **Deployment to a separate staging service is intentionally paused.** Configure an isolated database and Render service, then add staging-only settings and explicitly enable the workflow. Production/campus use still requires data migration/recovery plans, operational owners, and institutional approval. See [Render deployment](./RENDER_DEPLOYMENT.md). |
+| CI/CD deployment | GitHub Actions runs backend, migration, frontend, and browser verification, then publishes an immutable commit image. On `main`, the production job triggers the pinned Production service, polls the exact deployment, and verifies readiness. | The owner authorized CI-gated deployment directly to the Render Production service. The existing `render-test` GitHub environment is main-only and retains its legacy name; production-specific credentials and target variables are configured. Render auto-deploy is disabled. | **Production deployment automation is being reactivated after verification; isolated staging remains unavailable.** Deployment does not establish production readiness or real-data approval. A dedicated staging database/service, migration and recovery plans, operational owners, and institutional approval remain outstanding. See [Render deployment](./RENDER_DEPLOYMENT.md). |
 
 ## Optional integrations: decide whether they are in launch scope
 

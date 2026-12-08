@@ -12,31 +12,27 @@ The role-by-role cross-workflow findings are recorded in
 
 ## Current release update (8 December 2026)
 
-GitHub Actions run
-[47921148192](https://github.com/ciphernelson072/mit_portal/actions/runs/47921148192)
-passed verification, published the immutable image for commit
-`6d9535f6646856578efe7ec9d42c3129f402d6ec`, and reported the Render deployment
-Live with readiness `UP`. The live image digest was
-`sha256:b962a9115612ca13d016396e2642f8b91d1ed5079b0f6387d872d9c6731e216d`.
-An independent readiness probe also returned `UP`.
+The latest manual Production deployment,
+[`dep-dcbomumq1p3s73bcl58g`](https://dashboard.render.com/web/srv-dbgdds6tlv9c73dveld0/deploys/dep-dcbomumq1p3s73bcl58g),
+is Live on image digest
+`sha256:5e89ff5eb7657c3f6932af5649b61aa584258f75115e5e3b97f0d797a2f34d27`.
+The image was published from commit `e457106`, which changed documentation
+only; application code remains the same as the verified `6d9535f` release.
+The readiness endpoint returned `UP` with HTTP 200.
 
-The Render service is in the dashboard's `Production` environment. The
-GitHub `render-test` environment had been configured with that same service
-ID and URL, so the successful “test” deployment updated Production; it was
-not an isolated staging deployment or production-readiness approval. Later
-commits changed deployment controls and documentation only, not portal code.
-The Render service remains live on the `6d9535f` application image.
+The owner explicitly authorized automatic deployment to the dashboard's
+`Production` service after all CI checks pass. The workflow is being changed
+to deploy only the immutable image for a `main` push or manual workflow run
+on `main`, then poll that exact Render deployment and verify readiness. The
+target service ID and URL are pinned in the workflow. Render's own
+auto-deploy remains disabled.
 
-GitHub Actions run
-[47933059180](https://github.com/ciphernelson072/mit_portal/actions/runs/47933059180)
-passed verification and image publication, while its Render deployment job
-was intentionally skipped. The production Deploy Hook was rotated; its
-invalidated secret and the old Production-target ID/URL variables were removed
-from `render-test`. `RENDER_PRODUCTION_SERVICE_ID` is retained only for the
-staging/production collision guard. The Render test deployment is fail-closed:
-`RENDER_TEST_DEPLOY_ENABLED` is unset, no dedicated staging service or database
-is configured, and the owner chose to keep deployments paused. Do not enable
-the job or provision paid resources without a separate approval.
+The GitHub environment is still named `render-test` for historical reasons,
+restricted to `main`, and reuses its read-only Render API credential. Its
+production-specific deploy hook and URL settings are configured, and the
+production deployment gate is enabled. The separate staging gate remains
+disabled; no dedicated staging service/database is configured. The Production
+deployment does not constitute approval for real institutional data.
 
 On 7 December 2026, the owner confirmed that the active TiDB database is an
 isolated test database with a least-privilege application account. This is an
@@ -498,21 +494,21 @@ are historical evidence and are superseded where they conflict with the
 
 ### Phase 0 - Production and campus-pilot prerequisites
 
-The current Render service is in the dashboard's Production environment and
-was incorrectly targeted by the `render-test` workflow. These gates remain
-prerequisites for a separate staging service, production authorization, or a
-campus-user pilot; the current live image is not evidence that these gates
-have passed.
+The current Render target is labeled `Production`. The owner approved direct
+CI-gated deployments to this service; this operational decision is separate
+from production-readiness and real-data approval.
 
-- [x] GitHub Actions run
-  [47933059180](https://github.com/ciphernelson072/mit_portal/actions/runs/47933059180)
-  passed verification and image publication. The Render deployment job was
-  skipped as intended; the production service remains on the previously
-  verified `6d9535f` application image.
+- [x] Latest manual Production deployment
+  [`dep-dcbomumq1p3s73bcl58g`](https://dashboard.render.com/web/srv-dbgdds6tlv9c73dveld0/deploys/dep-dcbomumq1p3s73bcl58g)
+  reached Live on digest `sha256:5e89ff5eb7657c3f6932af5649b61aa584258f75115e5e3b97f0d797a2f34d27`;
+  readiness returned `UP` (HTTP 200).
+- [x] Production auto-deploy is restricted to verified `main` workflow runs,
+  targets the pinned service ID/URL, deploys an immutable commit image, waits
+  for the exact deployment, and checks readiness. Render auto-deploy remains
+  disabled.
 - [ ] Provision and verify a dedicated staging database and Render service
-  before configuring staging deployment variables or enabling the workflow.
-  The owner chose to keep automated Render deployment paused; no separate
-  staging database is ready.
+  before enabling any staging deployment. No separate staging database is
+  ready.
 - [ ] Before any future deployment, confirm the intended source/image, CI
   result, database backup, migration compatibility, operator, and rollback
   owner. Do not force-push or replace the active Render image without review.
@@ -794,12 +790,10 @@ decisions are maintained in [INTEGRATION_GAPS.md](./INTEGRATION_GAPS.md).
 
 ## Stop/go decision
 
-The current Render service is labeled `Production`, and the last automated
-deployment originated from the misconfigured `render-test` environment. The
-deployment gate is now paused pending a separate staging target. This does not
-complete the remaining Phase 0 prerequisites or authorize a campus pilot. The
-service is **not approved for real institutional data** until the database
-adoption and backup/restore plans, production secrets and access boundaries,
-operational monitoring, file durability, and required integrations have been
-verified in the actual target environment and the release owner has approved
-the evidence.
+CI-gated deployments to the current Render `Production` service are authorized
+and target-pinned. No separate staging service/database exists, and deployment
+automation does not authorize a campus pilot. The service is **not approved
+for real institutional data** until database adoption and backup/restore
+plans, production secrets and access boundaries, operational monitoring, file
+durability, and required integrations have been verified in the target
+environment and the release owner has approved the evidence.
