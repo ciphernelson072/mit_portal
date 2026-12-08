@@ -5,7 +5,6 @@ let currentTeachers = []; // cached for the "assign teacher" dropdown on Create 
 let pendingAdminInputResolver = null;
 let adminToastTimer;
 let systemStatusRefreshing = false;
-let pendingActionsRefreshing = false;
 let isSystemAdministrator = false;
 
 // ===== INITIALIZATION =====
@@ -274,7 +273,6 @@ async function reviewAdminAttendanceDispute(disputeId, status) {
       body: JSON.stringify({ status, resolution }),
     });
     await loadAdminAttendanceDisputes();
-    void loadPendingActions();
   } catch (error) {
     document.getElementById('adminAttendanceDisputeList')?.prepend(
       Object.assign(document.createElement('p'), { textContent: error.message || 'Unable to review the attendance dispute.' }),
@@ -1140,7 +1138,6 @@ async function confirmGradeAppealConsultation(id) {
   try {
     await apiFetch(`/admin/grade-appeals/${id}/confirm-teacher-consultation`, { method: 'POST' });
     await loadAdminGradeAppeals();
-    void loadPendingActions();
   } catch (error) {
     setAdminStatus('gradeAppealAdminStatus', error.message || 'Unable to record teacher consultation.', 'error');
   }
@@ -1165,7 +1162,6 @@ async function decideGradeAppeal(id, decision) {
           : 'Appeal rejected and the student has been notified.',
         'success');
     }
-    void loadPendingActions();
   } catch (error) {
     setAdminStatus('gradeAppealAdminStatus', error.message || 'Unable to record the appeal decision.', 'error');
   }
@@ -1214,7 +1210,6 @@ async function approveGrade(id) {
     const response = await apiFetch(`/admin/grades/${id}/approve`, { method: 'POST' });
     const grade = await response.json();
     await loadAdminGrades();
-    void loadPendingActions();
     const summary = grade.automaticAssignments;
     showAdminToast(
       `Grade approved.${automaticAssignmentStatus(summary)}`,
@@ -1238,7 +1233,6 @@ async function rejectGrade(id) {
   try {
     await apiFetch(`/admin/grades/${id}/reject`, { method: 'POST', body: JSON.stringify({ reason }) });
     await loadAdminGrades();
-    void loadPendingActions();
   } catch (err) { alert(err.message); }
 }
 
@@ -1391,7 +1385,6 @@ async function confirmAdminPaymentAttempt(id) {
   try {
     await apiFetch(`/finance/payments/attempts/${id}/confirm`, { method: 'POST' });
     await loadAdminFinance();
-    void loadPendingActions();
   } catch (err) { alert(err.message || 'Unable to confirm the payment attempt.'); }
 }
 
@@ -1403,7 +1396,6 @@ async function rejectAdminPaymentAttempt(id) {
       method: 'POST', body: JSON.stringify({ reason: reason.trim() }),
     });
     await loadAdminFinance();
-    void loadPendingActions();
   } catch (err) { alert(err.message || 'Unable to reject the payment attempt.'); }
 }
 
@@ -1437,7 +1429,6 @@ async function completeAdminRefund(id) {
       method: 'POST', body: JSON.stringify({ refundReference: refundReference.trim() }),
     });
     await loadAdminFinance();
-    void loadPendingActions();
   } catch (err) { alert(err.message || 'Unable to complete the refund review.'); }
 }
 
@@ -1449,7 +1440,6 @@ async function rejectAdminRefund(id) {
       method: 'POST', body: JSON.stringify({ reason: reason.trim() }),
     });
     await loadAdminRefunds();
-    void loadPendingActions();
   } catch (err) { alert(err.message || 'Unable to reject the refund request.'); }
 }
 
@@ -1467,7 +1457,6 @@ async function approveDraftFee(feeId) {
   try {
     await apiFetch(`/admin/fees/${feeId}/approve`, { method: 'POST' });
     await loadAdminFinance();
-    void loadPendingActions();
   } catch (err) { alert(err.message || 'Fee approval failed.'); }
 }
 
@@ -1707,7 +1696,6 @@ async function loadDashboard() {
         ? emailDeliveryResult.value
         : null,
     );
-    await loadPendingActions();
 
     const statValues = document.querySelectorAll('#dashboardModule .stat-value');
     const statChanges = document.querySelectorAll('#dashboardModule .stat-change');
@@ -1739,250 +1727,6 @@ async function loadDashboard() {
     renderRecentStudents();
   } catch (err) {
     console.error('Failed to load dashboard', err);
-  }
-}
-
-function formatPendingActionDate(value, emptyLabel) {
-  if (value == null || String(value).trim() === '') return emptyLabel;
-  const date = String(value).trim();
-  return /^\d{4}-\d{2}-\d{2}/.test(date) ? date.slice(0, 10) : date;
-}
-
-function pendingActionStatusClass(status) {
-  const normalized = String(status || '').toUpperCase();
-  if (['APPROVED', 'ACCEPTED', 'COMPLETED', 'CONFIRMED'].includes(normalized)) return 'success';
-  if (['REJECTED', 'FAILED', 'CANCELLED'].includes(normalized)) return 'danger';
-  return 'pending';
-}
-
-async function loadPendingActions() {
-  const list = document.getElementById('pendingActionsList');
-  const count = document.getElementById('pendingTaskCount');
-  if (!list || !count || pendingActionsRefreshing) return;
-
-  pendingActionsRefreshing = true;
-  const refreshButton = document.getElementById('pendingActionsRefreshButton');
-  if (refreshButton) {
-    refreshButton.disabled = true;
-    refreshButton.textContent = 'Refreshing…';
-  }
-  list.setAttribute('aria-busy', 'true');
-
-  const readQueue = async (label, load) => {
-    const records = await load();
-    if (!Array.isArray(records)) throw new Error(`${label} returned an invalid response.`);
-    return records;
-  };
-
-  try {
-    let authorities = null;
-    try {
-      authorities = await apiGet('/auth/authorities');
-    } catch (error) {
-      authorities = null;
-    }
-    if (!Array.isArray(authorities)) authorities = null;
-    const hasAuthority = (...required) =>
-      authorities === null || required.some(authority => authorities.includes(authority));
-    const gradesQueue = hasAuthority('HOD', 'PERM_GRADE_APPROVAL', 'PERM_GRADE_APPROVAL_MANAGE')
-      ? readQueue('Grade approvals', () => apiGet('/admin/grades/pending'))
-      : Promise.resolve([]);
-    const admissionsQueue = hasAuthority('ADMISSIONS_OFFICER', 'PERM_ADMISSIONS_REVIEW')
-      ? Promise.all([
-          readQueue('Admissions', () => apiGet('/admissions/applications?status=SUBMITTED')),
-          readQueue('Admissions', () => apiGet('/admissions/applications?status=UNDER_REVIEW')),
-        ]).then(([submitted, underReview]) => submitted.concat(underReview))
-      : Promise.resolve([]);
-    const financeQueue = hasAuthority('BURSAR', 'FINANCE_PAYMENT_CONFIRM', 'PERM_FINANCE_PAYMENT_CONFIRM')
-      ? readQueue('Finance reviews', () => apiGet('/finance/payments/attempts/pending'))
-      : Promise.resolve([]);
-    const disputesQueue = hasAuthority('TEACHER', 'ATTENDANCE_MANAGE', 'PERM_ATTENDANCE_MANAGE')
-      ? readQueue('Attendance disputes', () => apiGet('/attendance/disputes/admin')).then(disputes =>
-          disputes.filter(dispute => ['OPEN', 'ESCALATED'].includes(dispute.status)))
-      : Promise.resolve([]);
-    const appealsQueue = hasAuthority('ADMIN', 'SERVICE_REQUEST_MANAGE', 'PERM_SERVICE_REQUEST_MANAGE')
-      ? readQueue('Grade appeals', () => apiGet('/admin/grade-appeals')).then(appeals =>
-          appeals.filter(appeal => ['OPEN', 'TEACHER_REVIEW', 'READY_FOR_DECISION'].includes(appeal.status)))
-      : Promise.resolve([]);
-    const requestsQueue = hasAuthority('ADMIN', 'SERVICE_REQUEST_MANAGE', 'PERM_SERVICE_REQUEST_MANAGE')
-      ? readQueue('Service requests', () => apiGet('/student/requests/admin')).then(requests =>
-          requests.filter(request => ['OPEN', 'IN_PROGRESS'].includes(request.status)))
-      : Promise.resolve([]);
-    const leaveQueue = hasAuthority('ADMIN', 'HR_MANAGE', 'PERM_HR_MANAGE')
-      ? readQueue('HR leave requests', () => apiGet('/hr/leave/pending'))
-      : Promise.resolve([]);
-    const refundsQueue = hasAuthority('BURSAR', 'FINANCE_REFUND', 'PERM_FINANCE_REFUND')
-      ? readQueue('Refund requests', () => apiGet('/finance/refunds'))
-      : Promise.resolve([]);
-
-    const [
-      gradesResult,
-      admissionsResult,
-      paymentsResult,
-      disputesResult,
-      appealsResult,
-      requestsResult,
-      leaveResult,
-      refundsResult,
-    ] = await Promise.allSettled([
-      gradesQueue,
-      admissionsQueue,
-      financeQueue,
-      disputesQueue,
-      appealsQueue,
-      requestsQueue,
-      leaveQueue,
-      refundsQueue,
-    ]);
-
-    const results = [
-      { label: 'grade approvals', result: gradesResult },
-      { label: 'admissions', result: admissionsResult },
-      { label: 'finance reviews', result: paymentsResult },
-      { label: 'attendance disputes', result: disputesResult },
-      { label: 'grade appeals', result: appealsResult },
-      { label: 'service requests', result: requestsResult },
-      { label: 'HR leave requests', result: leaveResult },
-      { label: 'refund requests', result: refundsResult },
-    ];
-    const failedQueues = results
-      .filter(source => source.result.status === 'rejected')
-      .map(source => source.label);
-    const records = result => result.status === 'fulfilled' ? result.value : [];
-    const tasks = [
-      ...records(gradesResult).map(grade => ({
-        module: 'grades',
-        type: 'Grade approval',
-        title: `Grade #${grade.id} · ${grade.courseCode || grade.courseName || 'Course review'}`,
-        detail: grade.courseName || 'Teacher-submitted grade awaiting review',
-        owner: 'Grade approvals team',
-        openedAt: grade.submittedAt || grade.createdAt,
-        deadline: grade.deadline || grade.dueAt || grade.dueDate,
-        status: grade.status || 'PENDING',
-      })),
-      ...records(admissionsResult).map(application => ({
-        module: 'admissions',
-        type: 'Admission application',
-        title: `Application ${application.applicationNumber || `#${application.id}`}`,
-        detail: [application.applicantName, application.programName].filter(Boolean).join(' · ') || 'Application awaiting review',
-        owner: 'Admissions team',
-        openedAt: application.submittedAt || application.createdAt,
-        deadline: application.deadline || application.dueAt || application.dueDate,
-        status: application.status || 'PENDING',
-      })),
-      ...records(paymentsResult).map(payment => ({
-        module: 'finance',
-        type: 'Payment review',
-        title: `Payment #${payment.id} · ${payment.providerReference || `Student #${payment.studentId}`}`,
-        detail: payment.amount == null ? 'Payment reference awaiting verification' : `UGX ${Number(payment.amount).toLocaleString()}`,
-        owner: 'Finance team',
-        openedAt: payment.createdAt,
-        deadline: payment.deadline || payment.dueAt || payment.dueDate,
-        status: payment.status || 'PENDING',
-      })),
-      ...records(disputesResult).map(dispute => ({
-        module: 'academic',
-        type: 'Attendance dispute',
-        title: `Attendance dispute #${dispute.id}`,
-        detail: [dispute.studentName, dispute.courseName].filter(Boolean).join(' · ') || 'Attendance record awaiting review',
-        owner: 'Attendance team',
-        openedAt: dispute.createdAt,
-        deadline: dispute.deadline || dispute.dueAt || dispute.dueDate,
-        status: dispute.status || 'OPEN',
-      })),
-      ...records(appealsResult).map(appeal => ({
-        module: 'grades',
-        type: 'Grade appeal',
-        title: `Grade appeal #${appeal.id}`,
-        detail: [appeal.studentName, appeal.courseCode || appeal.courseName].filter(Boolean).join(' · ') || 'Appeal awaiting review',
-        owner: 'Grade appeals team',
-        openedAt: appeal.submittedAt,
-        deadline: appeal.deadline || appeal.dueAt || appeal.dueDate,
-        status: appeal.status || 'OPEN',
-      })),
-      ...records(requestsResult).map(request => ({
-        module: 'requests',
-        type: 'Service request',
-        title: `Request #${request.id} · ${request.subject || request.type || 'Service request'}`,
-        detail: request.requesterName || request.studentName || request.requesterRole || 'Requester',
-        owner: request.assigneeUsername
-          ? `Service desk · ${request.assigneeUsername}`
-          : 'Service desk · Unassigned',
-        openedAt: request.createdAt,
-        deadline: request.deadline || request.dueAt || request.dueDate,
-        status: request.status || 'OPEN',
-      })),
-      ...records(leaveResult).map(request => ({
-        module: 'staff',
-        type: 'HR leave request',
-        title: `Leave request #${request.id}`,
-        detail: [request.staff?.fullName || request.staff?.user?.username, request.startDate, request.endDate]
-          .filter(Boolean).join(' · ') || 'Staff leave awaiting review',
-        owner: 'Human resources team',
-        openedAt: request.createdAt,
-        deadline: request.deadline || request.dueAt || request.dueDate,
-        status: request.status || 'PENDING',
-      })),
-      ...records(refundsResult).map(refund => ({
-        module: 'finance',
-        type: 'Refund request',
-        title: `Refund #${refund.id} · Payment #${refund.paymentAttemptId}`,
-        detail: refund.amount == null ? 'Refund awaiting review' : `UGX ${Number(refund.amount).toLocaleString()}`,
-        owner: 'Finance team · independent reviewer required',
-        openedAt: refund.createdAt,
-        deadline: refund.deadline || refund.dueAt || refund.dueDate,
-        status: refund.status || 'PENDING',
-      })),
-    ];
-
-    tasks.sort((left, right) => {
-      const leftTime = Date.parse(left.openedAt || '') || Number.MAX_SAFE_INTEGER;
-      const rightTime = Date.parse(right.openedAt || '') || Number.MAX_SAFE_INTEGER;
-      return leftTime - rightTime || left.type.localeCompare(right.type) || left.title.localeCompare(right.title);
-    });
-
-    count.textContent = `${tasks.length}${failedQueues.length ? ' · partial' : ''}`;
-    count.setAttribute('aria-label', `${tasks.length} pending actions${failedQueues.length ? '; partial data' : ''}`);
-    const rows = tasks.map(task => {
-      const moduleArgs = encodeURIComponent(JSON.stringify([task.module]));
-      return `<tr>
-        <td><strong>${escapeHtml(task.title)}</strong>
-          <span class="pending-action-type">${escapeHtml(task.type)}</span>
-          <span class="pending-action-detail">${escapeHtml(task.detail)}</span>
-        </td>
-        <td>${escapeHtml(task.owner)}</td>
-        <td>${escapeHtml(formatPendingActionDate(task.openedAt, 'Not recorded'))}</td>
-        <td>${escapeHtml(formatPendingActionDate(task.deadline, 'No deadline set'))}</td>
-        <td><span class="badge ${pendingActionStatusClass(task.status)}">${escapeHtml(task.status)}</span></td>
-        <td><button class="btn-small" type="button" aria-label="Open ${escapeHtml(task.type)} workflow"
-          data-csp-action="switchModule" data-csp-event="click" data-csp-args="${moduleArgs}">Open review</button></td>
-      </tr>`;
-    });
-    if (!tasks.length && !failedQueues.length) {
-      rows.push('<tr><td colspan="6">No pending actions.</td></tr>');
-    } else if (!tasks.length) {
-      rows.push('<tr><td colspan="6">No items could be loaded. Retry the queue after checking the failed sources.</td></tr>');
-    }
-    if (failedQueues.length) {
-      rows.push(`<tr><td colspan="6"><p class="teacher-status error" role="alert">Partial queue data: unable to load ${escapeHtml(failedQueues.join(', '))}. The count excludes unavailable workflows.</p></td></tr>`);
-    }
-    list.innerHTML = rows.join('');
-
-    const admissionsBadge = document.getElementById('admissionsNavCount');
-    if (admissionsBadge) admissionsBadge.textContent = admissionsResult.status === 'fulfilled'
-      ? records(admissionsResult).length
-      : '—';
-    const requestBadge = document.getElementById('requestNavCount');
-    if (requestBadge) requestBadge.textContent = requestsResult.status === 'fulfilled'
-      ? records(requestsResult).filter(request => request.status === 'OPEN').length
-      : '—';
-  } finally {
-    pendingActionsRefreshing = false;
-    list.setAttribute('aria-busy', 'false');
-    if (refreshButton) {
-      refreshButton.disabled = false;
-      refreshButton.textContent = 'Refresh queue';
-    }
   }
 }
 
@@ -2122,7 +1866,6 @@ async function decideAdmission(id, decision) {
       body: JSON.stringify({ status: decision, reviewerNotes }),
     });
     await loadAdmissionApplications();
-    void loadPendingActions();
     setAdminStatus('admissionQueueStatus', `Application ${decision.toLowerCase()}.`, 'success');
   } catch (err) {
     setAdminStatus('admissionQueueStatus', err.message || 'Unable to decide this application.', 'error');
@@ -2169,7 +1912,6 @@ async function enrollAcceptedApplication(applicationId) {
         });
         const credentials = await response.json();
           await loadAdmissionApplications();
-          void loadPendingActions();
         setAdminStatus(
           'admissionQueueStatus',
           `Student account created and applicant enrolled successfully.${automaticAssignmentStatus(credentials.automaticAssignments)}`,
@@ -2236,7 +1978,6 @@ async function submitAdmissionEnrollment(applicationId, studentId) {
   });
   const enrollment = await response.json();
   await loadAdmissionApplications();
-  void loadPendingActions();
   setAdminStatus(
     'admissionQueueStatus',
     `Accepted applicant enrolled successfully.${automaticAssignmentStatus(enrollment.automaticAssignments)}`,
@@ -3444,7 +3185,6 @@ async function reviewHrLeave(id, status) {
     await apiFetch(`/hr/leave/${id}/review`, { method: 'POST', body: JSON.stringify({ status }) });
     setAdminStatus('hrLeaveStatus', `Leave request ${status.toLowerCase()}.`, 'success');
     await loadHrManagement();
-    void loadPendingActions();
   } catch (err) {
     setAdminStatus('hrLeaveStatus', err.message || 'Unable to review leave request.', 'error');
   }

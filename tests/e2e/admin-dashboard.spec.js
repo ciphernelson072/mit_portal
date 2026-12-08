@@ -66,6 +66,7 @@ test('system administrator dashboard is limited to system modules and data', asy
   }
   await expect(page.locator('.sidebar-nav a[href="messages.html"]')).toBeHidden();
   await expect(page.locator('.sidebar-nav a[href="operations.html"]')).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Operational Action Queue' })).toHaveCount(0);
   await expect(page.locator('#adminEmailCampaign')).toHaveCount(0);
 
   await expect(page.locator('#databaseHealthStatus')).not.toHaveText('Checking...');

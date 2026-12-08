@@ -207,35 +207,6 @@
         </div>
       </div>
 
-      <!-- Pending Tasks -->
-      <div class="card action-queue-card">
-        <div class="card-header">
-          <h3>Operational Action Queue</h3>
-          <div class="action-queue-controls">
-            <span class="badge-count" id="pendingTaskCount" aria-label="Pending action count">—</span>
-            <button id="pendingActionsRefreshButton" class="btn-secondary" type="button"
-                    data-csp-action="loadPendingActions" data-csp-event="click" data-csp-args="%5B%5D">
-              Refresh queue
-            </button>
-          </div>
-        </div>
-        <p class="module-help action-queue-guidance">
-          This inbox is read-only: it does not approve records or run automation. Open the team workflow to decide an item;
-          role checks and audit handling remain there. Failed sources are flagged, and refresh does not process any work.
-          Teams and existing assignees are shown where available. Deadlines are shown only when recorded.
-        </p>
-        <div class="table-scroll" role="region" aria-label="Operational action queue" tabindex="0">
-          <table class="table admin-table pending-actions-table" id="pendingActionsTable">
-            <thead>
-              <tr><th>Action</th><th>Responsible team / owner</th><th>Opened</th><th>Deadline</th><th>Status</th><th>Next step</th></tr>
-            </thead>
-            <tbody id="pendingActionsList" aria-live="polite">
-              <tr><td colspan="6">Loading pending actions…</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
       <!-- System Health -->
       <div class="card">
         <div class="card-header system-status-header">
