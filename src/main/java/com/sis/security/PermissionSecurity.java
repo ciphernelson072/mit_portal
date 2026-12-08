@@ -62,7 +62,7 @@ public class PermissionSecurity {
     }
 
     public boolean canReviewGradeApprovals() {
-        return hasAnyAuthority("HOD", "GRADE_APPROVAL");
+        return hasAnyAuthority("HOD");
     }
 
     public boolean canManageEmailCampaigns() {

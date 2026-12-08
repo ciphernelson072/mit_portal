@@ -81,6 +81,12 @@ class PermissionSecurityTest {
         assertFalse(permissionSecurity.canReviewGradeApprovals());
         assertFalse(permissionSecurity.canPublishExamResults());
 
+        SecurityContextHolder.getContext().setAuthentication(authentication("GRADE_APPROVAL"));
+        assertFalse(permissionSecurity.canReviewGradeApprovals());
+
+        SecurityContextHolder.getContext().setAuthentication(authentication("HOD"));
+        assertTrue(permissionSecurity.canReviewGradeApprovals());
+
         SecurityContextHolder.getContext().setAuthentication(authentication("TEACHER"));
         assertFalse(permissionSecurity.canReviewGradeApprovals());
 

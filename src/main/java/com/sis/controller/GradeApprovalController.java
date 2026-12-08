@@ -94,9 +94,8 @@ public class GradeApprovalController {
     @PreAuthorize("@permissionSecurity.canReviewGradeApprovals()")
     public ResponseEntity<List<AdminGradeDto>> pendingGrades() {
         Long departmentId = activeHodDepartmentId();
-        List<Grade> grades = departmentId == null
-                ? gradeRepository.findPendingWithStudentUserAndCourse(GradeStatus.PENDING)
-                : gradeRepository.findPendingWithStudentUserAndCourseInDepartment(GradeStatus.PENDING, departmentId);
+        List<Grade> grades = gradeRepository.findPendingWithStudentUserAndCourseInDepartment(
+                GradeStatus.PENDING, departmentId);
         List<AdminGradeDto> pending = grades.stream()
                 .map(this::toAdminGradeDto)
                 .collect(Collectors.toList());
@@ -105,16 +104,16 @@ public class GradeApprovalController {
 
     private void requireDepartmentScope(Long gradeId) {
         Long departmentId = activeHodDepartmentId();
-        if (departmentId != null && !gradeRepository.existsInTeacherDepartment(gradeId, departmentId)) {
+        if (!gradeRepository.existsInTeacherDepartment(gradeId, departmentId)) {
             throw new AccessDeniedException("The grade is outside the active department assignment.");
         }
     }
 
     private Long activeHodDepartmentId() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || authentication.getAuthorities().stream()
+        if (authentication == null || !authentication.isAuthenticated() || authentication.getAuthorities().stream()
                 .noneMatch(authority -> "HOD".equals(authority.getAuthority()))) {
-            return null;
+            throw new AccessDeniedException("Only the active HOD role can review grades.");
         }
         String scopeType = authentication.getAuthorities().stream()
                 .map(org.springframework.security.core.GrantedAuthority::getAuthority)
@@ -130,7 +129,11 @@ public class GradeApprovalController {
             throw new AccessDeniedException("The active HOD role has no department scope.");
         }
         try {
-            return Long.valueOf(scopeId);
+            long departmentId = Long.parseLong(scopeId);
+            if (departmentId <= 0) {
+                throw new AccessDeniedException("The active HOD department scope is invalid.");
+            }
+            return departmentId;
         } catch (NumberFormatException exception) {
             throw new AccessDeniedException("The active HOD department scope is invalid.");
         }
