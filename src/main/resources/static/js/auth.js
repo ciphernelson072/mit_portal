@@ -596,17 +596,22 @@ function requireRole(allowedRoles, loginPage = 'index.html') {
   const role = normalizeRole(getRole());
   const effectiveRoles = new Set((Array.isArray(allowedRoles) ? allowedRoles : [allowedRoles]).map(normalizeRole));
 
-  if (!role || !effectiveRoles.has(role)) {
-    window.location.href = loginPage;
-    return false;
-  }
-
   const currentPage = (window.location.pathname.split('/').pop() || 'index.html').toLowerCase();
   const expectedPage = getPortalPageForRole(role).toLowerCase();
-  const protectedEntryPages = new Set(['dashboard.html', 'teacher-dashboard.html', 'admin-dashboard.html']);
+  const protectedEntryPages = new Set([
+    'dashboard.html',
+    'teacher-dashboard.html',
+    'admin-dashboard.html',
+    'operations.html',
+  ]);
 
   if (protectedEntryPages.has(currentPage) && currentPage !== expectedPage) {
     window.location.href = expectedPage;
+    return false;
+  }
+
+  if (!role || !effectiveRoles.has(role)) {
+    window.location.href = loginPage;
     return false;
   }
 

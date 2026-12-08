@@ -634,10 +634,32 @@ class SecurityIntegrationTest {
         assertPageDeniedFor("admin", "admin123", "/dashboard.html");
         assertPageDeniedFor("admin", "admin123", "/teacher-dashboard.html");
         assertPageDeniedFor("admin", "admin123", "/operations.html");
+        assertPageDeniedFor("teacher1", "teacher123", "/operations.html");
+        assertPageDeniedFor("student1", "student123", "/operations.html");
         assertPageDeniedFor("admin", "admin123", "/file-management.html");
         assertPageDeniedFor("admin", "admin123", "/messages.html");
         assertPageDeniedFor("teacher1", "teacher123", "/announcements.html");
         assertPageDeniedFor("admin", "admin123", "/announcements.html");
+    }
+
+    @Test
+    void operationsWorkspaceIsRestrictedToTheFiveOperationalRoles() {
+        for (Role role : List.of(
+                Role.ACADEMIC_REGISTRAR,
+                Role.BURSAR,
+                Role.HOD,
+                Role.ADMISSIONS_OFFICER,
+                Role.EXAMINATION_OFFICER)) {
+            User user = createUserWithRole(role);
+            ResponseEntity<String> response = exchangeAs(
+                    user.getUsername(), "RoleTest123!", "/operations.html", HttpMethod.GET, null);
+            assertEquals(HttpStatus.OK, response.getStatusCode(), role.name());
+            assertTrue(response.getBody().contains("Operations workspace"), role.name());
+        }
+
+        assertPageDeniedFor("teacher1", "teacher123", "/operations.html");
+        assertPageDeniedFor("student1", "student123", "/operations.html");
+        assertPageDeniedFor("admin", "admin123", "/operations.html");
     }
 
     @Test

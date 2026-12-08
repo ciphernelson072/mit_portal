@@ -12,16 +12,6 @@
     ADMISSIONS_OFFICER: 'Admissions Officer',
     EXAMINATION_OFFICER: 'Examination Officer',
   };
-  const rolePages = {
-    ADMIN: '/admin-dashboard.html',
-    TEACHER: '/teacher-dashboard.html',
-    STUDENT: '/dashboard.html',
-    ACADEMIC_REGISTRAR: '/operations.html',
-    BURSAR: '/operations.html',
-    HOD: '/operations.html',
-    ADMISSIONS_OFFICER: '/operations.html',
-    EXAMINATION_OFFICER: '/operations.html',
-  };
   const assignmentKey = 'mitActiveRoleAssignmentId';
   const status = document.createElement('span');
   status.className = 'role-switcher-status';
@@ -87,14 +77,15 @@
           body: JSON.stringify({ roleAssignmentId: Number(select.value) }),
         });
         const session = await response.json();
-        if (!rolePages[session.role] || !session.activeRoleAssignmentId) {
+        const destination = getPortalPageForRole(session.role);
+        if (destination === 'index.html' || !session.activeRoleAssignmentId) {
           throw new Error('The server returned an invalid active role.');
         }
         setSession(session.role, session.username, session.passwordChangeRequired,
           session.activeRoleAssignmentId);
         window.location.assign(session.passwordChangeRequired
           ? '/force-password-change.html'
-          : rolePages[session.role]);
+          : destination);
       } catch (error) {
         status.textContent = error.message.includes('MFA')
           ? 'Role switching requires a fresh sign-in to verify MFA.'

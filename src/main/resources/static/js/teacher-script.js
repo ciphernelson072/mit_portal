@@ -6,7 +6,7 @@ let teacherAssessmentRequestVersion = 0;
 let teacherDisputeRequestVersion = 0;
 
 document.addEventListener('DOMContentLoaded', async () => {
-  if (!requireRole(['TEACHER', 'ADMIN'], 'admin-login.html')) return;
+  if (!requireRole(['TEACHER'], 'admin-login.html')) return;
   setupTeacherWorkspaceNavigation();
   setupTeacherHeaderControls();
   document.getElementById('teacherTimetableDate').addEventListener('change', loadTeacherTimetable);

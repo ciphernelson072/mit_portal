@@ -21,6 +21,41 @@ Authorization is enforced at request and controller-method boundaries. Delegated
 | 4 - Instruction and course delivery | **Teacher (`TEACHER`)** | Manage own teaching assignments, course materials, announcements, attendance, assessments and leave requests; access assigned-course and own-staff data. | Own account, assigned courses, enrolled students needed for teaching, and own leave. No institution-wide student or finance access. |
 | 5 - End user | **Student (`STUDENT`)** | Use self-service academic, finance, document, course, library, accommodation, research, and support features where available. | Own profile and records, own enrolled courses, own submissions, and own requests only. No staff or peer records. |
 
+## Dashboard access and role entry
+
+Successful authentication routes each role to one canonical dashboard. The
+student and staff login pages both use the same role-to-dashboard mapping;
+the role-switcher uses that mapping after the server accepts a switch to an
+existing role assignment. Changing the active assignment does not grant
+permissions from another role.
+
+| Existing role | Login entry | Landing and direct dashboard route | Dashboard modules and operational scope |
+|---|---|---|---|
+| **System Administrator (`ADMIN`)** | `/admin-login.html` or `/portal-login.html` | `/admin-dashboard.html` | System Status, Users (system-account provisioning), and Settings (approved system configuration). The page hides business modules and exposes sanitized system/security metadata only. |
+| **Academic Registrar (`ACADEMIC_REGISTRAR`)** | `/admin-login.html` or `/portal-login.html` | `/operations.html` | Shared Operations shell; Curriculum, Registration, Institution Directory, and Academic Records workflows that the active role and server policy authorize. Institutional academic scope; no finance, admissions-review, exam decision, or system configuration modules. |
+| **Bursar (`BURSAR`)** | `/admin-login.html` or `/portal-login.html` | `/operations.html` | Shared Operations shell; Finance Extensions and Scholarships, plus the shared section/directory lookups explicitly exposed by the workflow registry. Finance-only data and operation-specific permissions. |
+| **Head of Department (`HOD`)** | `/admin-login.html` or `/portal-login.html` | `/operations.html` | Shared Operations shell; Grade Approvals, shared section browsing, and Institution Directory workflows. Department-scoped approval and academic context only. |
+| **Admissions Officer (`ADMISSIONS_OFFICER`)** | `/admin-login.html` or `/portal-login.html` | `/operations.html` | Shared Operations shell; Admissions, shared section browsing, and Institution Directory workflows. Admissions applications and authorized enrollment decisions only. |
+| **Examination Officer (`EXAMINATION_OFFICER`)** | `/admin-login.html` or `/portal-login.html` | `/operations.html` | Shared Operations shell; Exam Permits, shared section browsing, and Institution Directory workflows. Examination and permit scope only. |
+| **Teacher (`TEACHER`)** | `/admin-login.html` or `/portal-login.html` | `/teacher-dashboard.html` | Class Roster, Result Status, Gradebook, Attendance, Course Materials, Assignments, Registrar Requests, HR Leave, Messages, and Account Security. Teaching and student context is limited to assigned courses/classes; leave and staff data are self-scoped. |
+| **Student (`STUDENT`)** | `/index.html` or `/portal-login.html` | `/dashboard.html` | Dashboard, Academics, Timetable, Assignments, Attendance, own Finance, Course Catalogue, Scholarships, Hostel, Library, Announcements, Campus Life, Documents, Support, Messages, Notifications, Profile, and Account Security. Own account and records only. No Operations workspace link. |
+
+The Operations page is a shared shell, not a shared permission set. Its
+workflow registry filters actions using server-issued authorities, and each
+workflow API must still enforce its own role, permission, and record scope.
+Only `ACADEMIC_REGISTRAR`, `BURSAR`, `HOD`, `ADMISSIONS_OFFICER`, and
+`EXAMINATION_OFFICER` may load `/operations.html`. `ADMIN`, `TEACHER`, and
+`STUDENT` are denied that route and do not receive an Operations link from
+their dashboards.
+
+`SecurityConfig` is authoritative for direct page requests: the student,
+teacher, and System Administrator dashboard routes require their exact role;
+the Operations route requires one of its five operational roles. Client-side
+redirects and menu filtering are usability controls only. APIs continue to
+authorize independently, including when a user types a URL or alters browser
+storage. The active-role switch endpoint validates the assignment, then the
+shared landing map sends the user to the selected role's canonical dashboard.
+
 ## Granular data access control matrix
 
 The matrix lists the effective operational rights provided by the currently implemented roles. Any grant shown is still constrained by endpoint-specific ownership, course, department, and workflow checks. A role with `-` cannot gain the right by a dynamic grant unless the role is explicitly allowlisted in `RolePermissionPolicy`.

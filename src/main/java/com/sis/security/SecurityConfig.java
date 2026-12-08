@@ -260,7 +260,7 @@ public class SecurityConfig {
                         .requestMatchers("/admin-dashboard.html").hasAuthority("ADMIN")
                         .requestMatchers("/teacher-dashboard.html").hasAuthority("TEACHER")
                         .requestMatchers("/operations.html").hasAnyAuthority(
-                                "TEACHER", "STUDENT", "ACADEMIC_REGISTRAR", "BURSAR", "HOD",
+                                "ACADEMIC_REGISTRAR", "BURSAR", "HOD",
                                 "ADMISSIONS_OFFICER", "EXAMINATION_OFFICER")
                         .requestMatchers("/file-management.html").hasAuthority("PERM_PORTAL_SETTINGS_MANAGE")
                         .anyRequest().authenticated()
