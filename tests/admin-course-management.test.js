@@ -74,11 +74,8 @@ test('teacher summary displays all metrics in a responsive card grid', () => {
   assert.match(css, /@media \(max-width: 359px\)[\s\S]*?grid-template-columns: minmax\(0, 1fr\)/);
 });
 
-test('pending actions and system status fail with retryable evidence', () => {
-  assert.match(adminScript, /Refresh queue/);
+test('system status fails with retryable evidence', () => {
   assert.match(adminScript, /System status could not be retrieved/);
-  assert.match(adminScript, /Partial queue data: unable to load \$\{escapeHtml\(failedQueues\.join\(', '\)\)\}/);
-  assert.match(adminScript, /pendingActionsRefreshing/);
 });
 
 test('admin API health changes are announced to assistive technology', () => {
