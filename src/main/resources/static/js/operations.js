@@ -144,6 +144,86 @@ const state = { role: getRole(), authorities: new Set(), authoritiesLoaded: fals
 const grid = document.getElementById('workflowGrid');
 const statusBox = document.getElementById('status');
 const dialog = document.getElementById('requestDialog');
+const actionQueue = document.getElementById('actionQueue');
+const actionQueueItems = document.getElementById('actionQueueItems');
+const actionQueueStatus = document.getElementById('actionQueueStatus');
+const actionQueueCount = document.getElementById('actionQueueCount');
+const refreshActionQueueButton = document.getElementById('refreshActionQueue');
+
+const actionQueueSources = [
+  {
+    role: 'ADMISSIONS_OFFICER',
+    label: 'Submitted admissions applications',
+    path: '/admissions/applications?status=SUBMITTED',
+    load: () => apiGet('/admissions/applications?status=SUBMITTED'),
+    item: application => ({
+      title: `Application ${application.applicationNumber || `#${application.id}`}`,
+      detail: application.programName || 'Application awaiting review',
+      status: application.status || 'SUBMITTED',
+      date: application.submittedAt || application.createdAt,
+    }),
+  },
+  {
+    role: 'ADMISSIONS_OFFICER',
+    label: 'Admissions applications under review',
+    path: '/admissions/applications?status=UNDER_REVIEW',
+    load: () => apiGet('/admissions/applications?status=UNDER_REVIEW'),
+    item: application => ({
+      title: `Application ${application.applicationNumber || `#${application.id}`}`,
+      detail: application.programName || 'Application awaiting review',
+      status: application.status || 'UNDER_REVIEW',
+      date: application.submittedAt || application.createdAt,
+    }),
+  },
+  {
+    role: 'HOD',
+    label: 'Department grade approvals',
+    path: '/admin/grades/pending',
+    load: () => apiGet('/admin/grades/pending'),
+    item: grade => ({
+      title: `Grade #${grade.id}`,
+      detail: grade.courseCode || grade.courseName || 'Grade awaiting department review',
+      status: grade.status || 'PENDING',
+      date: grade.submittedAt || grade.createdAt,
+    }),
+  },
+  {
+    role: 'BURSAR',
+    label: 'Pending payment confirmations',
+    path: '/finance/payments/attempts/pending',
+    load: () => apiGet('/finance/payments/attempts/pending'),
+    item: payment => ({
+      title: `Payment #${payment.id}`,
+      detail: payment.providerReference || 'Payment reference awaiting verification',
+      status: payment.status || 'PENDING',
+      date: payment.createdAt,
+    }),
+  },
+  {
+    role: 'BURSAR',
+    label: 'Refund requests',
+    path: '/finance/refunds',
+    load: () => apiGet('/finance/refunds'),
+    item: refund => ({
+      title: `Refund #${refund.id}`,
+      detail: refund.paymentAttemptId ? `Payment attempt #${refund.paymentAttemptId}` : 'Refund awaiting review',
+      status: refund.status || 'PENDING',
+      date: refund.createdAt,
+    }),
+  },
+  {
+    role: 'EXAMINATION_OFFICER',
+    label: 'Examination permits',
+    path: '/admin/exam-permits/pending',
+    load: () => apiGet('/admin/exam-permits/pending'),
+    item: permit => ({
+      title: `Exam permit #${permit.id}`,
+      detail: permit.studentId ? `Student #${permit.studentId}` : 'Permit awaiting review',
+      status: permit.status || 'PENDING',
+      date: permit.createdAt,
+    }),
+  },
+];
 
 function visibleDomains() { return operationDomains.filter(domain => visibleEndpoints(domain).length > 0); }
 function visibleEndpoints(domain) {
@@ -157,6 +237,105 @@ function visibleEndpoints(domain) {
   });
 }
 function setStatus(message, error = false) { statusBox.hidden = !message; statusBox.classList.toggle('error', error); statusBox.textContent = message; }
+function formatQueueDate(value) {
+  if (value == null || String(value).trim() === '') return '';
+  return String(value).trim().slice(0, 10);
+}
+function renderQueueItem(source, record) {
+  const task = source.item(record);
+  const item = document.createElement('article');
+  item.className = 'queue-item';
+  const text = document.createElement('div');
+  const title = document.createElement('h3');
+  title.textContent = task.title;
+  const detail = document.createElement('p');
+  detail.textContent = `${task.detail} · ${task.status}`;
+  text.append(title, detail);
+  item.append(text);
+  const openedAt = formatQueueDate(task.date);
+  if (openedAt) {
+    const date = document.createElement('span');
+    date.className = 'queue-date';
+    date.textContent = `Received ${openedAt}`;
+    item.append(date);
+  }
+  const button = document.createElement('button');
+  button.className = 'button secondary';
+  button.type = 'button';
+  button.textContent = 'Open review list';
+  button.addEventListener('click', () => executeEndpoint(
+    { label: source.label, method: 'GET', path: source.path },
+    source.path,
+  ));
+  item.append(button);
+  return item;
+}
+async function loadActionQueue() {
+  const sources = actionQueueSources.filter(source => source.role === state.role);
+  actionQueue.hidden = sources.length === 0;
+  if (!sources.length) return;
+
+  refreshActionQueueButton.disabled = true;
+  refreshActionQueueButton.textContent = 'Refreshing…';
+  actionQueue.setAttribute('aria-busy', 'true');
+  actionQueueStatus.classList.remove('error');
+  actionQueueStatus.textContent = 'Loading authorized review items…';
+  actionQueueItems.replaceChildren();
+
+  try {
+    const results = await Promise.allSettled(sources.map(source => source.load()));
+    const tasks = [];
+    const errors = [];
+    results.forEach((result, index) => {
+      const source = sources[index];
+      if (result.status === 'rejected') {
+        errors.push({ source: source.label, message: result.reason?.message || 'Request failed.' });
+        return;
+      }
+      if (!Array.isArray(result.value)) {
+        errors.push({ source: source.label, message: 'The server returned an invalid response.' });
+        return;
+      }
+      if (result.value.some(record => !record || typeof record !== 'object' || Array.isArray(record))) {
+        errors.push({ source: source.label, message: 'The server returned an invalid record.' });
+        return;
+      }
+      result.value.forEach(record => tasks.push({ source, record, task: source.item(record) }));
+    });
+
+    tasks.sort((left, right) => {
+      const leftDate = Date.parse(left.task.date || '') || Number.MAX_SAFE_INTEGER;
+      const rightDate = Date.parse(right.task.date || '') || Number.MAX_SAFE_INTEGER;
+      return leftDate - rightDate || left.task.title.localeCompare(right.task.title);
+    });
+    tasks.forEach(({ source, record }) => actionQueueItems.append(renderQueueItem(source, record)));
+    actionQueueCount.textContent = `${tasks.length}${errors.length ? ' · partial' : ''}`;
+
+    errors.forEach(error => {
+      const message = document.createElement('div');
+      message.className = 'queue-error';
+      const text = document.createElement('p');
+      text.textContent = `Unable to load ${error.source}: ${error.message}`;
+      message.append(text);
+      actionQueueItems.append(message);
+    });
+    if (!tasks.length && !errors.length) {
+      const empty = document.createElement('p');
+      empty.className = 'queue-empty';
+      empty.textContent = 'No pending review items for your active role.';
+      actionQueueItems.append(empty);
+    }
+
+    actionQueueStatus.classList.toggle('error', errors.length > 0);
+    actionQueueStatus.textContent = errors.length
+      ? `${tasks.length} item${tasks.length === 1 ? '' : 's'} loaded; ${errors.length} source${errors.length === 1 ? '' : 's'} failed.`
+      : `${tasks.length} pending item${tasks.length === 1 ? '' : 's'} loaded for ${state.role}.`;
+  } finally {
+    refreshActionQueueButton.disabled = false;
+    refreshActionQueueButton.textContent = 'Refresh queue';
+    actionQueue.setAttribute('aria-busy', 'false');
+  }
+}
 function fieldType(key, value) {
   if (typeof value === 'boolean') return 'checkbox';
   if (key.toLowerCase().includes('date')) return 'date';
@@ -319,6 +498,7 @@ document.getElementById('resultContent').addEventListener('click', async event =
 });
 document.getElementById('searchInput').addEventListener('input', renderDomains);
 document.getElementById('domainFilter').addEventListener('change', renderDomains);
+refreshActionQueueButton.addEventListener('click', loadActionQueue);
 document.getElementById('logoutButton').addEventListener('click', () => logout(getLoginPageForRole(state.role)));
 document.getElementById('clearResult').addEventListener('click', () => { document.getElementById('resultPanel').hidden = true; document.getElementById('resultContent').textContent = ''; });
 document.getElementById('roleBadge').textContent = state.role || 'Guest';
@@ -345,6 +525,7 @@ async function loadAuthorities() {
     document.getElementById('homeLink').href = getPortalPageForRole(state.role);
     renderDomainFilter();
     renderDomains();
+    await loadActionQueue();
   } catch (error) {
     setStatus(`Could not load delegated workflow access: ${error.message}`, true);
   }
