@@ -36,6 +36,18 @@
 
     <section class="workspace" aria-live="polite">
       <div id="status" class="status" role="status" hidden></div>
+      <section id="actionQueue" class="action-queue" aria-labelledby="actionQueueTitle" hidden>
+        <div class="action-queue-heading">
+          <div>
+            <p class="domain-label">Your work</p>
+            <h2 id="actionQueueTitle">Action queue <span id="actionQueueCount" class="queue-count">0</span></h2>
+            <p class="filter-help">Only workflows authorized for your active role are included. Some institutional queues remain unavailable until an operator role is approved.</p>
+          </div>
+          <button id="refreshActionQueue" class="button secondary" type="button">Refresh queue</button>
+        </div>
+        <div id="actionQueueStatus" class="queue-status" role="status" aria-live="polite"></div>
+        <div id="actionQueueItems" class="action-queue-items" aria-live="polite"></div>
+      </section>
       <section id="resultPanel" class="result-panel" hidden aria-live="polite">
         <div class="result-heading"><h2 id="resultTitle">Response</h2><button id="clearResult" class="button secondary" type="button">Clear</button></div>
         <div id="resultContent" class="result-content"></div>

@@ -1118,6 +1118,86 @@ test.describe('responsive portal surfaces', () => {
     await expect(page.locator('#resultContent')).toContainText('[]');
   });
 
+  test('role-scoped action queue limits Bursar requests and reports partial failures', async ({ page }) => {
+    await login(page, 'teacher1', 'teacher123', true);
+    await page.evaluate(() => localStorage.setItem('mitRole', 'BURSAR'));
+    await page.route('**/api/auth/authorities', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(['BURSAR', 'PERM_FINANCE_PAYMENT_CONFIRM', 'PERM_FINANCE_REFUND']),
+    }));
+    await page.route('**/api/finance/payments/attempts/pending', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([{ id: 81, providerReference: 'PAY-81', status: 'PENDING', createdAt: '2026-10-12T10:00:00Z' }]),
+    }));
+    await page.route('**/api/finance/refunds', route => route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      body: JSON.stringify({ message: 'Temporary failure' }),
+    }));
+    const queueRequests = [];
+    page.on('request', request => {
+      const { pathname } = new URL(request.url());
+      if (pathname.startsWith('/api/finance/') || pathname.startsWith('/api/admissions/')
+          || pathname.startsWith('/api/admin/grades') || pathname.startsWith('/api/admin/exam-permits')) {
+        queueRequests.push(pathname);
+      }
+    });
+
+    await serveOperationsWorkspace(page);
+    await page.goto('/operations.html');
+
+    await expect(page.locator('#actionQueue')).toBeVisible();
+    await expect(page.locator('#actionQueueItems')).toContainText('Payment #81');
+    await expect(page.locator('#actionQueueItems')).toContainText('Unable to load Refund requests');
+    await expect(page.locator('#actionQueueStatus')).toContainText('1 item loaded; 1 source failed.');
+    expect(queueRequests.sort()).toEqual([
+      '/api/finance/payments/attempts/pending',
+      '/api/finance/refunds',
+    ]);
+  });
+
+  test('role-scoped action queue shows department grades only for the HOD role', async ({ page }) => {
+    await login(page, 'teacher1', 'teacher123', true);
+    await page.evaluate(() => localStorage.setItem('mitRole', 'HOD'));
+    await page.route('**/api/auth/authorities', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(['HOD', 'PERM_GRADE_APPROVAL']),
+    }));
+    const queueRequests = [];
+    page.on('request', request => {
+      const { pathname } = new URL(request.url());
+      if (pathname === '/api/admin/grades/pending' || pathname.startsWith('/api/admin/grades/')
+          || pathname.startsWith('/api/admin/exam-permits/') || pathname.startsWith('/api/finance/')
+          || pathname.startsWith('/api/admissions/')) {
+        queueRequests.push(pathname);
+      }
+    });
+    await page.route('**/api/admin/grades/pending', async route => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([{ id: 310, courseCode: 'BIO203', status: 'PENDING' }]),
+      });
+    });
+    await page.route('**/api/finance/**', route => {
+      queueRequests.push(new URL(route.request().url()).pathname);
+      return route.fulfill({ status: 403, contentType: 'application/json', body: '{}' });
+    });
+    await page.route('**/api/admissions/**', route => {
+      queueRequests.push(new URL(route.request().url()).pathname);
+      return route.fulfill({ status: 403, contentType: 'application/json', body: '{}' });
+    });
+
+    await serveOperationsWorkspace(page);
+    await page.goto('/operations.html');
+
+    await expect(page.locator('#actionQueueItems')).toContainText('Grade #310');
+    expect(queueRequests).toEqual(['/api/admin/grades/pending']);
+  });
+
   test('Operations admission enrollment matches account-creation and candidate APIs', async ({ page }) => {
     await login(page, 'teacher1', 'teacher123', true);
     await page.evaluate(() => {

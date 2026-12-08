@@ -43,6 +43,11 @@ permissions from another role.
 The Operations page is a shared shell, not a shared permission set. Its
 workflow registry filters actions using server-issued authorities, and each
 workflow API must still enforce its own role, permission, and record scope.
+Its action queue follows the same active-role boundary: admissions applications
+are shown only to Admissions Officers, department grades only to HODs, finance
+reviews only to Bursars, and exam permits only to Examination Officers. Failed
+sources are reported alongside successfully loaded items; workflows without an
+approved operator role are not queried or included.
 Only `ACADEMIC_REGISTRAR`, `BURSAR`, `HOD`, `ADMISSIONS_OFFICER`, and
 `EXAMINATION_OFFICER` may load `/operations.html`. `ADMIN`, `TEACHER`, and
 `STUDENT` are denied that route and do not receive an Operations link from
