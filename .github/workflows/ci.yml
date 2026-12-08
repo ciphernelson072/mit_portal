@@ -148,8 +148,7 @@ jobs:
     name: Deploy verified image to Render Production
     if: >-
       github.ref == 'refs/heads/main' &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-      vars.RENDER_PRODUCTION_DEPLOY_ENABLED == 'true'
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: publish-render-image
     runs-on: ubuntu-latest
     environment: render-test
@@ -161,12 +160,17 @@ jobs:
       - name: Validate Render deployment settings
         shell: bash
         env:
+          RENDER_PRODUCTION_DEPLOY_ENABLED: ${{ vars.RENDER_PRODUCTION_DEPLOY_ENABLED }}
           RENDER_PRODUCTION_DEPLOY_HOOK_URL: ${{ secrets.RENDER_PRODUCTION_DEPLOY_HOOK_URL }}
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           RENDER_PRODUCTION_SERVICE_ID: ${{ vars.RENDER_PRODUCTION_SERVICE_ID }}
           RENDER_PRODUCTION_SERVICE_URL: ${{ vars.RENDER_PRODUCTION_SERVICE_URL }}
         run: |
           set -euo pipefail
+          if [[ "${RENDER_PRODUCTION_DEPLOY_ENABLED:-}" != "true" ]]; then
+            echo "::error::RENDER_PRODUCTION_DEPLOY_ENABLED must be exactly true before deploying to Render Production."
+            exit 1
+          fi
           for name in RENDER_PRODUCTION_DEPLOY_HOOK_URL RENDER_API_KEY RENDER_PRODUCTION_SERVICE_ID RENDER_PRODUCTION_SERVICE_URL; do
             if [[ -z "${!name:-}" ]]; then
               echo "::error::$name must be configured before enabling Render Production deployments."
