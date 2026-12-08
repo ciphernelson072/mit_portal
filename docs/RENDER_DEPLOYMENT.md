@@ -2,31 +2,29 @@
 
 ## Release status (8 December 2026)
 
-GitHub Actions run
-[47921148192](https://github.com/ciphernelson072/mit_portal/actions/runs/47921148192)
-passed verification, published the immutable image for commit
-`6d9535f6646856578efe7ec9d42c3129f402d6ec`, and reported the Render deployment
-live with readiness `UP`. The live image digest
-`sha256:b962a9115612ca13d016396e2642f8b91d1ed5079b0f6387d872d9c6731e216d`
-matches the published `latest` image.
+The latest manual Production deployment,
+[`dep-dcbomumq1p3s73bcl58g`](https://dashboard.render.com/web/srv-dbgdds6tlv9c73dveld0/deploys/dep-dcbomumq1p3s73bcl58g),
+is Live on image digest
+`sha256:5e89ff5eb7657c3f6932af5649b61aa584258f75115e5e3b97f0d797a2f34d27`.
+The image was published from commit `e457106`, which changed documentation
+only; the application code is unchanged from the `6d9535f` release.
+`/actuator/health/readiness` returned `UP` with HTTP 200 after deployment.
 
-The Render service is in the dashboard's `Production` environment, and the
-GitHub `render-test` environment was configured with that same service ID and
-URL. Therefore this workflow's successful “test” deployment updated the
-Production service; it was not an isolated staging deployment or production
-readiness approval. Render auto-deploy is disabled. The `render-test`
-deployment job is now paused unless `RENDER_TEST_DEPLOY_ENABLED` is explicitly
-set to `true`, and it rejects a staging service ID that matches the
-production service ID. Do not enable it until a dedicated staging service and
-its own deploy hook are configured.
+The owner has explicitly authorized automatic deployment to this Production
+service after all GitHub Actions verification gates pass. The workflow deploys
+the immutable commit-specific image, polls the exact Render deployment ID,
+and verifies readiness. It is restricted to `main` pushes and manual
+`workflow_dispatch` runs on `main`; the target service ID and URL are pinned
+in the workflow. Render auto-deploy remains disabled so image publication by
+itself cannot deploy.
 
-The production Deploy Hook was visible in a dashboard snapshot and has been
-rotated. The invalidated `RENDER_DEPLOY_HOOK_URL` secret and the old
-Production-target `RENDER_SERVICE_ID` / `RENDER_SERVICE_URL` variables were
-removed from `render-test`. The Production service ID is retained there only
-as `RENDER_PRODUCTION_SERVICE_ID` for the future staging collision guard.
-Configure a dedicated staging hook and staging-only variables only after the
-staging service is provisioned.
+The existing GitHub environment remains named `render-test` to retain its
+read-only Render API credential and `main`-only deployment restriction. It
+now stores Production-specific settings and the rotated Production deploy
+hook. The production enable flag is set; the separate staging enable flag
+remains unset. This service is still not an isolated staging target, and
+deployment approval does not authorize real student or institutional data.
+The service is Free and uses ephemeral uploads.
 
 ## Latest test deployment (7 December 2026)
 
@@ -51,8 +49,9 @@ approval for a production service or real institutional data.
 The Render dashboard labels this service's project environment `Production`,
 while this runbook historically treated the free service as a controlled test
 deployment. The 8 December release status above records the confirmed
-environment mismatch and the pause on automated test deployment. Keep the
-service isolated from real student data. Earlier manual deployment
+environment mismatch and the owner's decision to enable direct Production
+deployments only after CI passes. Keep the service isolated from real student
+data. Earlier manual deployment
 [`dep-dcbb1butlv9c73f3c16g`](https://dashboard.render.com/web/srv-dbgdds6tlv9c73dveld0/deploys/dep-dcbb1butlv9c73f3c16g)
 followed GitHub Actions run 175, whose deployment job failed before the
 environment settings were added.
@@ -155,32 +154,31 @@ Connect the intended branch to GitHub Actions CI before enabling student access.
 The Render service consumes a prebuilt Docker Hub image rather than building
 the Git branch directly. On pushes to `main`, GitHub Actions runs the
 verification gates and publishes `latest` and an immutable `sha-<commit>`
-image tag. The Render test deployment job is disabled by default; when a
-dedicated staging service is configured and explicitly enabled, it triggers
-that service with the commit-specific tag, waits for that exact deployment to
-become live, and confirms `/actuator/health/readiness` reports `UP`.
-Pull requests and non-`main` branches do not publish or deploy an image.
+image tag. After verification and image publication succeed, the production
+job deploys the immutable commit-specific image to the approved Production
+service, waits for that exact deployment to become live, and confirms
+`/actuator/health/readiness` reports `UP`. Pull requests and non-`main`
+branches do not publish or deploy an image. A manual workflow dispatch is
+also restricted to `main`.
 
-To enable automatic test deployments, create the GitHub Actions environment
-`render-test`, restrict its allowed deployment branches to `main`, provision a
-dedicated staging service, and configure:
+The existing GitHub Actions environment is named `render-test` for historical
+reasons and is restricted to `main`; it currently carries the production
+deployment credentials and settings. Its production settings are:
 
 | Environment setting | Type | Value |
 |---|---|---|
-| `RENDER_TEST_DEPLOY_ENABLED` | Variable | Set to `true` only after staging is configured |
-| `RENDER_DEPLOY_HOOK_URL` | Secret | Deploy Hook URL for the dedicated staging service |
-| `RENDER_API_KEY` | Secret | Render API key used to retrieve the deployment status |
-| `RENDER_STAGING_SERVICE_ID` | Variable | Dedicated staging service ID |
-| `RENDER_STAGING_SERVICE_URL` | Variable | Staging service HTTPS origin, without a path |
-| `RENDER_PRODUCTION_SERVICE_ID` | Variable | Production service ID, used to reject staging/production ID collisions |
+| `RENDER_PRODUCTION_DEPLOY_ENABLED` | Variable | `true` to enable Production deployment after CI passes |
+| `RENDER_PRODUCTION_DEPLOY_HOOK_URL` | Secret | Deploy Hook URL for the approved Production service |
+| `RENDER_API_KEY` | Secret | Read-only Render API key used to retrieve deployment status |
+| `RENDER_PRODUCTION_SERVICE_ID` | Variable | Pinned Production service ID |
+| `RENDER_PRODUCTION_SERVICE_URL` | Variable | Pinned Production HTTPS origin, without a path |
 
 Keep both credentials in GitHub's environment secrets, never in the
 repository or chat. The deploy hook is used only to request deployment; the
-API key is used by CI to poll the returned deployment ID. If these settings
-are absent or the deployment/readiness check fails, the deployment job fails
-visibly rather than treating image publication as a successful release.
-The deployment job remains skipped unless `RENDER_TEST_DEPLOY_ENABLED` is
-exactly `true`. Never set it while the staging ID equals the production ID.
+API key is used by CI to poll the returned deployment ID. The workflow rejects
+service IDs and URLs that do not match the approved Production target. Missing
+settings or failed deployment/readiness checks fail visibly; image publication
+alone is not a successful release.
 
 A Git push alone is not deployment evidence. Confirm the GitHub workflow's
 deployment job and readiness check before reporting a release as live.
@@ -342,6 +340,7 @@ Before using the deployment with real data:
 5. Establish database and upload backup/restore procedures before importing
    real student, finance, or identity data.
 
-This Blueprint is for a controlled test deployment, not a claim that the
-external MySQL database, SMTP account, backup schedule, domain, or production
-data restore have been provisioned or verified.
+This Blueprint does not establish that the external MySQL database, SMTP
+account, backup schedule, or production data restore have been provisioned or
+verified. Automated deployment to the Render Production service is not
+equivalent to approval for a campus pilot or real institutional data.

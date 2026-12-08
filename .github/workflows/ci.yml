@@ -3,6 +3,7 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -111,7 +112,9 @@ jobs:
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec
 
   publish-render-image:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: verify
     runs-on: ubuntu-latest
     permissions:
@@ -139,54 +142,45 @@ jobs:
             ciphernelson/mit-portal:latest
             ciphernelson/mit-portal:sha-${{ github.sha }}
 
-  deploy-render-test:
-    name: Deploy verified image to Render test
+  deploy-render-production:
+    name: Deploy verified image to Render Production
     if: >-
-      github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
-      vars.RENDER_TEST_DEPLOY_ENABLED == 'true'
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      vars.RENDER_PRODUCTION_DEPLOY_ENABLED == 'true'
     needs: publish-render-image
     runs-on: ubuntu-latest
     environment: render-test
     concurrency:
-      group: render-test-deploy
+      group: render-production-deploy
       cancel-in-progress: false
     timeout-minutes: 25
     steps:
       - name: Validate Render deployment settings
         shell: bash
         env:
-          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          RENDER_PRODUCTION_DEPLOY_HOOK_URL: ${{ secrets.RENDER_PRODUCTION_DEPLOY_HOOK_URL }}
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
-          RENDER_STAGING_SERVICE_ID: ${{ vars.RENDER_STAGING_SERVICE_ID }}
-          RENDER_STAGING_SERVICE_URL: ${{ vars.RENDER_STAGING_SERVICE_URL }}
           RENDER_PRODUCTION_SERVICE_ID: ${{ vars.RENDER_PRODUCTION_SERVICE_ID }}
+          RENDER_PRODUCTION_SERVICE_URL: ${{ vars.RENDER_PRODUCTION_SERVICE_URL }}
         run: |
           set -euo pipefail
-          for name in RENDER_DEPLOY_HOOK_URL RENDER_API_KEY RENDER_STAGING_SERVICE_ID RENDER_STAGING_SERVICE_URL RENDER_PRODUCTION_SERVICE_ID; do
+          for name in RENDER_PRODUCTION_DEPLOY_HOOK_URL RENDER_API_KEY RENDER_PRODUCTION_SERVICE_ID RENDER_PRODUCTION_SERVICE_URL; do
             if [[ -z "${!name:-}" ]]; then
-              echo "::error::$name must be configured before enabling Render staging deployments."
+              echo "::error::$name must be configured before enabling Render Production deployments."
               exit 1
             fi
           done
-          if [[ "$RENDER_DEPLOY_HOOK_URL" != https://api.render.com/deploy/* ]]; then
-            echo "::error::RENDER_DEPLOY_HOOK_URL must be the Render service deploy hook URL."
+          if [[ "$RENDER_PRODUCTION_DEPLOY_HOOK_URL" != https://api.render.com/deploy/* ]]; then
+            echo "::error::RENDER_PRODUCTION_DEPLOY_HOOK_URL must be the Render Production service deploy hook URL."
             exit 1
           fi
-          if [[ ! "$RENDER_STAGING_SERVICE_ID" =~ ^srv-[A-Za-z0-9]+$ ]]; then
-            echo "::error::RENDER_STAGING_SERVICE_ID must be a valid Render service ID."
+          if [[ "$RENDER_PRODUCTION_SERVICE_ID" != "srv-dbgdds6tlv9c73dveld0" ]]; then
+            echo "::error::RENDER_PRODUCTION_SERVICE_ID does not match the approved Render Production service."
             exit 1
           fi
-          if [[ ! "$RENDER_PRODUCTION_SERVICE_ID" =~ ^srv-[A-Za-z0-9]+$ ]]; then
-            echo "::error::RENDER_PRODUCTION_SERVICE_ID must be a valid Render service ID."
-            exit 1
-          fi
-          if [[ "$RENDER_STAGING_SERVICE_ID" == "$RENDER_PRODUCTION_SERVICE_ID" ]]; then
-            echo "::error::Render staging service ID must not match the production service ID."
-            exit 1
-          fi
-          if [[ ! "$RENDER_STAGING_SERVICE_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?/?$ ]]; then
-            echo "::error::RENDER_STAGING_SERVICE_URL must be the staging service HTTPS origin."
+          if [[ "$RENDER_PRODUCTION_SERVICE_URL" != "https://makerere-institute-of-technology.onrender.com" ]]; then
+            echo "::error::RENDER_PRODUCTION_SERVICE_URL does not match the approved Render Production origin."
             exit 1
           fi
 
@@ -194,18 +188,18 @@ jobs:
         id: trigger
         shell: bash
         env:
-          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          RENDER_PRODUCTION_DEPLOY_HOOK_URL: ${{ secrets.RENDER_PRODUCTION_DEPLOY_HOOK_URL }}
         run: |
           set -euo pipefail
-          echo "::add-mask::$RENDER_DEPLOY_HOOK_URL"
+          echo "::add-mask::$RENDER_PRODUCTION_DEPLOY_HOOK_URL"
           image="docker.io/ciphernelson/mit-portal:sha-${GITHUB_SHA}"
           encoded_image="$(jq -nr --arg image "$image" '$image | @uri')"
           separator='?'
-          if [[ "$RENDER_DEPLOY_HOOK_URL" == *'?'* ]]; then
+          if [[ "$RENDER_PRODUCTION_DEPLOY_HOOK_URL" == *'?'* ]]; then
             separator='&'
           fi
           response="$(curl --fail --silent --show-error --max-time 30 \
-            --request POST "${RENDER_DEPLOY_HOOK_URL}${separator}imgURL=${encoded_image}")"
+            --request POST "${RENDER_PRODUCTION_DEPLOY_HOOK_URL}${separator}imgURL=${encoded_image}")"
           if ! deploy_id="$(jq -er '.deploy.id | select(type == "string" and length > 0)' \
             <<< "$response" 2>/dev/null)"; then
             echo "::error::Render accepted a deployment without returning an ID; an overlapping deploy may be queued, so this run cannot verify it."
@@ -222,11 +216,11 @@ jobs:
         shell: bash
         env:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
-          RENDER_STAGING_SERVICE_ID: ${{ vars.RENDER_STAGING_SERVICE_ID }}
+          RENDER_PRODUCTION_SERVICE_ID: ${{ vars.RENDER_PRODUCTION_SERVICE_ID }}
           DEPLOY_ID: ${{ steps.trigger.outputs.deploy_id }}
         run: |
           set -euo pipefail
-          api_url="https://api.render.com/v1/services/${RENDER_STAGING_SERVICE_ID}/deploys/${DEPLOY_ID}"
+          api_url="https://api.render.com/v1/services/${RENDER_PRODUCTION_SERVICE_ID}/deploys/${DEPLOY_ID}"
           for attempt in $(seq 1 120); do
             response="$(curl --fail --silent --show-error --retry 3 --retry-all-errors \
               --retry-delay 2 --max-time 20 \
@@ -257,10 +251,10 @@ jobs:
       - name: Verify Render readiness
         shell: bash
         env:
-          RENDER_STAGING_SERVICE_URL: ${{ vars.RENDER_STAGING_SERVICE_URL }}
+          RENDER_PRODUCTION_SERVICE_URL: ${{ vars.RENDER_PRODUCTION_SERVICE_URL }}
         run: |
           set -euo pipefail
-          service_url="${RENDER_STAGING_SERVICE_URL%/}"
+          service_url="${RENDER_PRODUCTION_SERVICE_URL%/}"
           health_url="${service_url}/actuator/health/readiness"
           for attempt in $(seq 1 12); do
             if response="$(curl --fail --silent --max-time 15 "$health_url")" \
