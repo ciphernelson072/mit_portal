@@ -115,7 +115,7 @@ async function handleLogin(event) {
     }
 
     showAlert(`Welcome back! Redirecting to your dashboard...`, 'Login Successful');
-    setTimeout(() => { window.location.href = 'dashboard.html'; }, 900);
+    setTimeout(() => { window.location.href = getPortalPageForRole(data.role); }, 900);
   } catch (err) {
     const message = err instanceof TypeError
       ? 'The portal service could not be reached. Refresh the page and try again shortly.'

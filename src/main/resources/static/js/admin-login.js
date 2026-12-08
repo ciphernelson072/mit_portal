@@ -97,13 +97,7 @@
         return;
       }
 
-      if (data.role === 'ADMIN') {
-        window.location.href = 'admin-dashboard.html';
-      } else if (data.role === 'TEACHER') {
-        window.location.href = 'teacher-dashboard.html';
-      } else {
-        window.location.href = 'operations.html';
-      }
+      window.location.href = getPortalPageForRole(data.role);
     } catch (err) {
       showAlert(err instanceof TypeError
         ? 'The portal service could not be reached. Refresh the page and try again shortly.'

@@ -1,7 +1,13 @@
 const { test, expect } = require('@playwright/test');
 const { postWithCsrf, routeApiWithCsrf } = require('./csrf');
+const fs = require('node:fs');
+const path = require('node:path');
 
 let authTestClient = 1;
+const operationsHtml = fs.readFileSync(
+  path.resolve(__dirname, '../../src/main/resources/static/operations.html'),
+  'utf8',
+);
 
 function nextForwardedIp() {
   return `198.51.100.${((authTestClient++ - 1) % 254) + 1}`;
@@ -17,14 +23,39 @@ async function login(page, username, password, adminLogin = false) {
   expect(loginResponse.ok()).toBeTruthy();
   expect(await loginResponse.json()).toMatchObject({ username, role });
 
-  await page.addInitScript(({ sessionRole, sessionUser }) => {
+  await page.goto(adminLogin ? '/admin-login.html' : '/index.html');
+  await page.evaluate(({ sessionRole, sessionUser }) => {
     localStorage.setItem('mitRole', sessionRole);
     localStorage.setItem('mitUsername', sessionUser);
   }, { sessionRole: role, sessionUser: username });
 
-  const targetPage = role === 'ADMIN' ? '/admin-dashboard.html' : role === 'TEACHER' ? '/teacher-dashboard.html' : '/operations.html';
+  const targetPage = role === 'ADMIN'
+    ? '/admin-dashboard.html'
+    : role === 'TEACHER'
+      ? '/teacher-dashboard.html'
+      : '/dashboard.html';
   await page.goto(targetPage);
-  await expect(page).toHaveURL(new RegExp(role === 'ADMIN' ? 'admin-dashboard\.html' : role === 'TEACHER' ? 'teacher-dashboard\.html' : 'operations\.html'));
+  await expect(page).toHaveURL(new RegExp(
+    role === 'ADMIN'
+      ? 'admin-dashboard\\.html'
+      : role === 'TEACHER'
+        ? 'teacher-dashboard\\.html'
+        : 'dashboard\\.html',
+  ));
+}
+
+async function serveOperationsWorkspace(page) {
+  await page.route('**/operations.html', route => route.fulfill({
+    status: 200,
+    contentType: 'text/html',
+    body: operationsHtml,
+  }));
+}
+
+async function openOperationsWorkspaceForUiTest(page, role) {
+  await page.evaluate(roleName => localStorage.setItem('mitRole', roleName), role);
+  await serveOperationsWorkspace(page);
+  await page.goto('/operations.html');
 }
 
 async function expectNoHorizontalOverflow(page) {
@@ -148,12 +179,11 @@ test.describe('responsive portal surfaces', () => {
     await expect(page.getByRole('heading', { name: 'Access restricted' })).toBeVisible();
   });
 
-  test('student can reach the role-aware operations workspace', async ({ page }) => {
+  test('student is denied the operational workspace', async ({ page }) => {
     await login(page, 'student1', 'student123');
     await page.goto('/operations.html');
-    await expect(page.locator('#roleBadge')).toHaveText('STUDENT');
-    await expect(page.locator('.workflow-card')).not.toHaveCount(0);
-    await expectNoHorizontalOverflow(page);
+    await expect(page).toHaveURL(/unauthorized\.html\?reason=role/);
+    await expect(page.getByRole('heading', { name: 'Access restricted' })).toBeVisible();
   });
 
   test('student checkout shows configured channels and submits for verification', async ({ page }) => {
@@ -851,7 +881,7 @@ test.describe('responsive portal surfaces', () => {
       contentType: 'application/json',
       body: JSON.stringify([{ id: 901, role: 'HOD', label: 'Head of Department', scopeType: 'DEPARTMENT', scopeId: 42 }]),
     }));
-    await page.goto('/operations.html');
+    await openOperationsWorkspaceForUiTest(page, 'HOD');
     await page.locator('#domainFilter').selectOption({ label: 'Grade approvals' });
     await page.locator('#searchInput').fill('Reject grade');
     const rejectWorkflow = page.locator('.endpoint').filter({ hasText: 'Reject grade' });
@@ -862,53 +892,23 @@ test.describe('responsive portal surfaces', () => {
     await expect(page.locator('.endpoint').filter({ hasText: 'Create student fee' })).toHaveCount(0);
   });
 
-  test('Operations home and logout destinations follow the authenticated role', async ({ page }) => {
-    const roleCases = [
-      { username: 'teacher1', password: 'teacher123', adminLogin: true, role: 'TEACHER', dashboard: 'teacher-dashboard.html', loginPage: 'admin-login.html' },
-      { username: 'student1', password: 'student123', adminLogin: false, role: 'STUDENT', dashboard: 'dashboard.html', loginPage: 'index.html' },
-    ];
-
-    for (const roleCase of roleCases) {
-      const loginResponse = await postWithCsrf(page, '/api/auth/login', {
-        data: { username: roleCase.username, password: roleCase.password },
-        headers: { 'x-forwarded-for': nextForwardedIp() },
-      });
-      expect(loginResponse.ok()).toBeTruthy();
-      expect(await loginResponse.json()).toMatchObject({ role: roleCase.role });
-      await page.goto('/admin-login.html');
-      await page.evaluate(({ role, username }) => {
-        localStorage.setItem('mitRole', role);
-        localStorage.setItem('mitUsername', username);
-      }, { role: roleCase.role, username: roleCase.username });
+  test('Operations rejects System Administrator, teacher, and student roles', async ({ page }) => {
+    for (const account of [
+      { username: 'admin', password: 'admin123', staffLogin: true },
+      { username: 'teacher1', password: 'teacher123', staffLogin: true },
+      { username: 'student1', password: 'student123', staffLogin: false },
+    ]) {
+      await login(page, account.username, account.password, account.staffLogin);
       await page.goto('/operations.html');
-      await expect(page.locator('#roleBadge')).toHaveText(roleCase.role);
-      await expect(page.locator('#homeLink')).toHaveAttribute('href', roleCase.dashboard);
-      await page.locator('#logoutButton').click();
-      await expect(page).toHaveURL(new RegExp(`/${roleCase.loginPage}$`));
-      await page.waitForLoadState('domcontentloaded');
-      expect(await page.evaluate(() => localStorage.getItem('mitRole'))).toBeNull();
+      await expect(page).toHaveURL(/unauthorized\.html\?reason=role/);
     }
-
-    await login(page, 'admin', 'admin123', true);
-    await page.goto('/operations.html');
-    await expect(page).toHaveURL(/unauthorized\.html\?reason=role/);
   });
 
-  test('Operations does not trust a forged localStorage administrator role', async ({ page }) => {
+  test('a forged System Administrator role cannot open Operations as a student', async ({ page }) => {
     await login(page, 'student1', 'student123');
-    await page.route('**/api/auth/authorities', route => route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify(['STUDENT']),
-    }));
     await page.evaluate(() => localStorage.setItem('mitRole', 'ADMIN'));
     await page.goto('/operations.html');
-
-    await expect(page.locator('#roleBadge')).toHaveText('STUDENT');
-    await expect(page.locator('.workflow-card').first()).toBeVisible();
-    await expect(page.locator('.endpoint').filter({ hasText: 'Create student fee' })).toHaveCount(0);
-    await expect(page.locator('.endpoint').filter({ hasText: 'Create room' })).toHaveCount(0);
-    await expect(page.locator('.endpoint').filter({ hasText: 'Import grades from file' })).toHaveCount(0);
+    await expect(page).toHaveURL(/unauthorized\.html\?reason=role/);
   });
 
   test('HOD can upload a validated grade import file from Operations', async ({ page }) => {
@@ -940,6 +940,7 @@ test.describe('responsive portal surfaces', () => {
       await route.fulfill({ status: 201, contentType: 'application/json', body: '[]' });
     });
 
+    await serveOperationsWorkspace(page);
     await page.goto('/operations.html');
     await expect(page.locator('#roleBadge')).toHaveText('HOD');
     const importWorkflow = page.locator('.endpoint').filter({ hasText: 'Import grades from file' });
@@ -969,6 +970,7 @@ test.describe('responsive portal surfaces', () => {
 
   test('Operations shows finance workflows only to an approved Bursar authority', async ({ page }) => {
     await login(page, 'teacher1', 'teacher123', true);
+    await page.evaluate(() => localStorage.setItem('mitRole', 'BURSAR'));
     await page.route('**/api/auth/authorities', route => route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -979,6 +981,7 @@ test.describe('responsive portal surfaces', () => {
       contentType: 'application/json',
       body: JSON.stringify([{ id: 902, role: 'BURSAR', label: 'Bursar / Finance Officer', scopeType: 'GLOBAL', scopeId: 0 }]),
     }));
+    await serveOperationsWorkspace(page);
     await page.goto('/operations.html');
 
     await expect(page.locator('#roleBadge')).toHaveText('BURSAR');
@@ -989,6 +992,10 @@ test.describe('responsive portal surfaces', () => {
 
   test('role switcher lists only active assignments and activates the selected assignment', async ({ page }) => {
     await login(page, 'teacher1', 'teacher123', true);
+    await page.evaluate(() => {
+      localStorage.setItem('mitRole', 'HOD');
+      localStorage.setItem('mitActiveRoleAssignmentId', '901');
+    });
     let activeRole = 'HOD';
     await page.route('**/api/auth/role-assignments', route => route.fulfill({
       status: 200,
@@ -1031,6 +1038,7 @@ test.describe('responsive portal surfaces', () => {
       });
     });
 
+    await serveOperationsWorkspace(page);
     await page.goto('/operations.html');
     await expect(page.locator('#roleSwitcher')).toBeVisible();
     await expect(page.locator('#roleBadge')).toHaveText('HOD');
@@ -1051,6 +1059,10 @@ test.describe('responsive portal surfaces', () => {
 
   test('role switcher preserves a required password-change gate', async ({ page }) => {
     await login(page, 'teacher1', 'teacher123', true);
+    await page.evaluate(() => {
+      localStorage.setItem('mitRole', 'BURSAR');
+      localStorage.setItem('mitActiveRoleAssignmentId', '901');
+    });
     await page.route('**/api/auth/role-assignments', route => route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -1080,6 +1092,7 @@ test.describe('responsive portal surfaces', () => {
       body: '<!doctype html><title>Change password</title><p>Change your password</p>',
     }));
 
+    await serveOperationsWorkspace(page);
     await page.goto('/operations.html');
     await page.locator('#activeRoleAssignment').selectOption('902');
     await Promise.all([
@@ -1091,7 +1104,7 @@ test.describe('responsive portal surfaces', () => {
 
   test('Operations sends institution filters as GET query parameters', async ({ page }) => {
     await login(page, 'teacher1', 'teacher123', true);
-    await page.goto('/operations.html');
+    await openOperationsWorkspaceForUiTest(page, 'ACADEMIC_REGISTRAR');
     await page.locator('#domainFilter').selectOption({ label: 'Institution directory' });
     await page.route('**/api/institution/faculties?*', async route => {
       expect(route.request().method()).toBe('GET');
@@ -1129,6 +1142,7 @@ test.describe('responsive portal surfaces', () => {
       enrollment = route.request().postDataJSON();
       await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ username: 'test-applicant' }) });
     });
+    await serveOperationsWorkspace(page);
     await page.goto('/operations.html');
     await page.locator('#domainFilter').selectOption({ label: 'Admissions' });
     await expect(page.locator('.endpoint').filter({ hasText: 'Find matching student accounts' })).toHaveCount(1);
@@ -1154,14 +1168,8 @@ test.describe('responsive portal surfaces', () => {
   test('research review stays unavailable without an approved role permission', async ({ page }) => {
     await login(page, 'teacher1', 'teacher123', true);
     expect((await page.request.get('/api/research/theses/pending')).status()).toBe(403);
-    await page.route('**/api/auth/authorities', route => route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify(['TEACHER']),
-    }));
     await page.goto('/operations.html');
-    await expect(page.locator('#domainFilter option').filter({ hasText: 'Research and theses' })).toHaveCount(0);
-    await expect(page.locator('.endpoint').filter({ hasText: 'Pending theses' })).toHaveCount(0);
+    await expect(page).toHaveURL(/unauthorized\.html\?reason=role/);
   });
 
   test('System Administrator cannot view or decide pending grades', async ({ page }) => {
@@ -1224,8 +1232,8 @@ test.describe('responsive portal surfaces', () => {
 
   test('teacher sees leave workflow but not admin-only HR actions', async ({ page }) => {
     await login(page, 'teacher1', 'teacher123');
-    await page.goto('/operations.html');
-    await expect(page.locator('body')).toContainText('Request leave');
+    await expect(page.locator('#teacherLeaveForm')).toBeVisible();
+    await expect(page.locator('#teacher-leave')).toContainText('Submit leave request');
     await expect(page.locator('body')).not.toContainText('Create staff member');
     await expect(page.locator('body')).not.toContainText('Create reconciliation entry');
   });

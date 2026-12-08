@@ -3,12 +3,13 @@ document.addEventListener('DOMContentLoaded', () => {
   const message = document.getElementById('passwordChangeMessage');
   const button = document.getElementById('passwordChangeSubmit');
 
-  if (!getRole() || !getPasswordChangeRequired()) {
-    if (getRole() === 'STUDENT' && !getPasswordChangeRequired()) {
-      window.location.href = 'dashboard.html';
-      return;
-    }
+  const role = getRole();
+  if (!role) {
     window.location.href = 'index.html';
+    return;
+  }
+  if (!getPasswordChangeRequired()) {
+    window.location.href = getPortalPageForRole(role);
     return;
   }
 

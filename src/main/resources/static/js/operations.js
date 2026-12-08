@@ -133,6 +133,13 @@ const operationDomains = [
   ] },
 ];
 
+const operationsWorkspaceRoles = [
+  'ACADEMIC_REGISTRAR',
+  'BURSAR',
+  'HOD',
+  'ADMISSIONS_OFFICER',
+  'EXAMINATION_OFFICER',
+];
 const state = { role: getRole(), authorities: new Set(), authoritiesLoaded: false, visible: operationDomains, activeRequest: null };
 const grid = document.getElementById('workflowGrid');
 const statusBox = document.getElementById('status');
@@ -342,8 +349,7 @@ async function loadAuthorities() {
     setStatus(`Could not load delegated workflow access: ${error.message}`, true);
   }
 }
-if (!state.role) window.location.href = 'index.html';
-else {
+if (requireRole(operationsWorkspaceRoles, 'admin-login.html')) {
   document.getElementById('roleBadge').textContent = 'Checking access…';
   loadAuthorities();
 }

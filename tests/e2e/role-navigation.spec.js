@@ -55,6 +55,7 @@ test('admin navigation collapses to a rail and expands as an overlay until pinne
   await expect(main).toHaveCSS('margin-left', '72px');
 
   await expect(sidebar.locator('.nav-item[data-module="students"]')).toBeHidden();
+  await expect(sidebar.locator('.nav-item[href="operations.html"]')).toHaveCount(0);
   await sidebar.locator('.nav-item[data-module="dashboard"]').click();
   await expect(sidebar).toHaveClass(/is-preview-dismissed/);
   await expect(sidebar).toHaveCSS('width', '72px');
@@ -137,7 +138,8 @@ test('student dashboard receives the same navigation and labels the current page
   const sidebar = page.locator('#roleSidebar');
   await expect(header).toHaveCSS('position', 'sticky');
   await expect(sidebar).toBeVisible();
-  await expect(sidebar.locator('.nav-item')).toHaveCount(19);
+  await expect(sidebar.locator('.nav-item')).toHaveCount(18);
+  await expect(sidebar.locator('.nav-item[href="operations.html"]')).toHaveCount(0);
   await expect(sidebar.locator('.nav-item').first()).toHaveCSS('display', 'flex');
   await expect(sidebar.locator('.nav-item').first()).toHaveCSS('text-decoration-line', 'none');
   await expect(sidebar.locator('.nav-item').first()).toHaveCSS('color', 'rgb(255, 255, 255)');

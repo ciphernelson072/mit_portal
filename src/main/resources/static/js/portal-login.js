@@ -11,17 +11,6 @@ const resetForm = document.getElementById('passwordResetForm');
 const resetEmail = document.getElementById('resetEmail');
 const resetButton = document.getElementById('resetSubmitButton');
 
-const portalPages = {
-  STUDENT: '/dashboard.html',
-  TEACHER: '/teacher-dashboard.html',
-  ADMIN: '/admin-dashboard.html',
-  ACADEMIC_REGISTRAR: '/operations.html',
-  BURSAR: '/operations.html',
-  HOD: '/operations.html',
-  ADMISSIONS_OFFICER: '/operations.html',
-  EXAMINATION_OFFICER: '/operations.html',
-};
-
 function showLoginMessage(message, isError = false) {
   loginMessage.textContent = message;
   loginMessage.classList.toggle('is-error', isError);
@@ -36,7 +25,7 @@ function parseJsonResponse(response) {
 }
 
 function isSupportedRole(role) {
-  return Object.prototype.hasOwnProperty.call(portalPages, role);
+  return getPortalPageForRole(role) !== 'index.html';
 }
 
 async function handlePortalLogin(event) {
@@ -92,7 +81,9 @@ async function handlePortalLogin(event) {
 
     setSession(data.role, data.username, data.passwordChangeRequired, data.activeRoleAssignmentId);
     showLoginMessage('Sign-in successful. Opening your portal.');
-    window.location.assign(data.passwordChangeRequired ? '/force-password-change.html' : portalPages[data.role]);
+    window.location.assign(data.passwordChangeRequired
+      ? '/force-password-change.html'
+      : getPortalPageForRole(data.role));
   } catch (error) {
     showLoginMessage(error instanceof TypeError
       ? 'The portal service could not be reached. Check your connection and try again.'
