@@ -49,19 +49,21 @@ class GradeApprovalControllerAutomationTest {
         GradeDto gradeDto = new GradeDto();
         AutomaticCourseAssignmentSummary summary =
                 new AutomaticCourseAssignmentSummary(1, 2, 0, 0, List.of());
-        when(gradeApprovalService.approve(44L, "admin")).thenReturn(grade);
+        when(gradeApprovalService.approve(44L, "hod")).thenReturn(grade);
         when(schoolService.toGradeDto(grade)).thenReturn(gradeDto);
         when(automaticCourseAssignments.assignStudentForOpenTerms(19L)).thenReturn(summary);
         SecurityContextHolder.getContext().setAuthentication(
-                new UsernamePasswordAuthenticationToken("admin", "n/a",
-                        AuthorityUtils.createAuthorityList("ADMIN")));
+                new UsernamePasswordAuthenticationToken("hod", "n/a",
+                        AuthorityUtils.createAuthorityList(
+                                "HOD", "SCOPE_TYPE_DEPARTMENT", "SCOPE_ID_77")));
+        when(gradeRepository.existsInTeacherDepartment(44L, 77L)).thenReturn(true);
 
         var response = controller.approve(44L);
 
         assertThat(response.getBody()).isSameAs(gradeDto);
         assertThat(response.getBody().getAutomaticAssignments()).isEqualTo(summary);
         var callOrder = inOrder(gradeApprovalService, automaticCourseAssignments);
-        callOrder.verify(gradeApprovalService).approve(44L, "admin");
+        callOrder.verify(gradeApprovalService).approve(44L, "hod");
         callOrder.verify(automaticCourseAssignments).assignStudentForOpenTerms(19L);
     }
 
@@ -104,5 +106,20 @@ class GradeApprovalControllerAutomationTest {
         assertThatThrownBy(() -> controller.pendingGrades())
                 .isInstanceOf(AccessDeniedException.class)
                 .hasMessageContaining("no department scope");
+    }
+
+    @Test
+    void delegatedGradePermissionWithoutActiveHodRoleCannotReadGlobalPendingGrades() {
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("teacher", "n/a",
+                        AuthorityUtils.createAuthorityList("GRADE_APPROVAL")));
+
+        assertThatThrownBy(() -> controller.pendingGrades())
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessageContaining("active HOD role");
+        verify(gradeRepository, never()).findPendingWithStudentUserAndCourse(
+                com.sis.entity.GradeStatus.PENDING);
+        verify(gradeRepository, never()).findPendingWithStudentUserAndCourseInDepartment(
+                com.sis.entity.GradeStatus.PENDING, 77L);
     }
 }

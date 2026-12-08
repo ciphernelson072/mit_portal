@@ -29,9 +29,13 @@ import com.sis.service.AcademicRecordService;
 import com.sis.service.FeeService;
 import com.sis.service.GradeApprovalService;
 import com.sis.service.SchoolService;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -43,6 +47,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.verify;
 
 class GradeApprovalWorkflowTest {
+
+    @AfterEach
+    void clearAuthentication() {
+        SecurityContextHolder.clearContext();
+    }
 
     @Test
     void gradeDtoSurfacesApprovalStateAndCourseMetadata() {
@@ -98,7 +107,7 @@ class GradeApprovalWorkflowTest {
     }
 
     @Test
-    void pendingAdminQueueReturnsAdminGradeMetadataShape() {
+    void pendingHodQueueReturnsAdminGradeMetadataShape() {
         GradeRepository gradeRepository = Mockito.mock(GradeRepository.class);
         GradeApprovalService gradeApprovalService = Mockito.mock(GradeApprovalService.class);
         SchoolService schoolService = Mockito.mock(SchoolService.class);
@@ -107,9 +116,18 @@ class GradeApprovalWorkflowTest {
                 gradeApprovalService, schoolService, gradeRepository,
                 Mockito.mock(com.sis.service.AutomaticCourseAssignmentService.class));
 
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("hod", "n/a",
+                        AuthorityUtils.createAuthorityList(
+                                "HOD", "SCOPE_TYPE_DEPARTMENT", "SCOPE_ID_77")));
+        Mockito.when(gradeRepository.findPendingWithStudentUserAndCourseInDepartment(
+                GradeStatus.PENDING, 77L)).thenReturn(List.of());
+
         ResponseEntity<List<AdminGradeDto>> response = controller.pendingGrades();
 
         assertEquals(200, response.getStatusCode().value());
+        verify(gradeRepository).findPendingWithStudentUserAndCourseInDepartment(
+                GradeStatus.PENDING, 77L);
     }
 
     @Test
