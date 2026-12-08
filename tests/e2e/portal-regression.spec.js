@@ -1232,8 +1232,8 @@ test.describe('responsive portal surfaces', () => {
 
   test('teacher sees leave workflow but not admin-only HR actions', async ({ page }) => {
     await login(page, 'teacher1', 'teacher123');
-    await page.locator('a[href="#teacher-leave"]').click();
-    await expect(page.locator('#teacher-leave')).toBeVisible();
+    await expect(page.locator('#teacherLeaveForm')).toBeVisible();
+    await expect(page.locator('#teacher-leave')).toContainText('Submit leave request');
     await expect(page.locator('body')).not.toContainText('Create staff member');
     await expect(page.locator('body')).not.toContainText('Create reconciliation entry');
   });
