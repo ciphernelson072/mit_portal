@@ -923,8 +923,43 @@
         <h3 id="roleAssignmentsHeading">Audited role assignments</h3>
         <button class="btn-secondary" type="button" data-csp-action="loadRoleAssignmentRequests" data-csp-event="click" data-csp-args="%5B%5D">Refresh requests</button>
       </div>
-      <p>Request operational roles for eligible staff accounts here. Every grant or revocation is audited and must be approved by a different System Administrator. Student and teacher account creation remains in the managed workflows.</p>
+      <p>Provision named accounts for operational staff who do not yet have portal access. Accounts stay disabled until the staff member verifies their email and a different System Administrator approves the role. Existing staff accounts can still request role changes below.</p>
       <p id="roleAssignmentStatus" class="teacher-status" role="status" aria-live="polite"></p>
+      <form id="operationalAccountForm" class="role-assignment-form" data-csp-action="submitOperationalAccountProvisioning" data-csp-event="submit" data-csp-args="%5B%7B%22%24mitCspArg%22%3A%22event%22%7D%5D">
+        <h4>Provision an operational staff account</h4>
+        <div class="modal-field">
+          <label for="newOperationalUsername">Username</label>
+          <input id="newOperationalUsername" name="username" minlength="3" maxlength="50" autocomplete="off" required>
+        </div>
+        <div class="modal-field">
+          <label for="newOperationalEmail">Work email</label>
+          <input id="newOperationalEmail" name="email" type="email" maxlength="254" autocomplete="email" required>
+        </div>
+        <div class="modal-field">
+          <label for="newOperationalRole">Operational role</label>
+          <select id="newOperationalRole" name="role" required>
+            <option value="ACADEMIC_REGISTRAR">Academic Registrar</option>
+            <option value="BURSAR">Bursar / Finance Officer</option>
+            <option value="HOD">Head of Department</option>
+            <option value="ADMISSIONS_OFFICER">Admissions Officer</option>
+            <option value="EXAMINATION_OFFICER">Examination Officer</option>
+          </select>
+        </div>
+        <div class="modal-field" id="newOperationalDepartmentField" hidden>
+          <label for="newOperationalDepartmentId">Active department ID</label>
+          <input id="newOperationalDepartmentId" name="departmentId" type="number" min="1" step="1" inputmode="numeric">
+          <small>Required for HOD. The server verifies that the department is active.</small>
+        </div>
+        <p id="newOperationalScopeSummary">This role uses GLOBAL scope.</p>
+        <div class="modal-field">
+          <label for="newOperationalReason">Appointment / provisioning reason</label>
+          <textarea id="newOperationalReason" name="reason" rows="3" maxlength="1000" required></textarea>
+        </div>
+        <div class="modal-actions">
+          <button class="btn-primary" type="submit">Create account and request approval</button>
+        </div>
+        <small>The staff member receives an email verification link. No temporary password is displayed; after independent approval, a password setup link is sent to the verified address.</small>
+      </form>
       <div id="roleAssignmentWorkspace" hidden>
         <h4 id="roleAssignmentTargetTitle"></h4>
         <div id="activeRoleAssignments"></div>

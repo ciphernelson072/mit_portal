@@ -1,22 +1,31 @@
 package com.sis.service;
 
 import com.sis.dto.CreateRoleAssignmentChangeRequest;
+import com.sis.dto.ProvisionOperationalAccountRequest;
 import com.sis.dto.RoleAssignmentChangeDto;
+import com.sis.entity.Department;
 import com.sis.entity.Role;
 import com.sis.entity.User;
 import com.sis.entity.UserRoleAssignment;
+import com.sis.repository.DepartmentRepository;
 import com.sis.repository.RoleAssignmentChangeRepository;
 import com.sis.repository.UserRepository;
 import com.sis.repository.UserRoleAssignmentRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import java.util.Map;
+import java.util.Optional;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @DataJpaTest(properties = "sis.sample-data.enabled=false")
 @Import(RoleAssignmentChangeService.class)
@@ -36,6 +45,106 @@ class RoleAssignmentChangeServiceTest {
 
     @MockitoBean
     private RefreshTokenService refreshTokens;
+
+    @MockitoBean
+    private PasswordEncoder passwordEncoder;
+
+    @MockitoBean
+    private DepartmentRepository departments;
+
+    @Test
+    void operationalAccountRemainsDisabledUntilVerifiedAndIndependentlyApproved() {
+        User proposer = createUser("provision-proposer", Role.ADMIN);
+        User approver = createUser("provision-approver", Role.ADMIN);
+        when(passwordEncoder.encode(anyString())).thenReturn("encoded-random-password");
+
+        RoleAssignmentChangeDto request = service.provisionOperationalAccount(
+                new ProvisionOperationalAccountRequest("new-bursar", "bursar@example.test",
+                        Role.BURSAR, null, "Appointed to manage finance operations"),
+                proposer.getUsername());
+
+        User pendingAccount = users.findById(request.userId()).orElseThrow();
+        assertThat(request.action()).isEqualTo("PROVISION");
+        assertThat(request.email()).isEqualTo("bursar@example.test");
+        assertThat(request.emailVerified()).isFalse();
+        assertThat(pendingAccount.getIsActive()).isFalse();
+        assertThat(pendingAccount.isPasswordChangeRequired()).isTrue();
+        assertThat(assignments.findByUserIdAndRoleAndScopeTypeAndScopeIdAndActiveTrue(
+                request.userId(), Role.BURSAR, "GLOBAL", 0L)).isEmpty();
+        assertThat(assignments.findUsersWithoutActiveAssignments()).doesNotContain(pendingAccount);
+
+        assertThatThrownBy(() -> service.approve(request.id(), approver.getUsername()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Verify the account email");
+        assertThatThrownBy(() -> service.approve(request.id(), proposer.getUsername()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("different administrator");
+        assertThat(pendingAccount.getIsActive()).isFalse();
+
+        pendingAccount.setEmailVerified(true);
+        users.saveAndFlush(pendingAccount);
+        RoleAssignmentChangeDto approved = service.approve(request.id(), approver.getUsername());
+
+        assertThat(approved.status()).isEqualTo("APPROVED");
+        assertThat(users.findById(request.userId()).orElseThrow().getIsActive()).isTrue();
+        assertThat(assignments.findByUserIdAndRoleAndScopeTypeAndScopeIdAndActiveTrue(
+                request.userId(), Role.BURSAR, "GLOBAL", 0L)).isPresent();
+    }
+
+    @Test
+    void operationalAccountProvisioningSupportsAllFiveRolesWithExpectedScopes() {
+        User proposer = createUser("all-roles-provisioner", Role.ADMIN);
+        Department department = new Department();
+        department.setId(5L);
+        department.setActive(true);
+        when(departments.findById(5L)).thenReturn(Optional.of(department));
+        when(passwordEncoder.encode(anyString())).thenReturn("encoded-random-password");
+
+        Map<Role, String> expectedScopes = Map.of(
+                Role.ACADEMIC_REGISTRAR, "GLOBAL",
+                Role.BURSAR, "GLOBAL",
+                Role.HOD, "DEPARTMENT",
+                Role.ADMISSIONS_OFFICER, "ADMISSIONS",
+                Role.EXAMINATION_OFFICER, "GLOBAL");
+
+        for (Map.Entry<Role, String> roleScope : expectedScopes.entrySet()) {
+            Role role = roleScope.getKey();
+            Long departmentId = role == Role.HOD ? 5L : null;
+            String username = "provision-" + role.name().toLowerCase();
+            String email = username + "@example.test";
+
+            RoleAssignmentChangeDto request = service.provisionOperationalAccount(
+                    new ProvisionOperationalAccountRequest(username, email, role, departmentId,
+                            "Appointment for " + role.name()),
+                    proposer.getUsername());
+
+            assertThat(request.role()).isEqualTo(role.name());
+            assertThat(request.scopeType()).isEqualTo(roleScope.getValue());
+            assertThat(request.scopeId()).isEqualTo(role == Role.HOD ? 5L : 0L);
+            assertThat(request.emailVerified()).isFalse();
+        }
+    }
+
+    @Test
+    void operationalAccountProvisioningRejectsAdminRoleAndDuplicateIdentity() {
+        User proposer = createUser("provision-validation-admin", Role.ADMIN);
+        when(passwordEncoder.encode(anyString())).thenReturn("encoded-random-password");
+
+        assertThatThrownBy(() -> service.provisionOperationalAccount(
+                new ProvisionOperationalAccountRequest("should-not-exist", "new@example.test",
+                        Role.ADMIN, null, "Invalid administrator provisioning"),
+                proposer.getUsername()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("approved operational roles");
+
+        createUser("existing-staff", Role.TEACHER);
+        assertThatThrownBy(() -> service.provisionOperationalAccount(
+                new ProvisionOperationalAccountRequest("EXISTING-STAFF", "another@example.test",
+                        Role.HOD, 5L, "Duplicate username"),
+                proposer.getUsername()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Username already exists");
+    }
 
     @Test
     void grantRequiresIndependentApprovalAndCreatesScopedAssignment() {

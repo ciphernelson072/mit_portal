@@ -1,21 +1,33 @@
 package com.sis.service;
 
 import com.sis.dto.CreateRoleAssignmentChangeRequest;
+import com.sis.dto.ProvisionOperationalAccountRequest;
 import com.sis.dto.RoleAssignmentChangeDto;
 import com.sis.dto.RoleAssignmentDto;
 import com.sis.entity.*;
 import com.sis.repository.*;
 import com.sis.security.RoleSeparationPolicy;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.security.SecureRandom;
 import java.time.LocalDateTime;
+import java.util.Base64;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 @Service
 @Transactional
 public class RoleAssignmentChangeService {
+
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final Set<Role> OPERATIONAL_ROLES = EnumSet.of(
+            Role.ACADEMIC_REGISTRAR, Role.BURSAR, Role.HOD,
+            Role.ADMISSIONS_OFFICER, Role.EXAMINATION_OFFICER);
 
     private final UserRepository users;
     private final UserRoleAssignmentRepository assignments;
@@ -23,16 +35,24 @@ public class RoleAssignmentChangeService {
     private final DepartmentRepository departments;
     private final AuditLogRepository auditLogs;
     private final RefreshTokenService refreshTokens;
+    private final EmailVerificationTokenRepository emailVerificationTokens;
+    private final PasswordEncoder passwordEncoder;
+    private final ApplicationEventPublisher eventPublisher;
 
     public RoleAssignmentChangeService(UserRepository users, UserRoleAssignmentRepository assignments,
                                        RoleAssignmentChangeRepository changes, DepartmentRepository departments,
-                                       AuditLogRepository auditLogs, RefreshTokenService refreshTokens) {
+                                       AuditLogRepository auditLogs, RefreshTokenService refreshTokens,
+                                       EmailVerificationTokenRepository emailVerificationTokens,
+                                       PasswordEncoder passwordEncoder, ApplicationEventPublisher eventPublisher) {
         this.users = users;
         this.assignments = assignments;
         this.changes = changes;
         this.departments = departments;
         this.auditLogs = auditLogs;
         this.refreshTokens = refreshTokens;
+        this.emailVerificationTokens = emailVerificationTokens;
+        this.passwordEncoder = passwordEncoder;
+        this.eventPublisher = eventPublisher;
     }
 
     public RoleAssignmentChangeDto proposeGrant(CreateRoleAssignmentChangeRequest request, String actorUsername) {
@@ -60,6 +80,52 @@ public class RoleAssignmentChangeService {
                 "changeId=" + change.getId() + "; targetUserId=" + target.getId()
                         + "; role=" + request.role().name() + "; scope=" + scopeType
                         + ":" + request.scopeId() + "; reason=" + request.reason().trim());
+        return RoleAssignmentChangeDto.from(change);
+    }
+
+    public RoleAssignmentChangeDto provisionOperationalAccount(
+            ProvisionOperationalAccountRequest request, String actorUsername) {
+        User actor = requireActor(actorUsername);
+        if (actor.getRole() != Role.ADMIN) {
+            throw new IllegalArgumentException("Only a System Administrator can provision operational accounts");
+        }
+        if (!OPERATIONAL_ROLES.contains(request.role())) {
+            throw new IllegalArgumentException("Select one of the approved operational roles");
+        }
+
+        String username = request.username().trim().toLowerCase(Locale.ROOT);
+        String email = request.email().trim().toLowerCase(Locale.ROOT);
+        if (users.findByUsernameIgnoreCase(username).isPresent()) {
+            throw new IllegalArgumentException("Username already exists: " + username);
+        }
+        if (users.findByEmailIgnoreCase(email).isPresent()) {
+            throw new IllegalArgumentException("Email is already associated with another user");
+        }
+        emailVerificationTokens.findByEmailIgnoreCase(email)
+                .filter(token -> !Boolean.TRUE.equals(token.getVerified()))
+                .ifPresent(token -> {
+                    throw new IllegalArgumentException("Email is already pending verification for another user");
+                });
+
+        String scopeType = request.role() == Role.HOD ? "DEPARTMENT"
+                : request.role() == Role.ADMISSIONS_OFFICER ? "ADMISSIONS" : "GLOBAL";
+        Long scopeId = request.role() == Role.HOD ? request.departmentId() : 0L;
+        validateScope(request.role(), scopeType, scopeId);
+
+        User target = new User(username, passwordEncoder.encode(randomInitialPassword()), request.role());
+        target.setEmail(email);
+        target.setEmailVerified(false);
+        target.setIsActive(false);
+        target.setPasswordChangeRequired(true);
+        target = users.save(target);
+
+        eventPublisher.publishEvent(new UserEmailVerificationRequestedEvent(target.getId(), email));
+        RoleAssignmentChange change = changes.save(new RoleAssignmentChange(
+                target, null, RoleAssignmentChangeAction.PROVISION, request.role(),
+                scopeType, scopeId, request.reason().trim(), actor));
+        recordAudit(actor, "OPERATIONAL_ACCOUNT_PROVISIONED",
+                "changeId=" + change.getId() + "; targetUserId=" + target.getId()
+                        + "; role=" + request.role().name() + "; scope=" + scopeType + ":" + scopeId);
         return RoleAssignmentChangeDto.from(change);
     }
 
@@ -108,10 +174,18 @@ public class RoleAssignmentChangeService {
         requirePendingAndIndependent(change, actor);
         LocalDateTime now = LocalDateTime.now();
 
-        if (change.getAction() == RoleAssignmentChangeAction.GRANT) {
+        if (change.getAction() != RoleAssignmentChangeAction.REVOKE) {
             User target = users.findByIdForUpdate(change.getTargetUser().getId())
                     .orElseThrow(() -> new IllegalArgumentException("Target user not found"));
-            if (!Boolean.TRUE.equals(target.getIsActive())) {
+            boolean provisioning = change.getAction() == RoleAssignmentChangeAction.PROVISION;
+            if (provisioning && (Boolean.TRUE.equals(target.getIsActive())
+                    || target.getRole() != change.getRole())) {
+                throw new IllegalStateException("The pending operational account is not eligible for activation");
+            }
+            if (provisioning && !target.isEmailVerified()) {
+                throw new IllegalStateException("Verify the account email before approving activation");
+            }
+            if (!provisioning && !Boolean.TRUE.equals(target.getIsActive())) {
                 throw new IllegalStateException("Cannot grant a role to a disabled user");
             }
             ensureAdminRoleSeparation(target, change.getRole());
@@ -122,6 +196,11 @@ public class RoleAssignmentChangeService {
             }
             assignments.save(new UserRoleAssignment(target, change.getRole(),
                     change.getScopeType(), change.getScopeId(), actor));
+            if (provisioning) {
+                target.setIsActive(true);
+                users.save(target);
+                eventPublisher.publishEvent(new OperationalAccountApprovedEvent(target.getId(), target.getEmail()));
+            }
         } else {
             UserRoleAssignment assignment = assignments.findByIdForUpdate(change.getAssignment().getId())
                     .orElseThrow(() -> new IllegalArgumentException("Role assignment not found"));
@@ -188,6 +267,12 @@ public class RoleAssignmentChangeService {
 
     private String normalizeScopeType(String scopeType) {
         return scopeType.trim().toUpperCase(Locale.ROOT);
+    }
+
+    private String randomInitialPassword() {
+        byte[] random = new byte[48];
+        SECURE_RANDOM.nextBytes(random);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(random);
     }
 
     private void validateScope(Role role, String scopeType, Long scopeId) {

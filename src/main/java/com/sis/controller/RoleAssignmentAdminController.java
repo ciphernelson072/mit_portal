@@ -46,6 +46,13 @@ public class RoleAssignmentAdminController {
         return changes.proposeGrant(request, currentUsername());
     }
 
+    @PostMapping("/requests/provision")
+    @ResponseStatus(HttpStatus.CREATED)
+    public RoleAssignmentChangeDto provisionOperationalAccount(
+            @Valid @RequestBody ProvisionOperationalAccountRequest request) {
+        return changes.provisionOperationalAccount(request, currentUsername());
+    }
+
     @PostMapping("/requests/revoke")
     @ResponseStatus(HttpStatus.CREATED)
     public RoleAssignmentChangeDto proposeRevoke(@Valid @RequestBody RevokeRoleAssignmentRequest request) {

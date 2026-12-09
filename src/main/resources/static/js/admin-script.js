@@ -7,6 +7,7 @@ let adminToastTimer;
 let systemStatusRefreshing = false;
 let isSystemAdministrator = false;
 let selectedRoleAssignmentUserId = null;
+let pendingRoleAssignmentRequests = [];
 const OPERATIONAL_ASSIGNMENT_ROLES = {
   ACADEMIC_REGISTRAR: 'Academic Registrar',
   BURSAR: 'Bursar / Finance Officer',
@@ -29,6 +30,8 @@ document.addEventListener('DOMContentLoaded', function() {
   document.getElementById('hrStaffForm')?.addEventListener('submit', createHrStaffRecord);
   document.getElementById('adminLeaveForm')?.addEventListener('submit', submitAdminLeaveRequest);
   document.getElementById('roleAssignmentRole')?.addEventListener('change', updateRoleAssignmentScopeFields);
+  document.getElementById('newOperationalRole')?.addEventListener('change', updateOperationalAccountScopeFields);
+  updateOperationalAccountScopeFields();
   if (isSystemAdministrator) {
     configureSystemAdministratorDashboard();
     loadSystemAdministratorDashboard();
@@ -1081,6 +1084,62 @@ function updateRoleAssignmentScopeFields() {
       : 'This role uses GLOBAL scope.';
 }
 
+function updateOperationalAccountScopeFields() {
+  const role = document.getElementById('newOperationalRole')?.value;
+  const departmentField = document.getElementById('newOperationalDepartmentField');
+  const departmentId = document.getElementById('newOperationalDepartmentId');
+  const summary = document.getElementById('newOperationalScopeSummary');
+  if (!departmentField || !departmentId || !summary) return;
+  const isDepartmentRole = role === 'HOD';
+  departmentField.hidden = !isDepartmentRole;
+  departmentId.required = isDepartmentRole;
+  departmentId.disabled = !isDepartmentRole;
+  summary.textContent = isDepartmentRole
+    ? 'HOD accounts are restricted to one active department.'
+    : role === 'ADMISSIONS_OFFICER'
+      ? 'Admissions Officer accounts use the fixed ADMISSIONS scope.'
+      : 'This account uses GLOBAL scope.';
+}
+
+async function submitOperationalAccountProvisioning(event) {
+  event.preventDefault();
+  const form = document.getElementById('operationalAccountForm');
+  const formData = new FormData(form);
+  const role = String(formData.get('role') || '');
+  const departmentId = String(formData.get('departmentId') || '');
+  const reason = String(formData.get('reason') || '').trim();
+  if (!Object.prototype.hasOwnProperty.call(OPERATIONAL_ASSIGNMENT_ROLES, role)) {
+    setRoleAssignmentStatus('Select an approved operational role.', 'error');
+    return;
+  }
+  if (role === 'HOD' && !/^[1-9]\d*$/.test(departmentId)) {
+    setRoleAssignmentStatus('Enter a positive active department ID for the HOD account.', 'error');
+    return;
+  }
+  if (!reason) {
+    setRoleAssignmentStatus('Enter a reason for provisioning this account.', 'error');
+    return;
+  }
+  try {
+    await apiFetch('/admin/role-assignments/requests/provision', {
+      method: 'POST',
+      body: JSON.stringify({
+        username: String(formData.get('username') || '').trim(),
+        email: String(formData.get('email') || '').trim(),
+        role,
+        departmentId: role === 'HOD' ? Number(departmentId) : null,
+        reason,
+      }),
+    });
+    form.reset();
+    updateOperationalAccountScopeFields();
+    setRoleAssignmentStatus('Account created in disabled state. The staff member must verify their email, then a different System Administrator must approve the role before access is enabled.', 'success');
+    await loadRoleAssignmentRequests();
+  } catch (err) {
+    setRoleAssignmentStatus(err.message || 'Unable to provision the operational account.', 'error');
+  }
+}
+
 async function submitRoleGrant(event) {
   event.preventDefault();
   if (!selectedRoleAssignmentUserId) return;
@@ -1144,9 +1203,11 @@ async function requestRoleRevocation(assignmentId) {
 async function loadRoleAssignmentRequests() {
   const container = document.getElementById('pendingRoleChanges');
   if (!container) return;
+  pendingRoleAssignmentRequests = [];
   container.textContent = 'Loading role-change requests...';
   try {
     const requests = await apiGet('/admin/role-assignments/requests');
+    pendingRoleAssignmentRequests = requests;
     if (!requests.length) {
       container.innerHTML = '<p>No pending role-change requests.</p>';
       return;
@@ -1154,10 +1215,18 @@ async function loadRoleAssignmentRequests() {
     const currentUsername = localStorage.getItem('mitUsername');
     container.innerHTML = `<div class="table-container"><table class="table admin-table"><thead><tr><th>Target</th><th>Change</th><th>Scope</th><th>Reason</th><th>Proposed by</th><th>Review</th></tr></thead><tbody>${requests.map(request => {
       const ownRequest = request.proposedBy === currentUsername;
+      const newAccount = request.action === 'PROVISION';
+      const emailStatus = newAccount
+        ? request.emailVerified ? 'Email verified' : 'Email verification required'
+        : request.email || '';
       const controls = ownRequest
         ? '<span class="muted">Awaiting another administrator</span>'
-        : `<button class="btn-small" data-csp-action="approveRoleAssignmentChange" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([request.id]))}">Approve #${escapeHtml(request.id)}</button><button class="btn-small" data-csp-action="rejectRoleAssignmentChange" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([request.id]))}">Reject #${escapeHtml(request.id)}</button>`;
-      return `<tr><td>${escapeHtml(request.username)} (#${escapeHtml(request.userId)})</td><td>${escapeHtml(request.action)} ${escapeHtml(request.role)}</td><td>${escapeHtml(request.scopeType)}${request.scopeId ? ` #${escapeHtml(request.scopeId)}` : ''}</td><td>${escapeHtml(request.reason)}</td><td>${escapeHtml(request.proposedBy)}</td><td>${controls}</td></tr>`;
+        : `${newAccount && !request.emailVerified
+          ? `<button class="btn-small" type="button" disabled title="The staff member must verify their email first.">Approve #${escapeHtml(request.id)}</button>`
+          : `<button class="btn-small" data-csp-action="approveRoleAssignmentChange" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([request.id]))}">Approve #${escapeHtml(request.id)}</button>`}<button class="btn-small" data-csp-action="rejectRoleAssignmentChange" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([request.id]))}">Reject #${escapeHtml(request.id)}</button>`;
+      const changeLabel = newAccount ? `New account — ${escapeHtml(OPERATIONAL_ASSIGNMENT_ROLES[request.role] || request.role)}` : `${escapeHtml(request.action)} ${escapeHtml(OPERATIONAL_ASSIGNMENT_ROLES[request.role] || request.role)}`;
+      const target = `${escapeHtml(request.username)} (#${escapeHtml(request.userId)})${emailStatus ? `<br><small>${escapeHtml(emailStatus)}</small>` : ''}`;
+      return `<tr><td>${target}</td><td>${changeLabel}</td><td>${escapeHtml(request.scopeType)}${request.scopeId ? ` #${escapeHtml(request.scopeId)}` : ''}</td><td>${escapeHtml(request.reason)}</td><td>${escapeHtml(request.proposedBy)}</td><td>${controls}</td></tr>`;
     }).join('')}</tbody></table></div>`;
   } catch (err) {
     container.textContent = err.message || 'Unable to load role-change requests.';
@@ -1167,12 +1236,18 @@ async function loadRoleAssignmentRequests() {
 
 async function approveRoleAssignmentChange(changeId) {
   if (!confirm('Approve this role change? The server will verify that you are not its proposer.')) return;
+  const isProvisioning = pendingRoleAssignmentRequests.some(request =>
+    Number(request.id) === Number(changeId) && request.action === 'PROVISION');
   try {
     await apiFetch(`/admin/role-assignments/requests/${encodeURIComponent(changeId)}/approve`, { method: 'POST' });
-    setRoleAssignmentStatus('Role change approved and recorded in the audit trail.', 'success');
+    setRoleAssignmentStatus(isProvisioning
+      ? 'New account activated and role change recorded. A password setup email was requested; if it does not arrive, the user can use Forgot Password.'
+      : 'Role change approved and recorded in the audit trail.', 'success');
     await loadRoleAssignmentRequests();
     if (selectedRoleAssignmentUserId) await openRoleAssignments(selectedRoleAssignmentUserId);
-    setRoleAssignmentStatus('Role change approved and recorded in the audit trail.', 'success');
+    setRoleAssignmentStatus(isProvisioning
+      ? 'New account activated and role change recorded. A password setup email was requested; if it does not arrive, the user can use Forgot Password.'
+      : 'Role change approved and recorded in the audit trail.', 'success');
   } catch (err) {
     setRoleAssignmentStatus(err.message || 'Unable to approve the role change.', 'error');
   }
