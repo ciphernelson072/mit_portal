@@ -37,7 +37,13 @@ async function postWithCsrf(page, url, options = {}) {
 async function routeApiWithCsrf(page, handler) {
   await page.route('**/api/**', route => {
     const pathname = new URL(route.request().url()).pathname;
-    if (pathname.endsWith('/auth/csrf')) return route.continue();
+    if (pathname.endsWith('/auth/csrf')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ token: 'test-csrf-token' }),
+      });
+    }
     return handler(route);
   });
 }

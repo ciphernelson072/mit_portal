@@ -35,6 +35,9 @@ test('System Administrator can provision an isolated system account', async ({ p
 
   await page.locator('.sidebar-nav .nav-item[data-module="users"]').click();
   await page.getByRole('button', { name: 'Add User' }).click();
+  await expect(page.locator('#modalBox h2')).toHaveText('Add System Administrator');
+  await expect(page.locator('#userForm select[name="role"] option')).toHaveCount(1);
+  await expect(page.locator('#modalBox')).toContainText('operational roles must be requested below');
   await page.locator('#userForm [name="username"]').fill('new-admin');
   await page.locator('#userForm [name="password"]').fill('temporary-pass-123');
   await page.locator('#userForm [name="role"]').selectOption('ADMIN');
@@ -47,6 +50,159 @@ test('System Administrator can provision an isolated system account', async ({ p
     role: 'ADMIN',
     email: 'new-admin@example.test',
   });
+});
+
+test('operational role requests use their server-validated scopes and reason', async ({ page }) => {
+  await loginAdmin(page);
+  let grantRequest;
+
+  await routeApiWithCsrf(page, async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.pathname === '/api/admin/users' && request.method() === 'GET') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([{ id: 8, username: 'lecturer-target', role: 'TEACHER', isActive: true }]),
+      });
+    } else if (url.pathname === '/api/admin/role-assignments/requests' && request.method() === 'GET') {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    } else if (url.pathname === '/api/admin/role-assignments/users/8' && request.method() === 'GET') {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    } else if (url.pathname === '/api/admin/role-assignments/requests/grant' && request.method() === 'POST') {
+      grantRequest = request.postDataJSON();
+      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ id: 12, status: 'PENDING' }) });
+    } else {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    }
+  });
+
+  await page.locator('.sidebar-nav .nav-item[data-module="users"]').click();
+  await page.locator('#usersModule tbody tr').filter({ hasText: 'lecturer-target' }).getByRole('button', { name: 'Manage roles' }).click();
+  await page.locator('#roleAssignmentRole').selectOption('HOD');
+  const departmentId = page.locator('#roleDepartmentScopeId');
+  await expect(departmentId).toHaveAttribute('required', '');
+  await page.locator('#roleAssignmentReason').fill('Appointed to lead the Computing department');
+  await page.getByRole('button', { name: 'Submit role request' }).click();
+  expect(await departmentId.evaluate(element => element.validity.valid)).toBe(false);
+  expect(grantRequest).toBeUndefined();
+
+  await departmentId.fill('5');
+  await page.getByRole('button', { name: 'Submit role request' }).click();
+  await expect(page.locator('#roleAssignmentStatus')).toContainText('A different System Administrator must approve');
+  expect(grantRequest).toMatchObject({
+    userId: 8,
+    role: 'HOD',
+    scopeType: 'DEPARTMENT',
+    scopeId: 5,
+    reason: 'Appointed to lead the Computing department',
+  });
+});
+
+test('pending role requests expose independent approval and reasoned rejection', async ({ page }) => {
+  await loginAdmin(page);
+  const requests = [
+    { id: 21, userId: 8, username: 'lecturer-target', action: 'GRANT', role: 'HOD', scopeType: 'DEPARTMENT', scopeId: 5, reason: 'Department appointment', status: 'PENDING', proposedBy: 'second-admin' },
+    { id: 22, userId: 9, username: 'finance-target', action: 'GRANT', role: 'BURSAR', scopeType: 'GLOBAL', scopeId: 0, reason: 'Finance appointment', status: 'PENDING', proposedBy: 'second-admin' },
+    { id: 23, userId: 10, username: 'own-request-target', action: 'GRANT', role: 'EXAMINATION_OFFICER', scopeType: 'GLOBAL', scopeId: 0, reason: 'Own request', status: 'PENDING', proposedBy: 'admin' },
+  ];
+  const reviewCalls = [];
+  page.on('dialog', dialog => dialog.accept('Not approved after review'));
+
+  await routeApiWithCsrf(page, async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const reviewMatch = url.pathname.match(/\/api\/admin\/role-assignments\/requests\/(\d+)\/(approve|reject)$/);
+    if (url.pathname === '/api/admin/users' && request.method() === 'GET') {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    } else if (url.pathname === '/api/admin/role-assignments/requests' && request.method() === 'GET') {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(requests) });
+    } else if (reviewMatch && request.method() === 'POST') {
+      reviewCalls.push({
+        id: Number(reviewMatch[1]),
+        action: reviewMatch[2],
+        body: request.postDataJSON(),
+      });
+      requests.splice(requests.findIndex(item => item.id === Number(reviewMatch[1])), 1);
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: reviewMatch[2] === 'approve' ? 'APPROVED' : 'REJECTED' }) });
+    } else {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    }
+  });
+
+  await page.locator('.sidebar-nav .nav-item[data-module="users"]').click();
+  await page.getByRole('button', { name: 'Approve #21' }).click();
+  await expect(page.locator('#roleAssignmentStatus')).toContainText('approved and recorded');
+  await page.getByRole('button', { name: 'Reject #22' }).click();
+  await expect(page.locator('#roleAssignmentStatus')).toContainText('rejected and recorded');
+  const ownRequestRow = page.locator('#pendingRoleChanges tr').filter({ hasText: 'Own request' });
+  await expect(ownRequestRow).toContainText('Awaiting another administrator');
+  await expect(ownRequestRow.getByRole('button')).toHaveCount(0);
+  expect(reviewCalls).toEqual([
+    { id: 21, action: 'approve', body: null },
+    { id: 22, action: 'reject', body: { reason: 'Not approved after review' } },
+  ]);
+  await expect(page.locator('#pendingRoleChanges')).toContainText('Own request');
+});
+
+test('active operational role revocation is requested with a reason', async ({ page }) => {
+  await loginAdmin(page);
+  let revokeRequest;
+  page.on('dialog', dialog => dialog.accept('Duties have changed'));
+
+  await routeApiWithCsrf(page, async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.pathname === '/api/admin/users' && request.method() === 'GET') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([{ id: 8, username: 'lecturer-target', role: 'TEACHER', isActive: true }]),
+      });
+    } else if (url.pathname === '/api/admin/role-assignments/requests' && request.method() === 'GET') {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    } else if (url.pathname === '/api/admin/role-assignments/users/8' && request.method() === 'GET') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([
+          { id: 30, role: 'BURSAR', label: 'Bursar / Finance Officer', scopeType: 'GLOBAL', scopeId: 0 },
+          { id: 31, role: 'TEACHER', label: 'Lecturer', scopeType: 'GLOBAL', scopeId: 0 },
+        ]),
+      });
+    } else if (url.pathname === '/api/admin/role-assignments/requests/revoke' && request.method() === 'POST') {
+      revokeRequest = request.postDataJSON();
+      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ id: 32, status: 'PENDING' }) });
+    } else {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    }
+  });
+
+  await page.locator('.sidebar-nav .nav-item[data-module="users"]').click();
+  await page.locator('#usersModule tbody tr').filter({ hasText: 'lecturer-target' }).getByRole('button', { name: 'Manage roles' }).click();
+  const activeAssignments = page.locator('#activeRoleAssignments tbody');
+  await expect(activeAssignments).toContainText('Bursar / Finance Officer');
+  await expect(activeAssignments).toContainText('Lecturer');
+  await expect(activeAssignments.getByRole('button', { name: 'Request revocation' })).toHaveCount(1);
+  await activeAssignments.getByRole('button', { name: 'Request revocation' }).click();
+  await expect(page.locator('#roleAssignmentStatus')).toContainText('Revocation request submitted for independent review');
+  expect(revokeRequest).toEqual({ assignmentId: 30, reason: 'Duties have changed' });
+});
+
+test('user-list 403 explains the required administrator session without weakening access', async ({ page }) => {
+  await loginAdmin(page);
+  await routeApiWithCsrf(page, async route => {
+    const url = new URL(route.request().url());
+    if (url.pathname === '/api/admin/users' && route.request().method() === 'GET') {
+      await route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'Forbidden' }) });
+    } else {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    }
+  });
+
+  await page.locator('.sidebar-nav .nav-item[data-module="users"]').click();
+  await expect(page.locator('#userManagementStatus')).toContainText('sign in with a System Administrator account');
+  await expect(page.locator('#userManagementStatus')).toContainText('verify the account role and session');
 });
 
 test('managed student and teacher users cannot use generic account actions', async ({ page }) => {

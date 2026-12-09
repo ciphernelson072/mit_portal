@@ -6,6 +6,14 @@ let pendingAdminInputResolver = null;
 let adminToastTimer;
 let systemStatusRefreshing = false;
 let isSystemAdministrator = false;
+let selectedRoleAssignmentUserId = null;
+const OPERATIONAL_ASSIGNMENT_ROLES = {
+  ACADEMIC_REGISTRAR: 'Academic Registrar',
+  BURSAR: 'Bursar / Finance Officer',
+  HOD: 'Head of Department',
+  ADMISSIONS_OFFICER: 'Admissions Officer',
+  EXAMINATION_OFFICER: 'Examination Officer',
+};
 
 // ===== INITIALIZATION =====
 document.addEventListener('DOMContentLoaded', function() {
@@ -20,10 +28,12 @@ document.addEventListener('DOMContentLoaded', function() {
   document.getElementById('refreshSystemStatusButton')?.addEventListener('click', refreshSystemStatus);
   document.getElementById('hrStaffForm')?.addEventListener('submit', createHrStaffRecord);
   document.getElementById('adminLeaveForm')?.addEventListener('submit', submitAdminLeaveRequest);
+  document.getElementById('roleAssignmentRole')?.addEventListener('change', updateRoleAssignmentScopeFields);
   if (isSystemAdministrator) {
     configureSystemAdministratorDashboard();
     loadSystemAdministratorDashboard();
     loadUsers();
+    loadRoleAssignmentRequests();
   } else {
     loadDashboard();
     loadAdminAttendance();
@@ -357,7 +367,7 @@ function switchModule(moduleName, clickedElement = null) {
   else if (moduleName === 'finance') loadAdminFinance();
   else if (moduleName === 'grades') { loadAdminGrades(); loadAdminGradeAppeals(); }
   else if (moduleName === 'academic') setupAcademicForms();
-  else if (moduleName === 'users') loadUsers();
+  else if (moduleName === 'users') { loadUsers(); loadRoleAssignmentRequests(); }
 }
 
 let academicFormsReady = false;
@@ -966,6 +976,7 @@ async function loadUsers() {
   try {
     const users = await apiGet('/admin/users');
     window._usersCache = users;
+    setAdminStatus('userManagementStatus', '', '');
     tbody.innerHTML = users.length ? users.map(user => {
       const active = user.isActive ?? user.active;
       const isCurrentUser = user.username === localStorage.getItem('mitUsername');
@@ -982,9 +993,18 @@ async function loadUsers() {
       const emailStatus = user.email
         ? (user.emailVerified ? 'Verified' : 'Verification pending')
         : 'No email';
-      return `<tr><td>#${user.id}</td><td>${escapeHtml(user.username)}</td><td>${escapeHtml(user.role)}</td><td>${escapeHtml(user.email || '—')}<br><small>${emailStatus}</small></td><td>${active ? 'Active' : 'Deactivated'}</td><td>${editAction}${statusAction}</td></tr>`;
+      const assignmentAction = role === 'ADMIN' || role === 'STUDENT'
+        ? ''
+        : `<button class="btn-small" data-csp-action="openRoleAssignments" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([user.id]))}">Manage roles</button>`;
+      return `<tr><td>#${user.id}</td><td>${escapeHtml(user.username)}</td><td>${escapeHtml(user.role)}</td><td>${escapeHtml(user.email || '—')}<br><small>${emailStatus}</small></td><td>${active ? 'Active' : 'Deactivated'}</td><td>${editAction}${statusAction}${assignmentAction}</td></tr>`;
     }).join('') : '<tr><td colspan="6">No users found.</td></tr>';
-  } catch (err) { tbody.innerHTML = `<tr><td colspan="6">${escapeHtml(err.message)}</td></tr>`; }
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="6">${escapeHtml(err.message)}</td></tr>`;
+    const message = /\b403\b/.test(err.message)
+      ? 'Access denied: this session cannot list system accounts. Sign out and sign in with a System Administrator account. If the problem continues, have an administrator verify the account role and session.'
+      : err.message || 'Unable to load system accounts.';
+    setAdminStatus('userManagementStatus', message, 'error');
+  }
 }
 
 function openUserForm(user = null) {
@@ -998,13 +1018,191 @@ function openUserForm(user = null) {
   const roleOptions = user
     ? `<option value="${escapeHtml(user.role)}" selected>${escapeHtml(user.role)}</option>`
     : '<option value="ADMIN" selected>ADMIN</option>';
-  openModal(`<span class="modal-close" data-csp-action="closeModal" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([]))}">&times;</span><h2>${user ? 'Edit' : 'Add Administrator'}</h2><form id="userForm"><div class="modal-field"><label>Username</label><input name="username" value="${escapeHtml(user?.username || '')}" required ${user ? 'readonly' : ''}></div><div class="modal-field"><label>Password</label><input name="password" type="password" ${user ? '' : 'required'}></div><div class="modal-field"><label>Role</label><select name="role">${roleOptions}</select></div><div class="modal-field"><label>Account Email</label><input name="email" type="email" maxlength="254" autocomplete="email" value="${escapeHtml(user?.email || '')}"><small>Used for sign-in and password recovery. Student and teacher contact email is managed separately in their profiles.</small></div><div class="modal-actions"><button type="button" class="btn-secondary" data-csp-action="closeModal" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([]))}">Cancel</button><button class="btn-primary">Save</button></div></form>`);
+  const accountNotice = user
+    ? ''
+    : '<p>This form creates System Administrator accounts only. Student and teacher accounts use their managed workflows; operational roles must be requested below and independently approved.</p>';
+  openModal(`<span class="modal-close" data-csp-action="closeModal" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([]))}">&times;</span><h2>${user ? 'Edit' : 'Add System Administrator'}</h2>${accountNotice}<form id="userForm"><div class="modal-field"><label>Username</label><input name="username" value="${escapeHtml(user?.username || '')}" required ${user ? 'readonly' : ''}></div><div class="modal-field"><label>Password</label><input name="password" type="password" ${user ? '' : 'required'}></div><div class="modal-field"><label>Role</label><select name="role">${roleOptions}</select></div><div class="modal-field"><label>Account Email</label><input name="email" type="email" maxlength="254" autocomplete="email" value="${escapeHtml(user?.email || '')}"><small>Used for sign-in and password recovery. Student and teacher contact email is managed separately in their profiles.</small></div><div class="modal-actions"><button type="button" class="btn-secondary" data-csp-action="closeModal" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([]))}">Cancel</button><button class="btn-primary">Save</button></div></form>`);
   document.getElementById('userForm').addEventListener('submit', async event => {
     event.preventDefault();
     const data = Object.fromEntries(new FormData(event.target));
     try { await apiFetch(user ? `/admin/users/${user.id}` : '/admin/users', { method: user ? 'PUT' : 'POST', body: JSON.stringify(data) }); closeModal(); loadUsers(); }
     catch (err) { alert(err.message); }
   });
+}
+
+async function openRoleAssignments(userId) {
+  const user = (window._usersCache || []).find(item => Number(item.id) === Number(userId));
+  if (!user || ['ADMIN', 'STUDENT'].includes(String(user.role || '').toUpperCase())) {
+    setRoleAssignmentStatus('Role assignments are available only for eligible staff accounts.', 'error');
+    return;
+  }
+  selectedRoleAssignmentUserId = Number(user.id);
+  const workspace = document.getElementById('roleAssignmentWorkspace');
+  const form = document.getElementById('roleGrantForm');
+  if (!workspace || !form) return;
+  workspace.hidden = false;
+  form.hidden = false;
+  document.getElementById('roleAssignmentTargetTitle').textContent =
+    `Role assignments for ${user.username} (#${user.id})`;
+  setRoleAssignmentStatus('Loading active role assignments...', 'info');
+  try {
+    const assignments = await apiGet(`/admin/role-assignments/users/${encodeURIComponent(user.id)}`);
+    const list = document.getElementById('activeRoleAssignments');
+    list.innerHTML = assignments.length
+      ? `<div class="table-container"><table class="table admin-table"><thead><tr><th>Role</th><th>Scope</th><th>Action</th></tr></thead><tbody>${assignments.map(assignment => {
+        const canRevoke = Object.prototype.hasOwnProperty.call(OPERATIONAL_ASSIGNMENT_ROLES, assignment.role);
+        const action = canRevoke
+          ? `<button class="btn-small" data-csp-action="requestRoleRevocation" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([assignment.id]))}">Request revocation</button>`
+          : '<span class="muted">Managed workflow</span>';
+        return `<tr><td>${escapeHtml(assignment.label || assignment.role)}</td><td>${escapeHtml(assignment.scopeType)}${assignment.scopeId ? ` #${escapeHtml(assignment.scopeId)}` : ''}</td><td>${action}</td></tr>`;
+      }).join('')}</tbody></table></div>`
+      : '<p>No additional active role assignments.</p>';
+    setRoleAssignmentStatus('Role changes remain pending until independently approved.', 'info');
+    updateRoleAssignmentScopeFields();
+  } catch (err) {
+    document.getElementById('activeRoleAssignments').textContent = err.message || 'Unable to load active role assignments.';
+    setRoleAssignmentStatus(err.message || 'Unable to load active role assignments.', 'error');
+  }
+}
+
+function updateRoleAssignmentScopeFields() {
+  const role = document.getElementById('roleAssignmentRole')?.value;
+  const departmentField = document.getElementById('roleDepartmentScopeField');
+  const departmentId = document.getElementById('roleDepartmentScopeId');
+  const summary = document.getElementById('roleAssignmentScopeSummary');
+  if (!departmentField || !departmentId || !summary) return;
+  const isDepartmentRole = role === 'HOD';
+  departmentField.hidden = !isDepartmentRole;
+  departmentId.required = isDepartmentRole;
+  departmentId.disabled = !isDepartmentRole;
+  summary.textContent = isDepartmentRole
+    ? 'HOD requests are restricted to one active department.'
+    : role === 'ADMISSIONS_OFFICER'
+      ? 'Admissions Officer requests use the fixed ADMISSIONS scope.'
+      : 'This role uses GLOBAL scope.';
+}
+
+async function submitRoleGrant(event) {
+  event.preventDefault();
+  if (!selectedRoleAssignmentUserId) return;
+  const role = document.getElementById('roleAssignmentRole').value;
+  const reason = document.getElementById('roleAssignmentReason').value.trim();
+  if (!Object.prototype.hasOwnProperty.call(OPERATIONAL_ASSIGNMENT_ROLES, role)) {
+    setRoleAssignmentStatus('Select an approved operational role.', 'error');
+    return;
+  }
+  if (!reason) {
+    setRoleAssignmentStatus('Enter a reason for the role request.', 'error');
+    return;
+  }
+  const departmentId = document.getElementById('roleDepartmentScopeId').value;
+  if (role === 'HOD' && (!/^[1-9]\d*$/.test(departmentId))) {
+    setRoleAssignmentStatus('Enter a positive active department ID for the HOD scope.', 'error');
+    return;
+  }
+  const scopeType = role === 'HOD' ? 'DEPARTMENT' : role === 'ADMISSIONS_OFFICER' ? 'ADMISSIONS' : 'GLOBAL';
+  const scopeId = role === 'HOD' ? Number(departmentId) : 0;
+  try {
+    await apiFetch('/admin/role-assignments/requests/grant', {
+      method: 'POST',
+      body: JSON.stringify({
+        userId: selectedRoleAssignmentUserId,
+        role,
+        scopeType,
+        scopeId,
+        reason,
+      }),
+    });
+    document.getElementById('roleGrantForm').reset();
+    updateRoleAssignmentScopeFields();
+    setRoleAssignmentStatus('Request submitted. A different System Administrator must approve it before the role becomes active.', 'success');
+    await loadRoleAssignmentRequests();
+  } catch (err) {
+    setRoleAssignmentStatus(err.message || 'Unable to submit the role request.', 'error');
+  }
+}
+
+async function requestRoleRevocation(assignmentId) {
+  const reason = prompt('Reason for requesting this role revocation:');
+  if (reason === null) return;
+  if (!reason.trim()) {
+    setRoleAssignmentStatus('A reason is required to request revocation.', 'error');
+    return;
+  }
+  try {
+    await apiFetch('/admin/role-assignments/requests/revoke', {
+      method: 'POST',
+      body: JSON.stringify({ assignmentId: Number(assignmentId), reason: reason.trim() }),
+    });
+    await openRoleAssignments(selectedRoleAssignmentUserId);
+    await loadRoleAssignmentRequests();
+    setRoleAssignmentStatus('Revocation request submitted for independent review.', 'success');
+  } catch (err) {
+    setRoleAssignmentStatus(err.message || 'Unable to submit the revocation request.', 'error');
+  }
+}
+
+async function loadRoleAssignmentRequests() {
+  const container = document.getElementById('pendingRoleChanges');
+  if (!container) return;
+  container.textContent = 'Loading role-change requests...';
+  try {
+    const requests = await apiGet('/admin/role-assignments/requests');
+    if (!requests.length) {
+      container.innerHTML = '<p>No pending role-change requests.</p>';
+      return;
+    }
+    const currentUsername = localStorage.getItem('mitUsername');
+    container.innerHTML = `<div class="table-container"><table class="table admin-table"><thead><tr><th>Target</th><th>Change</th><th>Scope</th><th>Reason</th><th>Proposed by</th><th>Review</th></tr></thead><tbody>${requests.map(request => {
+      const ownRequest = request.proposedBy === currentUsername;
+      const controls = ownRequest
+        ? '<span class="muted">Awaiting another administrator</span>'
+        : `<button class="btn-small" data-csp-action="approveRoleAssignmentChange" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([request.id]))}">Approve #${escapeHtml(request.id)}</button><button class="btn-small" data-csp-action="rejectRoleAssignmentChange" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([request.id]))}">Reject #${escapeHtml(request.id)}</button>`;
+      return `<tr><td>${escapeHtml(request.username)} (#${escapeHtml(request.userId)})</td><td>${escapeHtml(request.action)} ${escapeHtml(request.role)}</td><td>${escapeHtml(request.scopeType)}${request.scopeId ? ` #${escapeHtml(request.scopeId)}` : ''}</td><td>${escapeHtml(request.reason)}</td><td>${escapeHtml(request.proposedBy)}</td><td>${controls}</td></tr>`;
+    }).join('')}</tbody></table></div>`;
+  } catch (err) {
+    container.textContent = err.message || 'Unable to load role-change requests.';
+    setRoleAssignmentStatus(err.message || 'Unable to load role-change requests.', 'error');
+  }
+}
+
+async function approveRoleAssignmentChange(changeId) {
+  if (!confirm('Approve this role change? The server will verify that you are not its proposer.')) return;
+  try {
+    await apiFetch(`/admin/role-assignments/requests/${encodeURIComponent(changeId)}/approve`, { method: 'POST' });
+    setRoleAssignmentStatus('Role change approved and recorded in the audit trail.', 'success');
+    await loadRoleAssignmentRequests();
+    if (selectedRoleAssignmentUserId) await openRoleAssignments(selectedRoleAssignmentUserId);
+    setRoleAssignmentStatus('Role change approved and recorded in the audit trail.', 'success');
+  } catch (err) {
+    setRoleAssignmentStatus(err.message || 'Unable to approve the role change.', 'error');
+  }
+}
+
+async function rejectRoleAssignmentChange(changeId) {
+  const reason = prompt('Reason for rejecting this role change:');
+  if (reason === null) return;
+  if (!reason.trim()) {
+    setRoleAssignmentStatus('A reason is required to reject the role change.', 'error');
+    return;
+  }
+  try {
+    await apiFetch(`/admin/role-assignments/requests/${encodeURIComponent(changeId)}/reject`, {
+      method: 'POST',
+      body: JSON.stringify({ reason: reason.trim() }),
+    });
+    setRoleAssignmentStatus('Role change rejected and recorded in the audit trail.', 'success');
+    await loadRoleAssignmentRequests();
+  } catch (err) {
+    setRoleAssignmentStatus(err.message || 'Unable to reject the role change.', 'error');
+  }
+}
+
+function setRoleAssignmentStatus(message, kind) {
+  const element = document.getElementById('roleAssignmentStatus');
+  if (!element) return;
+  element.textContent = message;
+  element.className = kind ? `teacher-status ${kind}` : 'teacher-status';
 }
 
 function editUser(id) { const user = (window._usersCache || []).find(item => item.id === id); if (user) openUserForm(user); }
