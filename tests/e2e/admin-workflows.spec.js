@@ -99,6 +99,66 @@ test('operational role requests use their server-validated scopes and reason', a
   });
 });
 
+test('new operational accounts remain disabled pending email verification and independent role approval', async ({ page }) => {
+  await loginAdmin(page);
+  let provisionRequest;
+  const pendingRequests = [];
+
+  await routeApiWithCsrf(page, async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.pathname === '/api/admin/users' && request.method() === 'GET') {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    } else if (url.pathname === '/api/admin/role-assignments/requests' && request.method() === 'GET') {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(pendingRequests) });
+    } else if (url.pathname === '/api/admin/role-assignments/requests/provision' && request.method() === 'POST') {
+      provisionRequest = request.postDataJSON();
+      pendingRequests.push({
+        id: 41,
+        userId: 25,
+        username: provisionRequest.username,
+        email: provisionRequest.email,
+        emailVerified: false,
+        action: 'PROVISION',
+        role: provisionRequest.role,
+        scopeType: 'DEPARTMENT',
+        scopeId: provisionRequest.departmentId,
+        reason: provisionRequest.reason,
+        status: 'PENDING',
+        proposedBy: 'admin',
+      });
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify(pendingRequests[0]),
+      });
+    } else {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    }
+  });
+
+  await page.locator('.sidebar-nav .nav-item[data-module="users"]').click();
+  await page.locator('#newOperationalUsername').fill('hod-computing');
+  await page.locator('#newOperationalEmail').fill('hod-computing@example.test');
+  await page.locator('#newOperationalRole').selectOption('HOD');
+  await page.locator('#newOperationalDepartmentId').fill('5');
+  await page.locator('#newOperationalReason').fill('Appointed to lead Computing');
+  await page.getByRole('button', { name: 'Create account and request approval' }).click();
+
+  await expect(page.locator('#roleAssignmentStatus')).toContainText('staff member must verify their email');
+  await expect(page.locator('#pendingRoleChanges')).toContainText('Email verification required');
+  const requestRow = page.locator('#pendingRoleChanges tr').filter({ hasText: 'hod-computing' });
+  await expect(requestRow).toContainText('Awaiting another administrator');
+  await expect(requestRow.getByRole('button')).toHaveCount(0);
+  expect(provisionRequest).toEqual({
+    username: 'hod-computing',
+    email: 'hod-computing@example.test',
+    role: 'HOD',
+    departmentId: 5,
+    reason: 'Appointed to lead Computing',
+  });
+});
+
 test('pending role requests expose independent approval and reasoned rejection', async ({ page }) => {
   await loginAdmin(page);
   const requests = [

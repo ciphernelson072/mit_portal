@@ -14,7 +14,7 @@ import java.util.Optional;
 import java.util.List;
 
 public interface UserRoleAssignmentRepository extends JpaRepository<UserRoleAssignment, Long> {
-    @Query("select user from User user where not exists "
+    @Query("select user from User user where user.isActive = true and not exists "
             + "(select assignment.id from UserRoleAssignment assignment "
             + "where assignment.user = user and assignment.active = true)")
     List<User> findUsersWithoutActiveAssignments();
