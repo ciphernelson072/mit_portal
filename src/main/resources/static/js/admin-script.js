@@ -33,7 +33,6 @@ document.addEventListener('DOMContentLoaded', function() {
     configureSystemAdministratorDashboard();
     loadSystemAdministratorDashboard();
     loadUsers();
-    loadRoleAssignmentRequests();
   } else {
     loadDashboard();
     loadAdminAttendance();

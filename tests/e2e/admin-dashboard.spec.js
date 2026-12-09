@@ -32,7 +32,9 @@ test('system administrator dashboard is limited to system modules and data', asy
         backup: { status: 'online' },
         uploadBackup: { status: 'online' },
       };
-    } else if (pathname === '/api/admin/system/email-deliveries' || pathname === '/api/portal/admin/audit') {
+    } else if (pathname === '/api/admin/system/email-deliveries'
+        || pathname === '/api/portal/admin/audit'
+        || pathname === '/api/admin/role-assignments/requests') {
       body = [];
     } else {
       businessApiRequests.push(pathname);

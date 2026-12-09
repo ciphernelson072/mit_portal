@@ -116,6 +116,7 @@ test('System Administrator cannot download business data exports', async ({ page
       },
       '/api/admin/system/email-deliveries': [],
       '/api/portal/admin/audit': [],
+      '/api/admin/role-assignments/requests': [],
     };
     if (Object.prototype.hasOwnProperty.call(systemResponses, url.pathname)) {
       await route.fulfill({
