@@ -3,9 +3,11 @@ package com.sis.service;
 import com.sis.dto.CreateRoleAssignmentChangeRequest;
 import com.sis.dto.ProvisionOperationalAccountRequest;
 import com.sis.dto.RoleAssignmentChangeDto;
+import com.sis.entity.Department;
 import com.sis.entity.Role;
 import com.sis.entity.User;
 import com.sis.entity.UserRoleAssignment;
+import com.sis.repository.DepartmentRepository;
 import com.sis.repository.RoleAssignmentChangeRepository;
 import com.sis.repository.UserRepository;
 import com.sis.repository.UserRoleAssignmentRepository;
@@ -15,6 +17,9 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+import java.util.Map;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -43,6 +48,9 @@ class RoleAssignmentChangeServiceTest {
 
     @MockitoBean
     private PasswordEncoder passwordEncoder;
+
+    @MockitoBean
+    private DepartmentRepository departments;
 
     @Test
     void operationalAccountRemainsDisabledUntilVerifiedAndIndependentlyApproved() {
@@ -81,6 +89,40 @@ class RoleAssignmentChangeServiceTest {
         assertThat(users.findById(request.userId()).orElseThrow().getIsActive()).isTrue();
         assertThat(assignments.findByUserIdAndRoleAndScopeTypeAndScopeIdAndActiveTrue(
                 request.userId(), Role.BURSAR, "GLOBAL", 0L)).isPresent();
+    }
+
+    @Test
+    void operationalAccountProvisioningSupportsAllFiveRolesWithExpectedScopes() {
+        User proposer = createUser("all-roles-provisioner", Role.ADMIN);
+        Department department = new Department();
+        department.setId(5L);
+        department.setActive(true);
+        when(departments.findById(5L)).thenReturn(Optional.of(department));
+        when(passwordEncoder.encode(anyString())).thenReturn("encoded-random-password");
+
+        Map<Role, String> expectedScopes = Map.of(
+                Role.ACADEMIC_REGISTRAR, "GLOBAL",
+                Role.BURSAR, "GLOBAL",
+                Role.HOD, "DEPARTMENT",
+                Role.ADMISSIONS_OFFICER, "ADMISSIONS",
+                Role.EXAMINATION_OFFICER, "GLOBAL");
+
+        for (Map.Entry<Role, String> roleScope : expectedScopes.entrySet()) {
+            Role role = roleScope.getKey();
+            Long departmentId = role == Role.HOD ? 5L : null;
+            String username = "provision-" + role.name().toLowerCase();
+            String email = username + "@example.test";
+
+            RoleAssignmentChangeDto request = service.provisionOperationalAccount(
+                    new ProvisionOperationalAccountRequest(username, email, role, departmentId,
+                            "Appointment for " + role.name()),
+                    proposer.getUsername());
+
+            assertThat(request.role()).isEqualTo(role.name());
+            assertThat(request.scopeType()).isEqualTo(roleScope.getValue());
+            assertThat(request.scopeId()).isEqualTo(role == Role.HOD ? 5L : 0L);
+            assertThat(request.emailVerified()).isFalse();
+        }
     }
 
     @Test

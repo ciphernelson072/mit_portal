@@ -159,6 +159,82 @@ test('new operational accounts remain disabled pending email verification and in
   });
 });
 
+test('operational account provisioning supports all five roles and their required scopes', async ({ page }) => {
+  await loginAdmin(page);
+  const provisionRequests = [];
+  const pendingRequests = [];
+  const roles = [
+    { role: 'ACADEMIC_REGISTRAR', username: 'new-registrar', scope: 'GLOBAL', summary: 'This account uses GLOBAL scope.' },
+    { role: 'BURSAR', username: 'new-bursar', scope: 'GLOBAL', summary: 'This account uses GLOBAL scope.' },
+    { role: 'HOD', username: 'new-hod', departmentId: 5, scope: 'DEPARTMENT', summary: 'HOD accounts are restricted to one active department.' },
+    { role: 'ADMISSIONS_OFFICER', username: 'new-admissions', scope: 'ADMISSIONS', summary: 'Admissions Officer accounts use the fixed ADMISSIONS scope.' },
+    { role: 'EXAMINATION_OFFICER', username: 'new-examinations', scope: 'GLOBAL', summary: 'This account uses GLOBAL scope.' },
+  ];
+
+  await routeApiWithCsrf(page, async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.pathname === '/api/admin/users' && request.method() === 'GET') {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    } else if (url.pathname === '/api/admin/role-assignments/requests' && request.method() === 'GET') {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(pendingRequests) });
+    } else if (url.pathname === '/api/admin/role-assignments/requests/provision' && request.method() === 'POST') {
+      const payload = request.postDataJSON();
+      provisionRequests.push(payload);
+      const role = roles.find(item => item.role === payload.role);
+      const pendingRequest = {
+        id: provisionRequests.length,
+        userId: 25 + provisionRequests.length,
+        username: payload.username,
+        email: payload.email,
+        emailVerified: false,
+        action: 'PROVISION',
+        role: payload.role,
+        scopeType: role.scope,
+        scopeId: role.departmentId || 0,
+        reason: payload.reason,
+        status: 'PENDING',
+        proposedBy: 'admin',
+      };
+      pendingRequests.push(pendingRequest);
+      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(pendingRequest) });
+    } else {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    }
+  });
+
+  await page.locator('.sidebar-nav .nav-item[data-module="users"]').click();
+  for (const [index, role] of roles.entries()) {
+    await page.locator('#newOperationalRole').selectOption(role.role);
+    const departmentField = page.locator('#newOperationalDepartmentField');
+    const departmentId = page.locator('#newOperationalDepartmentId');
+    if (role.role === 'HOD') {
+      await expect(departmentField).toBeVisible();
+      await expect(departmentId).toHaveAttribute('required', '');
+      await departmentId.fill(String(role.departmentId));
+    } else {
+      await expect(departmentField).toBeHidden();
+      await expect(departmentId).toBeDisabled();
+      await expect(departmentId).not.toHaveAttribute('required', '');
+    }
+    await expect(page.locator('#newOperationalScopeSummary')).toHaveText(role.summary);
+    await page.locator('#newOperationalUsername').fill(role.username);
+    await page.locator('#newOperationalEmail').fill(`${role.username}@example.test`);
+    await page.locator('#newOperationalReason').fill(`Appointment for ${role.role}`);
+    await page.getByRole('button', { name: 'Create account and request approval' }).click();
+
+    await expect(page.locator('#roleAssignmentStatus')).toContainText('Account created in disabled state');
+    await expect(page.locator('#pendingRoleChanges')).toContainText(role.username);
+    expect(provisionRequests[index]).toEqual({
+      username: role.username,
+      email: `${role.username}@example.test`,
+      role: role.role,
+      departmentId: role.departmentId || null,
+      reason: `Appointment for ${role.role}`,
+    });
+  }
+});
+
 test('pending role requests expose independent approval and reasoned rejection', async ({ page }) => {
   await loginAdmin(page);
   const requests = [
