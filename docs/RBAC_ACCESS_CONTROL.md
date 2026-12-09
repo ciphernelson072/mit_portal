@@ -107,6 +107,12 @@ The matrix lists the effective operational rights provided by the currently impl
 4. `ADMIN` receives no delegated permission. The role assignment policy rejects any additional active role on a System Administrator account, including `STUDENT`. No role inheritance or legacy grant bypass is allowed.
 5. Break-glass access is **not implemented**. No routine administrator access to business payloads is permitted. If emergency access is approved later, it must be time-bound, reason-coded, independently approved, narrowly scoped, logged with protected audit evidence, and reviewed after use.
 
+## User and role administration workflow
+
+The Admin dashboard's direct account form creates System Administrator accounts only. Student and teacher accounts must be created or changed through their managed student/staff workflows. Operational role grants and revocations are separate audited requests with a reason; the proposing administrator cannot approve their own request. HOD grants require an active department scope, Admissions Officer grants use the fixed `ADMISSIONS` scope, and other operational roles use `GLOBAL`. The server validates each scope and enforces the independent-review rule.
+
+The Admin user list and role-assignment APIs remain restricted to `ADMIN`. A 403 indicates that the current authenticated request did not satisfy that authorization rule; the dashboard directs the operator to reauthenticate and verify the account role rather than weakening the endpoint policy.
+
 ## Recommended New Roles (Pending Approval)
 
 These are recommendations only. They are not existing roles, are not included in the active matrix, and have no permissions assigned or implemented.

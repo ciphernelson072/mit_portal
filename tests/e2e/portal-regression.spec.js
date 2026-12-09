@@ -1943,7 +1943,8 @@ test('System Administrator dashboard never loads admission or grade decision que
     } else if (pathname === '/api/v1/health') {
       await route.fulfill({ status: 200, contentType: 'application/json', body: '{"status":"ok"}' });
     } else if (pathname === '/api/admin/users' || pathname === '/api/admin/system/email-deliveries'
-        || pathname === '/api/portal/admin/audit') {
+        || pathname === '/api/portal/admin/audit'
+        || pathname === '/api/admin/role-assignments/requests') {
       await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
     } else {
       businessRequests.push(pathname);

@@ -916,7 +916,48 @@
 
   <section id="usersModule" class="module">
     <div class="module-header"><h2>User Management</h2><div><button class="btn-secondary" data-csp-action="loadUsers" data-csp-event="click" data-csp-args="%5B%5D">Active Users</button><button class="btn-secondary" data-csp-action="loadDeletedUsers" data-csp-event="click" data-csp-args="%5B%5D">Deleted Users</button><button class="btn-primary" data-csp-action="openUserForm" data-csp-event="click" data-csp-args="%5B%5D">Add User</button></div></div>
+    <p id="userManagementStatus" class="teacher-status" role="status" aria-live="polite"></p>
     <div class="table-container"><table class="table admin-table"><thead><tr><th>ID</th><th>Username</th><th>Role</th><th>Account Email</th><th>Status</th><th>Actions</th></tr></thead><tbody><tr><td colspan="6">Loading users...</td></tr></tbody></table></div>
+    <section class="settings-card" id="roleAssignmentsCard" aria-labelledby="roleAssignmentsHeading">
+      <div class="module-header">
+        <h3 id="roleAssignmentsHeading">Audited role assignments</h3>
+        <button class="btn-secondary" type="button" data-csp-action="loadRoleAssignmentRequests" data-csp-event="click" data-csp-args="%5B%5D">Refresh requests</button>
+      </div>
+      <p>Request operational roles for eligible staff accounts here. Every grant or revocation is audited and must be approved by a different System Administrator. Student and teacher account creation remains in the managed workflows.</p>
+      <p id="roleAssignmentStatus" class="teacher-status" role="status" aria-live="polite"></p>
+      <div id="roleAssignmentWorkspace" hidden>
+        <h4 id="roleAssignmentTargetTitle"></h4>
+        <div id="activeRoleAssignments"></div>
+        <form id="roleGrantForm" class="role-assignment-form" data-csp-action="submitRoleGrant" data-csp-event="submit" data-csp-args="%5B%7B%22%24mitCspArg%22%3A%22event%22%7D%5D" hidden>
+          <h4>Request an operational role</h4>
+          <div class="modal-field">
+            <label for="roleAssignmentRole">Role</label>
+            <select id="roleAssignmentRole" name="role" required>
+              <option value="ACADEMIC_REGISTRAR">Academic Registrar</option>
+              <option value="BURSAR">Bursar / Finance Officer</option>
+              <option value="HOD">Head of Department</option>
+              <option value="ADMISSIONS_OFFICER">Admissions Officer</option>
+              <option value="EXAMINATION_OFFICER">Examination Officer</option>
+            </select>
+          </div>
+          <div class="modal-field" id="roleDepartmentScopeField" hidden>
+            <label for="roleDepartmentScopeId">Active department ID</label>
+            <input id="roleDepartmentScopeId" name="scopeId" type="number" min="1" step="1" inputmode="numeric">
+            <small>Enter the active department ID supplied by the academic office. The server verifies that the department is active.</small>
+          </div>
+          <p id="roleAssignmentScopeSummary">This role uses GLOBAL scope.</p>
+          <div class="modal-field">
+            <label for="roleAssignmentReason">Reason for this request</label>
+            <textarea id="roleAssignmentReason" name="reason" rows="3" maxlength="1000" required></textarea>
+          </div>
+          <div class="modal-actions">
+            <button class="btn-primary" type="submit">Submit role request</button>
+          </div>
+        </form>
+      </div>
+      <h4>Pending role-change requests</h4>
+      <div id="pendingRoleChanges"><p>Loading role-change requests...</p></div>
+    </section>
   </section>
 </main>
 
