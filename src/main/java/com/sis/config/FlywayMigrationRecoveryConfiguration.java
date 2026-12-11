@@ -22,7 +22,10 @@ public class FlywayMigrationRecoveryConfiguration {
     private static final Map<String, String> KNOWN_FAILED_MIGRATIONS = Map.of(
             "57", "configure grade deadlines and deduplicate automation notifications",
             "65", "scoped role assignments",
-            "67", "enforce audit log append only");
+            "67", "enforce audit log append only",
+            "70", "hierarchical identifier schema",
+            "71", "backfill hierarchical identifiers",
+            "72", "enforce identifier uniqueness");
     private static final Map<String, String> KNOWN_CHECKSUM_MISMATCHES = Map.of(
             "55", "track student program semester",
             "56", "queue notification email delivery",
