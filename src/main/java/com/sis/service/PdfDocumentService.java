@@ -36,7 +36,12 @@ public class PdfDocumentService {
 
     public byte[] invoice(String invoiceNumber, String description, Object amount, Object amountPaid,
                           Object balance, Object dueDate, String status) throws IOException {
-        return render("FEE INVOICE", List.of(
+        return invoice(invoiceNumber, description, amount, amountPaid, balance, dueDate, status, null);
+    }
+
+    public byte[] invoice(String invoiceNumber, String description, Object amount, Object amountPaid,
+                          Object balance, Object dueDate, String status, String verificationUrl) throws IOException {
+        List<String> lines = new java.util.ArrayList<>(List.of(
                 "Invoice number: " + invoiceNumber,
                 "Description: " + description,
                 "Amount: UGX " + amount,
@@ -46,11 +51,20 @@ public class PdfDocumentService {
                 "Status: " + status,
                 "Issued: " + LocalDateTime.now().format(DATE_TIME)
         ));
+        if (verificationUrl != null && !verificationUrl.isBlank()) {
+            lines.add("Verify this document: " + verificationUrl);
+        }
+        return render("FEE INVOICE", lines);
     }
 
     public byte[] receipt(String receiptNumber, Object transactionId, Object feeId, Object amount,
                           String status, Object createdAt) throws IOException {
-        return render("PAYMENT RECEIPT", List.of(
+        return receipt(receiptNumber, transactionId, feeId, amount, status, createdAt, null);
+    }
+
+    public byte[] receipt(String receiptNumber, Object transactionId, Object feeId, Object amount,
+                          String status, Object createdAt, String verificationUrl) throws IOException {
+        List<String> lines = new java.util.ArrayList<>(List.of(
                 "Receipt number: " + receiptNumber,
                 "Transaction ID: " + transactionId,
                 "Fee ID: " + feeId,
@@ -58,6 +72,10 @@ public class PdfDocumentService {
                 "Status: " + status,
                 "Payment date: " + createdAt
         ));
+        if (verificationUrl != null && !verificationUrl.isBlank()) {
+            lines.add("Verify this document: " + verificationUrl);
+        }
+        return render("PAYMENT RECEIPT", lines);
     }
 
     public byte[] hallTicket(List<Exam> exams) throws IOException {

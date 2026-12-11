@@ -177,7 +177,7 @@ public class AdminController {
     }
 
     private static SystemAccountDto toSystemAccountDto(UserDto user) {
-        return new SystemAccountDto(user.getId(), user.getUsername(), user.getEmail(),
+        return new SystemAccountDto(user.getId(), user.getUserIdentifier(), user.getUsername(), user.getEmail(),
                 user.isEmailVerified(), user.getRole(), user.isActive());
     }
 

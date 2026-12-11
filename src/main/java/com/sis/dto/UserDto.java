@@ -9,6 +9,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  */
 public class UserDto {
     private Long id;
+    private String userIdentifier;
     private String username;
     private String email;
     private boolean emailVerified;
@@ -41,6 +42,8 @@ public class UserDto {
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
+    public String getUserIdentifier() { return userIdentifier; }
+    public void setUserIdentifier(String userIdentifier) { this.userIdentifier = userIdentifier; }
     public String getUsername() { return username; }
     public void setUsername(String username) { this.username = username; }
     public String getEmail() { return email; }

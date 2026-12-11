@@ -33,7 +33,11 @@ public class CustomUserDetailsService implements UserDetailsService {
     @Override
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
         String normalizedUsername = username == null ? null : username.trim();
-        User user = userRepository.findByUsernameIgnoreCase(normalizedUsername)
+        Optional<User> matchingUser = userRepository.findByUsernameIgnoreCase(normalizedUsername);
+        if (matchingUser.isEmpty() && normalizedUsername != null) {
+            matchingUser = userRepository.findByUserIdentifierIgnoreCase(normalizedUsername);
+        }
+        User user = matchingUser
                 .orElseThrow(() -> new UsernameNotFoundException("User not found: " + username));
 
         return toUserDetails(user, user.getRole(), null);

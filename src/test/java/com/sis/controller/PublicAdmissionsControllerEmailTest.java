@@ -5,6 +5,7 @@ import com.sis.entity.AcademicYear;
 import com.sis.entity.AdmissionApplication;
 import com.sis.entity.AdmissionApplicationStatus;
 import com.sis.entity.Program;
+import com.sis.entity.User;
 import com.sis.repository.AcademicYearRepository;
 import com.sis.repository.ProgramRepository;
 import com.sis.service.AdmissionService;
@@ -12,11 +13,14 @@ import com.sis.service.EmailService;
 import com.sis.service.AdmissionDocumentService;
 import com.sis.service.PublicAdmissionSubmissionService;
 import com.sis.service.TurnstileVerificationService;
+import com.sis.service.AccountActivationService;
+import com.sis.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -31,14 +35,16 @@ class PublicAdmissionsControllerEmailTest {
     private final PublicAdmissionSubmissionService submissions = mock(PublicAdmissionSubmissionService.class);
     private final PublicAdmissionsController controller =
             new PublicAdmissionsController(
-                    admissionService, programs, academicYears, emailService, admissionDocuments, submissions,
-                    new TurnstileVerificationService(false, "", ""));
+                    admissionService, mock(AccountActivationService.class), programs, academicYears,
+                    emailService, admissionDocuments, submissions,
+                    new TurnstileVerificationService(false, "", ""), mock(UserRepository.class));
 
     @Test
     void returnsAnEmptyPublicSiteKeyWhenTurnstileHasNoKey() {
         PublicAdmissionsController misconfiguredController = new PublicAdmissionsController(
-                admissionService, programs, academicYears, emailService, admissionDocuments, submissions,
-                new TurnstileVerificationService(true, null, "server-secret"));
+                admissionService, mock(AccountActivationService.class), programs, academicYears,
+                emailService, admissionDocuments, submissions,
+                new TurnstileVerificationService(true, null, "server-secret"), mock(UserRepository.class));
 
         assertThat(misconfiguredController.securityConfig())
                 .containsEntry("turnstileEnabled", true)
@@ -48,7 +54,8 @@ class PublicAdmissionsControllerEmailTest {
     @Test
     void sendsReceiptAfterApplicationIsSavedAndReportsEmailSuccess() {
         AdmissionApplication application = application();
-        when(admissionService.submit(any(AdmissionApplicationRequest.class))).thenReturn(application);
+        when(admissionService.submit(any(AdmissionApplicationRequest.class), nullable(User.class)))
+                .thenReturn(application);
         when(emailService.isDeliveryConfigured()).thenReturn(true);
 
         var response = controller.submit(request());
@@ -62,7 +69,8 @@ class PublicAdmissionsControllerEmailTest {
 
     @Test
     void keepsApplicationSuccessfulWhenEmailDeliveryFails() {
-        when(admissionService.submit(any(AdmissionApplicationRequest.class))).thenReturn(application());
+        when(admissionService.submit(any(AdmissionApplicationRequest.class), nullable(User.class)))
+                .thenReturn(application());
         when(emailService.isDeliveryConfigured()).thenReturn(true);
         org.mockito.Mockito.doThrow(new IllegalStateException("provider unavailable"))
                 .when(emailService).sendApplicationReceivedEmail(any(), any(), any(), any(), any());
@@ -76,7 +84,8 @@ class PublicAdmissionsControllerEmailTest {
 
     @Test
     void confirmsApplicationWasSavedWhenEmailIsNotConfigured() {
-        when(admissionService.submit(any(AdmissionApplicationRequest.class))).thenReturn(application());
+        when(admissionService.submit(any(AdmissionApplicationRequest.class), nullable(User.class)))
+                .thenReturn(application());
         when(emailService.isDeliveryConfigured()).thenReturn(false);
 
         var response = controller.submit(request());

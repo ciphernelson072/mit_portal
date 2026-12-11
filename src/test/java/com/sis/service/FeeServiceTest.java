@@ -33,7 +33,8 @@ class FeeServiceTest {
         PaymentRefundRepository refunds = mock(PaymentRefundRepository.class);
         FeeWaiverRepository waivers = mock(FeeWaiverRepository.class);
         PaymentTransactionRepository transactions = mock(PaymentTransactionRepository.class);
-        FeeService service = new FeeService(fees, transactions, allocations, refunds, waivers);
+        FeeService service = new FeeService(fees, transactions, allocations, refunds, waivers,
+                mock(DocumentIssuanceService.class));
 
         Student student = new Student();
         student.setId(12L);
@@ -67,17 +68,25 @@ class FeeServiceTest {
         PaymentRefundRepository refunds = mock(PaymentRefundRepository.class);
         FeeWaiverRepository waivers = mock(FeeWaiverRepository.class);
         PaymentTransactionRepository transactions = mock(PaymentTransactionRepository.class);
-        FeeService service = new FeeService(fees, transactions, allocations, refunds, waivers);
+        DocumentIssuanceService issuances = mock(DocumentIssuanceService.class);
+        String invoiceNumber = "INV-" + java.time.LocalDate.now().getYear() + "-000001";
+        when(issuances.nextDocumentNumber("INV", java.time.LocalDate.now().getYear()))
+                .thenReturn(invoiceNumber);
+        when(issuances.issueReserved("INV", "FEE", null, invoiceNumber))
+                .thenReturn(new com.sis.entity.DocumentIssuance(
+                        "INV", invoiceNumber, "FEE", null, "verification-token"));
+        FeeService service = new FeeService(fees, transactions, allocations, refunds, waivers, issuances);
         Student student = new Student();
         student.setId(12L);
 
-        when(fees.save(org.mockito.ArgumentMatchers.any(Fee.class)))
+        when(fees.saveAndFlush(org.mockito.ArgumentMatchers.any(Fee.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         service.createFee(student, "Tuition", new BigDecimal("100.00"), null);
 
         org.mockito.ArgumentCaptor<Fee> savedFee = org.mockito.ArgumentCaptor.forClass(Fee.class);
-        verify(fees).save(savedFee.capture());
+        verify(fees).saveAndFlush(savedFee.capture());
         assertEquals(FeeStatus.DRAFT, savedFee.getValue().getStatus());
+        assertEquals(invoiceNumber, savedFee.getValue().getInvoiceNumber());
     }
 
     @Test
@@ -87,7 +96,8 @@ class FeeServiceTest {
         PaymentRefundRepository refunds = mock(PaymentRefundRepository.class);
         FeeWaiverRepository waivers = mock(FeeWaiverRepository.class);
         PaymentTransactionRepository transactions = mock(PaymentTransactionRepository.class);
-        FeeService service = new FeeService(fees, transactions, allocations, refunds, waivers);
+        FeeService service = new FeeService(fees, transactions, allocations, refunds, waivers,
+                mock(DocumentIssuanceService.class));
         Fee fee = new Fee(new Student(), "Tuition", new BigDecimal("100.00"), null);
         fee.setId(9L);
         when(fees.findByIdForUpdate(9L)).thenReturn(java.util.Optional.of(fee));

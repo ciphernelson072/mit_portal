@@ -56,7 +56,8 @@ class AdminServiceAccountWorkflowTest {
             mock(AcademicRecordsService.class),
             mock(com.sis.repository.CurriculumCourseRepository.class),
             events,
-            verificationTokens);
+            verificationTokens,
+            mock(HumanIdentifierService.class));
 
     @Test
     void managedRolesCannotBeCreatedThroughStandaloneAdminAccountCreation() {

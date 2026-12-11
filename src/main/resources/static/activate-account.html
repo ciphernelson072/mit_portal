@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Activate account | MIT Portal</title>
+  <link rel="stylesheet" href="css/identifier-portal.css">
+</head>
+<body>
+  <main class="identifier-card">
+    <h1>Activate your account</h1>
+    <p>Choose a password to finish activating your applicant account.</p>
+    <form id="activationForm">
+      <label for="password">New password</label>
+      <input id="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+      <label for="confirmPassword">Confirm password</label>
+      <input id="confirmPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+      <button type="submit">Activate account</button>
+    </form>
+    <p id="activationStatus" role="status" aria-live="polite"></p>
+    <a href="index.html">Return to sign in</a>
+  </main>
+  <script src="js/auth.js"></script>
+  <script src="js/account-activation.js"></script>
+</body>
+</html>

@@ -110,7 +110,12 @@ public class AdmissionController {
         String changedBy = SecurityContextHolder.getContext().getAuthentication().getName();
         AdmissionEnrollmentCredentialsResponse result =
                 admissionService.createStudentAndEnroll(id, request, changedBy);
-        if (!emailService.isDeliveryConfigured()) {
+        if (result.isExistingApplicantAccount()) {
+            emailService.sendApplicantEnrollmentConfirmation(
+                    request.getEmail(), request.getFullName(), result.getUserIdentifier());
+            result.recordEmailDelivery(true,
+                    "Your existing applicant account is now a student account. Sign in with your existing password.");
+        } else if (!emailService.isDeliveryConfigured()) {
             result.recordEmailDelivery(false, "Email is not configured; share the temporary password privately.");
         } else {
             try {

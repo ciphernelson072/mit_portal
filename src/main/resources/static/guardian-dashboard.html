@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Guardian portal | MIT Portal</title>
+  <link rel="stylesheet" href="css/identifier-portal.css">
+</head>
+<body>
+  <main class="identifier-card">
+    <header class="portal-header">
+      <div><h1>Guardian portal</h1><p id="guardianIdentifier">Loading account…</p></div>
+      <button id="logoutButton" type="button" class="secondary">Sign out</button>
+    </header>
+    <p>Student relationships must be provisioned or approved by an administrator or registrar.</p>
+    <h2>Linked students</h2>
+    <p id="guardianStatus" role="status" aria-live="polite">Loading relationship status…</p>
+    <div id="relationships"></div>
+    <p class="notice">Academic and financial records are not available through this guardian account.</p>
+  </main>
+  <script src="js/auth.js"></script>
+  <script src="js/guardian-dashboard.js"></script>
+</body>
+</html>

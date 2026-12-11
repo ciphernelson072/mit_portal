@@ -12,6 +12,7 @@ public class FeeDto {
     private boolean paid;
     private LocalDate dueDate;
     private LocalDate paidDate;
+    private String invoiceNumber;
 
     public FeeDto() {
     }
@@ -57,6 +58,8 @@ public class FeeDto {
         this.amountPaid = amountPaid;
         this.balance = balance;
     }
+    public String getInvoiceNumber() { return invoiceNumber; }
+    public void setInvoiceNumber(String invoiceNumber) { this.invoiceNumber = invoiceNumber; }
 
     public boolean isPaid() {
         return paid;

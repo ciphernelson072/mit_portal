@@ -95,6 +95,7 @@ class InitialAdminBootstrapTest {
                                             String email,
                                             String password) {
         return new InitialAdminBootstrap(userRepository, passwordEncoder, jdbcTemplate,
-                mock(org.springframework.context.ApplicationEventPublisher.class), username, email, password);
+                mock(org.springframework.context.ApplicationEventPublisher.class),
+                mock(com.sis.service.HumanIdentifierService.class), username, email, password);
     }
 }

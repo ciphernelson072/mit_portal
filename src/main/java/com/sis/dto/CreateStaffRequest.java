@@ -6,7 +6,7 @@ import java.time.LocalDate;
 
 public class CreateStaffRequest {
     @NotNull private Long userId;
-    @NotBlank private String employeeNumber;
+    private String employeeNumber;
     @NotBlank private String fullName;
     @NotBlank private String title;
     private Long departmentId;

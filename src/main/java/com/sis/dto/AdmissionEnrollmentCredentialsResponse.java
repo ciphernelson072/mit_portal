@@ -7,7 +7,9 @@ public class AdmissionEnrollmentCredentialsResponse {
     private final Long academicYearId;
     private final String status;
     private final String username;
+    private String userIdentifier;
     private String temporaryPassword;
+    private boolean existingApplicantAccount;
     private boolean emailSent;
     private String emailDeliveryMessage;
     private AutomaticCourseAssignmentSummary automaticAssignments;
@@ -45,6 +47,13 @@ public class AdmissionEnrollmentCredentialsResponse {
 
     public String getUsername() {
         return username;
+    }
+
+    public String getUserIdentifier() { return userIdentifier; }
+    public void setUserIdentifier(String userIdentifier) { this.userIdentifier = userIdentifier; }
+    public boolean isExistingApplicantAccount() { return existingApplicantAccount; }
+    public void setExistingApplicantAccount(boolean existingApplicantAccount) {
+        this.existingApplicantAccount = existingApplicantAccount;
     }
 
     public String getTemporaryPassword() {

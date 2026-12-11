@@ -3,6 +3,7 @@ package com.sis.dto;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.NotNull;
 import java.util.List;
 
 public class CreateStudentRequest {
@@ -26,6 +27,12 @@ public class CreateStudentRequest {
     private String phone;
 
     private String className;
+
+    @NotNull(message = "Programme is required")
+    private Long programId;
+
+    @NotNull(message = "Academic year is required")
+    private Long academicYearId;
 
     private List<Long> courseIds;
 
@@ -68,6 +75,11 @@ public class CreateStudentRequest {
     public void setClassName(String className) {
         this.className = className;
     }
+
+    public Long getProgramId() { return programId; }
+    public void setProgramId(Long programId) { this.programId = programId; }
+    public Long getAcademicYearId() { return academicYearId; }
+    public void setAcademicYearId(Long academicYearId) { this.academicYearId = academicYearId; }
 
     public List<Long> getCourseIds() {
         return courseIds;

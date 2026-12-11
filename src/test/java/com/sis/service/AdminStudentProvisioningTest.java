@@ -51,6 +51,7 @@ class AdminStudentProvisioningTest {
     private final StudentStatusHistoryRepository statusHistory = mock(StudentStatusHistoryRepository.class);
     private final ProgramRepository programs = mock(ProgramRepository.class);
     private final AcademicYearRepository academicYears = mock(AcademicYearRepository.class);
+    private final HumanIdentifierService identifiers = mock(HumanIdentifierService.class);
     private final AcademicRecordsService academicRecords = mock(AcademicRecordsService.class);
     private final PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
     private final RefreshTokenService refreshTokens = mock(RefreshTokenService.class);
@@ -59,7 +60,7 @@ class AdminStudentProvisioningTest {
             studentPrograms, statusHistory, programs, academicYears, academicRecords,
             mock(com.sis.repository.CurriculumCourseRepository.class),
             mock(org.springframework.context.ApplicationEventPublisher.class),
-            mock(com.sis.repository.EmailVerificationTokenRepository.class));
+            mock(com.sis.repository.EmailVerificationTokenRepository.class), identifiers);
 
     @Test
     void newAdminProvisionedStudentRequiresPasswordChange() {
@@ -69,6 +70,18 @@ class AdminStudentProvisioningTest {
         request.setFullName("New Student");
         request.setEmail("new.student@example.test");
         request.setClassName("Bachelor of Science");
+        request.setProgramId(4L);
+        request.setAcademicYearId(2L);
+        Program program = new Program();
+        program.setId(4L);
+        program.setCode("BCS");
+        program.setName("Bachelor of Computer Science");
+        program.setActive(true);
+        AcademicYear academicYear = new AcademicYear();
+        academicYear.setId(2L);
+        academicYear.setActive(true);
+        when(programs.findById(4L)).thenReturn(Optional.of(program));
+        when(academicYears.findById(2L)).thenReturn(Optional.of(academicYear));
         when(users.findByUsernameIgnoreCase(request.getUsername())).thenReturn(Optional.empty());
         when(users.findByEmail(request.getEmail())).thenReturn(Optional.empty());
         when(passwordEncoder.encode(request.getPassword())).thenReturn("encoded-password");

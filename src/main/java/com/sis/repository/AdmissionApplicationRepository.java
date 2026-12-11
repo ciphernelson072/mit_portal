@@ -18,7 +18,11 @@ public interface AdmissionApplicationRepository extends JpaRepository<AdmissionA
     @EntityGraph(attributePaths = {"program", "academicYear"})
     @Query("select application from AdmissionApplication application "
             + "where application.applicationNumber = :applicationNumber "
-            + "and application.normalizedEmail = lower(trim(:email))")
+            + "and application.normalizedEmail = lower(trim(:email)) "
+            + "or exists (select alias.id from IdentifierAlias alias "
+            + "where alias.entityType = 'APPLICATION' and alias.entityId = application.id "
+            + "and lower(alias.aliasValue) = lower(trim(:applicationNumber)) "
+            + "and application.normalizedEmail = lower(trim(:email)))")
     Optional<AdmissionApplication> findByApplicationNumberAndEmail(
             @Param("applicationNumber") String applicationNumber, @Param("email") String email);
 
@@ -45,4 +49,7 @@ public interface AdmissionApplicationRepository extends JpaRepository<AdmissionA
     List<Long> findEnrolledApplicationIds();
 
     boolean existsByNormalizedEmailAndAcademicYearId(String normalizedEmail, Long academicYearId);
+
+    @EntityGraph(attributePaths = {"program", "academicYear"})
+    List<AdmissionApplication> findByApplicantUserIdOrderBySubmittedAtDesc(Long applicantUserId);
 }

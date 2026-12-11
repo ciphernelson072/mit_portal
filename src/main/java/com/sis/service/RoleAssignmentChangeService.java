@@ -38,12 +38,16 @@ public class RoleAssignmentChangeService {
     private final EmailVerificationTokenRepository emailVerificationTokens;
     private final PasswordEncoder passwordEncoder;
     private final ApplicationEventPublisher eventPublisher;
+    private final HumanIdentifierService humanIdentifiers;
+    private final RoleAssignmentIdentifierService assignmentIdentifiers;
 
     public RoleAssignmentChangeService(UserRepository users, UserRoleAssignmentRepository assignments,
                                        RoleAssignmentChangeRepository changes, DepartmentRepository departments,
                                        AuditLogRepository auditLogs, RefreshTokenService refreshTokens,
                                        EmailVerificationTokenRepository emailVerificationTokens,
-                                       PasswordEncoder passwordEncoder, ApplicationEventPublisher eventPublisher) {
+                                       PasswordEncoder passwordEncoder, ApplicationEventPublisher eventPublisher,
+                                       HumanIdentifierService humanIdentifiers,
+                                       RoleAssignmentIdentifierService assignmentIdentifiers) {
         this.users = users;
         this.assignments = assignments;
         this.changes = changes;
@@ -53,6 +57,8 @@ public class RoleAssignmentChangeService {
         this.emailVerificationTokens = emailVerificationTokens;
         this.passwordEncoder = passwordEncoder;
         this.eventPublisher = eventPublisher;
+        this.humanIdentifiers = humanIdentifiers;
+        this.assignmentIdentifiers = assignmentIdentifiers;
     }
 
     public RoleAssignmentChangeDto proposeGrant(CreateRoleAssignmentChangeRequest request, String actorUsername) {
@@ -113,6 +119,7 @@ public class RoleAssignmentChangeService {
         validateScope(request.role(), scopeType, scopeId);
 
         User target = new User(username, passwordEncoder.encode(randomInitialPassword()), request.role());
+        target.setUserIdentifier(humanIdentifiers.nextUserIdentifier(humanIdentifiers.currentYear()));
         target.setEmail(email);
         target.setEmailVerified(false);
         target.setIsActive(false);
@@ -194,8 +201,10 @@ public class RoleAssignmentChangeService {
                     target.getId(), change.getRole(), change.getScopeType(), change.getScopeId()).isPresent()) {
                 throw new IllegalStateException("The user already has this active role assignment");
             }
-            assignments.save(new UserRoleAssignment(target, change.getRole(),
-                    change.getScopeType(), change.getScopeId(), actor));
+            UserRoleAssignment assignment = new UserRoleAssignment(target, change.getRole(),
+                    change.getScopeType(), change.getScopeId(), actor);
+            assignmentIdentifiers.assign(assignment);
+            assignments.save(assignment);
             if (provisioning) {
                 target.setIsActive(true);
                 users.save(target);

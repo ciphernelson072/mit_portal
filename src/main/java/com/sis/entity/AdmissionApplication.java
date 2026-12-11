@@ -38,6 +38,10 @@ public class AdmissionApplication {
     @JoinColumn(name = "academic_year_id", nullable = false)
     private AcademicYear academicYear;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "applicant_user_id")
+    private User applicantUser;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private AdmissionApplicationStatus status = AdmissionApplicationStatus.SUBMITTED;
@@ -67,6 +71,8 @@ public class AdmissionApplication {
     public void setProgram(Program program) { this.program = program; }
     public AcademicYear getAcademicYear() { return academicYear; }
     public void setAcademicYear(AcademicYear academicYear) { this.academicYear = academicYear; }
+    public User getApplicantUser() { return applicantUser; }
+    public void setApplicantUser(User applicantUser) { this.applicantUser = applicantUser; }
     public AdmissionApplicationStatus getStatus() { return status; }
     public void setStatus(AdmissionApplicationStatus status) { this.status = status; }
     public String getReviewerNotes() { return reviewerNotes; }

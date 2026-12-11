@@ -198,7 +198,7 @@ test('unified portal sign-in routes according to the server-returned role', asyn
     await page.goto('/portal-login.html');
     await expect(page.getByRole('heading', { name: 'Sign in to your portal' })).toBeVisible();
     await expect(page.locator('#role')).toHaveCount(0);
-    await page.getByLabel('Username or email').fill(account.username);
+    await page.getByLabel('Username or account ID').fill(account.username);
     await page.locator('#password').fill('test-password');
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page).toHaveURL(new RegExp(`${account.destination.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
@@ -231,7 +231,7 @@ test('unified portal sign-in preserves MFA challenge and routes after verificati
     body: '<!doctype html><title>Admin</title><p>Admin portal</p>',
   }));
   await page.goto('/portal-login.html');
-  await page.getByLabel('Username or email').fill('admin1');
+  await page.getByLabel('Username or account ID').fill('admin1');
   await page.locator('#password').fill('test-password');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByLabel('Authenticator or recovery code')).toBeVisible();
@@ -259,7 +259,7 @@ test('unified portal sign-in routes required MFA enrollment from the server role
     body: '<!doctype html><title>Account security</title><p>Set up MFA</p>',
   }));
   await page.goto('/portal-login.html');
-  await page.getByLabel('Username or email').fill('teacher1');
+  await page.getByLabel('Username or account ID').fill('teacher1');
   await page.locator('#password').fill('test-password');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/account-security\.html$/);
@@ -282,7 +282,7 @@ test('unified portal sign-in forces a required password change before the role d
     body: '<!doctype html><title>Change password</title><p>Change your password</p>',
   }));
   await page.goto('/portal-login.html');
-  await page.getByLabel('Username or email').fill('student1');
+  await page.getByLabel('Username or account ID').fill('student1');
   await page.locator('#password').fill('temporary-password');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/force-password-change\.html$/);

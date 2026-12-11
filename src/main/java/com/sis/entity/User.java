@@ -26,6 +26,12 @@ public class User {
     @Column(nullable = false, unique = true)
     private String username;
 
+    @Column(name = "user_identifier", unique = true, length = 40)
+    private String userIdentifier;
+
+    @Column(name = "identifier_issued_at", nullable = false)
+    private java.time.LocalDateTime identifierIssuedAt = java.time.LocalDateTime.now();
+
     @Column(name = "username_normalized", nullable = false, length = 255)
     private String usernameNormalized;
 
@@ -80,6 +86,22 @@ public class User {
 
     public Long getId() {
         return id;
+    }
+
+    public String getUserIdentifier() {
+        return userIdentifier;
+    }
+
+    public void setUserIdentifier(String userIdentifier) {
+        this.userIdentifier = userIdentifier;
+    }
+
+    public java.time.LocalDateTime getIdentifierIssuedAt() {
+        return identifierIssuedAt;
+    }
+
+    public void setIdentifierIssuedAt(java.time.LocalDateTime identifierIssuedAt) {
+        this.identifierIssuedAt = identifierIssuedAt;
     }
 
     public void setId(Long id) {

@@ -25,6 +25,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import com.sis.repository.UserRepository;
 import com.sis.entity.User;
 import com.sis.entity.Role;
+import com.sis.service.HumanIdentifierService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -57,6 +58,9 @@ class MySqlSchemaIntegrationTest {
 
         @Autowired
         private UserRepository users;
+
+        @Autowired
+        private HumanIdentifierService humanIdentifiers;
 
     @DynamicPropertySource
     static void databaseProperties(DynamicPropertyRegistry registry) {
@@ -204,6 +208,7 @@ class MySqlSchemaIntegrationTest {
                 "mysql-lock-user-" + System.nanoTime(),
                 "encoded-password",
                 Role.STUDENT);
+        user.setUserIdentifier(humanIdentifiers.nextUserIdentifier(humanIdentifiers.currentYear()));
         user.setEmail("mysql-lock-" + System.nanoTime() + "@example.test");
         user = users.saveAndFlush(user);
 

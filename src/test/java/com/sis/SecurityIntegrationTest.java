@@ -1921,7 +1921,7 @@ class SecurityIntegrationTest {
         assertEquals(1, page.path("totalElements").asInt());
         JsonNode student = page.path("content").get(0);
         assertEquals("Alice Johnson", student.path("fullName").asText());
-        assertEquals("MIT/2024/00001", student.path("registrationNumber").asText());
+        assertEquals("MIT/24/DEMO/0001", student.path("registrationNumber").asText());
         assertTrue(student.path("active").asBoolean());
     }
 

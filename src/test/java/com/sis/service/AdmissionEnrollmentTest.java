@@ -50,13 +50,15 @@ class AdmissionEnrollmentTest {
             mock(AutomaticCourseAssignmentService.class);
     private final AdmissionService service = new AdmissionService(
             applications, programs, academicYears, students, studentPrograms, statusHistory,
-            adminService, automaticCourseAssignments, auditLogs, users);
+            adminService, automaticCourseAssignments, auditLogs, users,
+            mock(HumanIdentifierService.class), mock(UserRoleAssignmentService.class),
+            mock(org.springframework.security.crypto.password.PasswordEncoder.class));
 
     @Test
     void onlyEnrollsAnActiveStudentWhoseEmailMatchesTheAcceptedApplication() {
         AdmissionApplication application = acceptedApplication();
         Student student = student("different@example.com");
-        when(applications.findByIdWithProgramAndAcademicYear(8L)).thenReturn(Optional.of(application));
+        when(applications.findByIdForDecisionWithProgramAndAcademicYear(8L)).thenReturn(Optional.of(application));
         when(programs.existsActiveInDirectory(5L)).thenReturn(true);
         when(students.findById(19L)).thenReturn(Optional.of(student));
         EnrollAdmissionRequest request = new EnrollAdmissionRequest();
@@ -79,7 +81,7 @@ class AdmissionEnrollmentTest {
         existing.setStudent(student);
         existing.setProgram(application.getProgram());
         existing.setAcademicYear(application.getAcademicYear());
-        when(applications.findByIdWithProgramAndAcademicYear(8L)).thenReturn(Optional.of(application));
+        when(applications.findByIdForDecisionWithProgramAndAcademicYear(8L)).thenReturn(Optional.of(application));
         when(programs.existsActiveInDirectory(5L)).thenReturn(true);
         when(students.findById(19L)).thenReturn(Optional.of(student));
         when(studentPrograms.findByStudentIdAndProgramIdAndAcademicYearId(19L, 5L, 2L))
@@ -126,7 +128,7 @@ class AdmissionEnrollmentTest {
         created.setId(19L);
         created.setUsername("applicant");
 
-        when(applications.findByIdWithProgramAndAcademicYear(8L)).thenReturn(Optional.of(application));
+        when(applications.findByIdForDecisionWithProgramAndAcademicYear(8L)).thenReturn(Optional.of(application));
         when(programs.existsActiveInDirectory(5L)).thenReturn(true);
         when(adminService.admitStudent(any(CreateStudentRequest.class))).thenReturn(created);
         when(students.findById(19L)).thenReturn(Optional.of(student));
@@ -164,7 +166,7 @@ class AdmissionEnrollmentTest {
 
     @Test
     void doesNotCreateAnAccountWhenTheSubmittedEmailDoesNotMatchTheApplicant() {
-        when(applications.findByIdWithProgramAndAcademicYear(8L)).thenReturn(Optional.of(acceptedApplication()));
+        when(applications.findByIdForDecisionWithProgramAndAcademicYear(8L)).thenReturn(Optional.of(acceptedApplication()));
         when(programs.existsActiveInDirectory(5L)).thenReturn(true);
         CreateAdmittedStudentRequest request = new CreateAdmittedStudentRequest();
         request.setEmail("someone-else@example.com");
@@ -178,7 +180,7 @@ class AdmissionEnrollmentTest {
 
     @Test
     void doesNotCreateAnAccountWhenAcceptedProgrammeDirectoryIsInactive() {
-        when(applications.findByIdWithProgramAndAcademicYear(8L))
+        when(applications.findByIdForDecisionWithProgramAndAcademicYear(8L))
                 .thenReturn(Optional.of(acceptedApplication()));
         when(programs.existsActiveInDirectory(5L)).thenReturn(false);
         CreateAdmittedStudentRequest request = new CreateAdmittedStudentRequest();
@@ -203,7 +205,7 @@ class AdmissionEnrollmentTest {
         AdminStudentDto created = new AdminStudentDto();
         created.setId(19L);
 
-        when(applications.findByIdWithProgramAndAcademicYear(8L)).thenReturn(Optional.of(application));
+        when(applications.findByIdForDecisionWithProgramAndAcademicYear(8L)).thenReturn(Optional.of(application));
         when(programs.existsActiveInDirectory(5L)).thenReturn(true);
         when(adminService.admitStudent(any(CreateStudentRequest.class))).thenReturn(created);
         when(students.findById(19L)).thenReturn(Optional.of(student));
