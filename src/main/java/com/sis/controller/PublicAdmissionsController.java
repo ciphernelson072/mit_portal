@@ -6,8 +6,11 @@ import com.sis.dto.AdmissionDocumentRequirementDto;
 import com.sis.entity.AdmissionApplication;
 import com.sis.repository.AcademicYearRepository;
 import com.sis.repository.ProgramRepository;
+import com.sis.repository.UserRepository;
 import com.sis.service.AdmissionDocumentService;
 import com.sis.service.AdmissionService;
+import com.sis.service.AccountActivationService;
+import com.sis.service.AccountActivationService;
 import com.sis.service.EmailService;
 import com.sis.service.PublicAdmissionSubmissionService;
 import com.sis.service.TurnstileVerificationService;
@@ -16,6 +19,8 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
+import org.springframework.security.core.context.SecurityContextHolder;
+import com.sis.entity.User;
 
 import jakarta.validation.Valid;
 import java.util.LinkedHashMap;
@@ -29,25 +34,32 @@ public class PublicAdmissionsController {
     private static final Logger logger = Logger.getLogger(PublicAdmissionsController.class.getName());
 
     private final AdmissionService admissionService;
+    private final AccountActivationService accountActivation;
     private final ProgramRepository programRepository;
     private final AcademicYearRepository academicYearRepository;
     private final EmailService emailService;
     private final AdmissionDocumentService admissionDocuments;
     private final PublicAdmissionSubmissionService submissions;
     private final TurnstileVerificationService turnstile;
+    private final UserRepository userRepository;
 
-    public PublicAdmissionsController(AdmissionService admissionService, ProgramRepository programRepository,
+    public PublicAdmissionsController(AdmissionService admissionService,
+                                      AccountActivationService accountActivation,
+                                      ProgramRepository programRepository,
                                       AcademicYearRepository academicYearRepository, EmailService emailService,
                                       AdmissionDocumentService admissionDocuments,
                                       PublicAdmissionSubmissionService submissions,
-                                      TurnstileVerificationService turnstile) {
+                                      TurnstileVerificationService turnstile,
+                                      UserRepository userRepository) {
         this.admissionService = admissionService;
+        this.accountActivation = accountActivation;
         this.programRepository = programRepository;
         this.academicYearRepository = academicYearRepository;
         this.emailService = emailService;
         this.admissionDocuments = admissionDocuments;
         this.submissions = submissions;
         this.turnstile = turnstile;
+        this.userRepository = userRepository;
     }
 
     @GetMapping("/security-config")
@@ -96,7 +108,7 @@ public class PublicAdmissionsController {
             throw new IllegalStateException(
                     "Upload the required admission documents using the application form.");
         }
-        AdmissionApplication application = admissionService.submit(request);
+        AdmissionApplication application = admissionService.submit(request, authenticatedUser());
         return applicationResponse(application);
     }
 
@@ -105,14 +117,35 @@ public class PublicAdmissionsController {
             @Valid @ModelAttribute AdmissionApplicationRequest request,
             MultipartHttpServletRequest multipartRequest) {
         turnstile.verify(request.getTurnstileToken(), "admission_submit");
-        AdmissionApplication application = submissions.submit(request, multipartRequest.getFileMap());
+        AdmissionApplication application = submissions.submit(
+                request, multipartRequest.getFileMap(), authenticatedUser());
         return applicationResponse(application);
+    }
+
+    private User authenticatedUser() {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated()
+                || "anonymousUser".equals(authentication.getPrincipal())) {
+            return null;
+        }
+        return userRepository.findByUsernameIgnoreCase(authentication.getName())
+                .orElseThrow(() -> new IllegalStateException("Authenticated account could not be resolved"));
     }
 
     private ResponseEntity<Map<String, Object>> applicationResponse(AdmissionApplication application) {
         boolean emailSent = false;
         String emailMessage;
-        if (!emailService.isDeliveryConfigured()) {
+        if (application.getApplicantUser() != null
+                && !application.getApplicantUser().isEmailVerified()) {
+            try {
+                accountActivation.sendActivation(application.getApplicantUser(), "applicant");
+                emailSent = true;
+                emailMessage = "A one-time account activation link has been sent to your email.";
+            } catch (IllegalStateException ex) {
+                logger.warning("Applicant account activation email could not be delivered.");
+                emailMessage = "Your application was saved, but the account activation email could not be sent. Contact Admissions.";
+            }
+        } else if (!emailService.isDeliveryConfigured()) {
             emailMessage = "Application saved. Email confirmation could not be sent because email delivery is not configured.";
         } else {
             try {
@@ -131,6 +164,10 @@ public class PublicAdmissionsController {
         }
         return ResponseEntity.status(HttpStatus.CREATED).body(Map.of(
                 "applicationNumber", application.getApplicationNumber(),
+                "userIdentifier", application.getApplicantUser() == null
+                        ? "" : application.getApplicantUser().getUserIdentifier(),
+                "accountActivationRequired", application.getApplicantUser() != null
+                        && !application.getApplicantUser().isEmailVerified(),
                 "status", application.getStatus(),
                 "message", "Application submitted successfully",
                 "emailSent", emailSent,

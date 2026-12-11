@@ -63,6 +63,9 @@ class PaymentAttemptConcurrencyTest {
     @MockitoBean
     private NotificationRecipientService notificationRecipients;
 
+    @MockitoBean
+    private DocumentIssuanceService documentIssuances;
+
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void concurrentPaymentAttemptsCannotReserveMoreThanFeeAmount() throws Exception {

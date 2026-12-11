@@ -28,7 +28,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @DataJpaTest(properties = "sis.sample-data.enabled=false")
-@Import(RoleAssignmentChangeService.class)
+@Import({RoleAssignmentChangeService.class, HumanIdentifierService.class,
+        RoleAssignmentIdentifierService.class})
 class RoleAssignmentChangeServiceTest {
 
     @Autowired

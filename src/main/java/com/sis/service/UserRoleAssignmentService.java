@@ -8,15 +8,19 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.time.LocalDateTime;
 
 @Service
 @Transactional
 public class UserRoleAssignmentService {
 
     private final UserRoleAssignmentRepository assignments;
+    private final RoleAssignmentIdentifierService assignmentIdentifiers;
 
-    public UserRoleAssignmentService(UserRoleAssignmentRepository assignments) {
+    public UserRoleAssignmentService(UserRoleAssignmentRepository assignments,
+                                     RoleAssignmentIdentifierService assignmentIdentifiers) {
         this.assignments = assignments;
+        this.assignmentIdentifiers = assignmentIdentifiers;
     }
 
     @Transactional(readOnly = true)
@@ -39,7 +43,10 @@ public class UserRoleAssignmentService {
         }
         List<UserRoleAssignment> active = activeAssignments(user.getId());
         if (active.isEmpty()) {
-            return assignments.save(new UserRoleAssignment(user, user.getRole(), "GLOBAL", 0L, null));
+            UserRoleAssignment assignment = new UserRoleAssignment(
+                    user, user.getRole(), "GLOBAL", 0L, null);
+            assignmentIdentifiers.assign(assignment);
+            return assignments.save(assignment);
         }
         return active.stream()
                 .filter(assignment -> assignment.getRole() == user.getRole()
@@ -47,5 +54,25 @@ public class UserRoleAssignmentService {
                         && Long.valueOf(0L).equals(assignment.getScopeId()))
                 .findFirst()
                 .orElse(active.get(0));
+    }
+
+    public void promoteApplicantToStudent(User user) {
+        if (user == null || user.getId() == null || user.getRole() != Role.APPLICANT) {
+            throw new IllegalArgumentException("Only a persisted applicant account can be enrolled as a student");
+        }
+        List<UserRoleAssignment> active = activeAssignments(user.getId());
+        for (UserRoleAssignment assignment : active) {
+            if (assignment.getRole() == Role.APPLICANT) {
+                assignment.revoke(LocalDateTime.now());
+                assignments.save(assignment);
+            }
+        }
+        UserRoleAssignment studentAssignment = assignments
+                .findByUserIdAndRoleAndScopeTypeAndScopeIdAndActiveTrue(
+                        user.getId(), Role.STUDENT, "GLOBAL", 0L)
+                .orElseGet(() -> new UserRoleAssignment(user, Role.STUDENT, "GLOBAL", 0L, null));
+        assignmentIdentifiers.assign(studentAssignment);
+        assignments.save(studentAssignment);
+        user.setRole(Role.STUDENT);
     }
 }

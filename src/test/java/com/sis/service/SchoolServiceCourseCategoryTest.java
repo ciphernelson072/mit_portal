@@ -86,7 +86,8 @@ class SchoolServiceCourseCategoryTest {
                 mock(AcademicRecordService.class),
                 mock(FeeService.class),
                 mock(MessagingService.class),
-                mock(CourseMaterialService.class)
+                mock(CourseMaterialService.class),
+                mock(HumanIdentifierService.class)
         );
     }
 }

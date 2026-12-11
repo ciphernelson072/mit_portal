@@ -13,6 +13,7 @@ package com.sis.dto;
 public class AuthResponse {
     private String role;
     private String username;
+    private String userIdentifier;
     private boolean passwordChangeRequired;
     private Long activeRoleAssignmentId;
 
@@ -26,8 +27,14 @@ public class AuthResponse {
 
     public AuthResponse(String role, String username, boolean passwordChangeRequired,
                         Long activeRoleAssignmentId) {
+        this(role, username, null, passwordChangeRequired, activeRoleAssignmentId);
+    }
+
+    public AuthResponse(String role, String username, String userIdentifier,
+                        boolean passwordChangeRequired, Long activeRoleAssignmentId) {
         this.role = role;
         this.username = username;
+        this.userIdentifier = userIdentifier;
         this.passwordChangeRequired = passwordChangeRequired;
         this.activeRoleAssignmentId = activeRoleAssignmentId;
     }
@@ -43,6 +50,9 @@ public class AuthResponse {
     public String getUsername() {
         return username;
     }
+
+    public String getUserIdentifier() { return userIdentifier; }
+    public void setUserIdentifier(String userIdentifier) { this.userIdentifier = userIdentifier; }
 
     public void setUsername(String username) {
         this.username = username;

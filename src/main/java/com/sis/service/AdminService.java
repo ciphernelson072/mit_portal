@@ -70,6 +70,7 @@ public class AdminService {
     private final CurriculumCourseRepository curriculumCourseRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final EmailVerificationTokenRepository emailVerificationTokenRepository;
+    private final HumanIdentifierService humanIdentifiers;
 
     public AdminService(UserRepository userRepository, StudentRepository studentRepository,
                          TeacherRepository teacherRepository, CourseRepository courseRepository,
@@ -83,7 +84,8 @@ public class AdminService {
                          AcademicRecordsService academicRecordsService,
                          CurriculumCourseRepository curriculumCourseRepository,
                          ApplicationEventPublisher eventPublisher,
-                         EmailVerificationTokenRepository emailVerificationTokenRepository) {
+                         EmailVerificationTokenRepository emailVerificationTokenRepository,
+                         HumanIdentifierService humanIdentifiers) {
         this.userRepository = userRepository;
         this.studentRepository = studentRepository;
         this.teacherRepository = teacherRepository;
@@ -100,12 +102,13 @@ public class AdminService {
         this.curriculumCourseRepository = curriculumCourseRepository;
         this.eventPublisher = eventPublisher;
         this.emailVerificationTokenRepository = emailVerificationTokenRepository;
+        this.humanIdentifiers = humanIdentifiers;
     }
 
     // ===== MAPPING HELPERS =====
 
     private UserDto toUserDto(User user) {
-        return new UserDto(
+        UserDto dto = new UserDto(
             user.getId(),
             user.getUsername(),
             user.getEmail(),
@@ -114,6 +117,8 @@ public class AdminService {
             user.getRole() != null ? user.getRole().name() : null,
             Boolean.TRUE.equals(user.getIsActive())
         );
+        dto.setUserIdentifier(user.getUserIdentifier());
+        return dto;
     }
 
     private AdminStudentDto toStudentDto(Student student) {
@@ -130,6 +135,7 @@ public class AdminService {
                 Boolean.TRUE.equals(student.getUser().getIsActive())
         );
             dto.setRegistrationNumber(student.getRegistrationNumber());
+            dto.setUserIdentifier(student.getUser().getUserIdentifier());
             return dto;
     }
 
@@ -219,6 +225,7 @@ public class AdminService {
         }
 
         User user = new User(normalizedUsername, passwordEncoder.encode(request.getPassword()), request.getRole());
+        user.setUserIdentifier(humanIdentifiers.nextUserIdentifier(humanIdentifiers.currentYear()));
         user.setEmail(normalizedEmail);
         user.setEmailVerified(false);
         user.setIsActive(true);
@@ -516,8 +523,15 @@ public class AdminService {
         if (normalizedEmail != null && userRepository.findByEmailIgnoreCase(normalizedEmail).isPresent()) {
             throw new IllegalArgumentException("Email is already associated with another user");
         }
+        Program program = programRepository.findById(request.getProgramId())
+                .filter(item -> Boolean.TRUE.equals(item.getActive()))
+                .orElseThrow(() -> new ResourceNotFoundException("Active programme not found"));
+        AcademicYear academicYear = academicYearRepository.findById(request.getAcademicYearId())
+                .filter(item -> Boolean.TRUE.equals(item.getActive()))
+                .orElseThrow(() -> new ResourceNotFoundException("Active academic year not found"));
 
         User user = new User(normalizedUsername, passwordEncoder.encode(request.getPassword()), com.sis.entity.Role.STUDENT);
+        user.setUserIdentifier(humanIdentifiers.nextUserIdentifier(humanIdentifiers.currentYear()));
         user.setEmail(normalizedEmail);
         user.setEmailVerified(false);
         user.setPhone(request.getPhone());
@@ -525,11 +539,14 @@ public class AdminService {
         user = userRepository.save(user);
         requestEmailVerification(user, normalizedEmail);
 
-        Student student = new Student(user, request.getFullName(), request.getClassName());
+        Student student = new Student(user, request.getFullName(),
+                request.getClassName() == null || request.getClassName().isBlank()
+                        ? program.getName() : request.getClassName());
         student.setEmail(normalizedEmail);
         student.setPhone(request.getPhone());
         student.setEnrollmentDate(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd")));
-        student.setRegistrationNumber("P-" + java.util.UUID.randomUUID());
+        student.setRegistrationNumber(
+                humanIdentifiers.nextStudentRegistrationNumber(program, academicYear));
 
         if (request.getCourseIds() != null) {
             for (Long courseId : request.getCourseIds()) {
@@ -542,15 +559,20 @@ public class AdminService {
         }
 
         Student savedStudent = studentRepository.save(student);
-        savedStudent.setRegistrationNumber(generateRegistrationNumber(savedStudent));
-        return toStudentDto(studentRepository.save(savedStudent));
-    }
-
-    private String generateRegistrationNumber(Student student) {
-        String year = student.getEnrollmentDate() != null && student.getEnrollmentDate().length() >= 4
-                ? student.getEnrollmentDate().substring(0, 4)
-                : String.valueOf(java.time.Year.now().getValue());
-        return String.format("MIT/%s/%05d", year, student.getId());
+        StudentProgram enrollment = new StudentProgram();
+        enrollment.setStudent(savedStudent);
+        enrollment.setProgram(program);
+        enrollment.setAcademicYear(academicYear);
+        enrollment.setStatus(StudentLifecycleStatus.ACTIVE);
+        StudentProgram savedEnrollment = studentProgramRepository.save(enrollment);
+        StudentStatusHistory initialStatus = new StudentStatusHistory();
+        initialStatus.setStudent(savedStudent);
+        initialStatus.setStudentProgram(savedEnrollment);
+        initialStatus.setStatus(StudentLifecycleStatus.ACTIVE);
+        initialStatus.setChangedBy("ADMIN_STUDENT_ADMISSION");
+        initialStatus.setReason("Student account admitted through the managed admission workflow");
+        studentStatusHistoryRepository.save(initialStatus);
+        return toStudentDto(savedStudent);
     }
 
     public AdminStudentDto updateStudent(Long id, UpdateStudentRequest request) {
@@ -698,6 +720,7 @@ public class AdminService {
         }
 
         User user = new User(normalizedUsername, passwordEncoder.encode(request.getPassword()), com.sis.entity.Role.TEACHER);
+        user.setUserIdentifier(humanIdentifiers.nextUserIdentifier(humanIdentifiers.currentYear()));
         user.setEmail(normalizedEmail);
         user.setEmailVerified(false);
         user.setPasswordChangeRequired(true);

@@ -5,6 +5,7 @@ import java.util.Set;
 public class StudentProfileDto {
     private Long id;
     private String username;
+    private String userIdentifier;
     private String fullName;
     private String className;
     private java.math.BigDecimal cgpa;
@@ -36,6 +37,9 @@ public class StudentProfileDto {
     public String getUsername() {
         return username;
     }
+
+    public String getUserIdentifier() { return userIdentifier; }
+    public void setUserIdentifier(String userIdentifier) { this.userIdentifier = userIdentifier; }
 
     public void setUsername(String username) {
         this.username = username;

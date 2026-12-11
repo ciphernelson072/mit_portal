@@ -2,6 +2,7 @@ package com.sis.controller;
 
 import com.sis.dto.AuthRequest;
 import com.sis.dto.AuthResponse;
+import com.sis.dto.AccountActivationRequest;
 import com.sis.dto.ChangePasswordRequest;
 import com.sis.dto.EmailRequest;
 import com.sis.dto.EmailVerificationStatusDto;
@@ -27,6 +28,7 @@ import com.sis.service.MfaQrCodeService;
 import com.sis.service.RefreshTokenService;
 import com.sis.service.SchoolService;
 import com.sis.service.AuthenticationService;
+import com.sis.service.AccountActivationService;
 import com.sis.service.UserRoleAssignmentService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -111,6 +113,9 @@ public class AuthController {
     private AuthenticationService authenticationService;
 
     @Autowired
+    private AccountActivationService accountActivationService;
+
+    @Autowired
     private MfaSecretCipher mfaSecretCipher;
 
     @Autowired
@@ -160,7 +165,7 @@ public class AuthController {
             Authentication authentication = authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(request.getUsername(), request.getPassword())
             );
-            User user = schoolService.getUserByUsername(request.getUsername())
+            User user = schoolService.getUserByUsername(authentication.getName())
                     .orElseThrow(() -> new IllegalStateException("Authenticated user vanished mid-login"));
             String role = user.getRole().name();
             boolean privilegedMfaRequired = mfaRequiredForPrivileged && mfaPolicy.isPrivileged(user);
@@ -208,7 +213,7 @@ public class AuthController {
                     refreshTokenService.startSingleSession(user.getId(), mfaVerified);
             role = session.getActiveRoleAssignment().getRole().name();
             String accessToken = jwtService.generateToken(
-                    request.getUsername(), role, session.getCredentialVersion(),
+                    user.getUsername(), role, session.getCredentialVersion(),
                     mfaRequired, mfaVerified, session.getActiveRoleAssignmentId());
 
             HttpHeaders headers = new HttpHeaders();
@@ -216,7 +221,7 @@ public class AuthController {
             headers.add(HttpHeaders.SET_COOKIE, buildRefreshCookie(session.getRefreshToken()).toString());
 
             return ResponseEntity.ok().headers(headers).body(new AuthResponse(
-                    role, request.getUsername(), user.isPasswordChangeRequired(),
+                    role, user.getUsername(), user.getUserIdentifier(), user.isPasswordChangeRequired(),
                     session.getActiveRoleAssignmentId()));
         } catch (AuthenticationException ex) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
@@ -259,7 +264,7 @@ public class AuthController {
         headers.add(HttpHeaders.SET_COOKIE, buildRefreshCookie(rotation.getRefreshToken()).toString());
 
         return ResponseEntity.ok().headers(headers).body(new AuthResponse(
-                activeRole.name(), user.getUsername(), user.isPasswordChangeRequired(),
+                activeRole.name(), user.getUsername(), user.getUserIdentifier(), user.isPasswordChangeRequired(),
                 rotation.getActiveRoleAssignmentId()));
     }
 
@@ -267,6 +272,13 @@ public class AuthController {
      * Logs out: revokes the refresh token server-side (so it can't be replayed even
      * if it leaked) and clears both cookies by setting them to expire immediately.
      */
+    @PostMapping("/activate-account")
+    public ResponseEntity<Map<String, String>> activateAccount(
+            @Valid @RequestBody AccountActivationRequest request) {
+        accountActivationService.activate(request.token(), request.password());
+        return ResponseEntity.ok(Map.of("message", "Account activated. You can now sign in."));
+    }
+
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(HttpServletRequest request) {
         String rawRefreshToken = extractCookie(request, REFRESH_TOKEN_COOKIE);
@@ -360,7 +372,7 @@ public class AuthController {
         headers.add(HttpHeaders.SET_COOKIE, buildAccessCookie(accessToken).toString());
         headers.add(HttpHeaders.SET_COOKIE, buildRefreshCookie(session.getRefreshToken()).toString());
         return ResponseEntity.ok().headers(headers).body(new AuthResponse(
-                activeRole.name(), user.getUsername(), user.isPasswordChangeRequired(),
+                activeRole.name(), user.getUsername(), user.getUserIdentifier(), user.isPasswordChangeRequired(),
                 session.getActiveRoleAssignmentId()));
     }
 

@@ -17,6 +17,7 @@ public class PaymentTransaction {
     @Column(name = "payment_channel", length = 30) private String paymentChannel;
     @Column(name = "provider_reference", length = 120) private String providerReference;
     @Column(name = "provider_transaction_id", length = 80) private String providerTransactionId;
+    @Column(name = "receipt_number", unique = true, length = 80) private String receiptNumber;
     public PaymentTransaction() {}
     public PaymentTransaction(Long feeId, Long studentId, BigDecimal amount) { this.feeId = feeId; this.studentId = studentId; this.amount = amount; }
     public PaymentTransaction(Long feeId, Long studentId, BigDecimal amount, Long paymentAttemptId,
@@ -39,4 +40,6 @@ public class PaymentTransaction {
     public String getPaymentChannel() { return paymentChannel; }
     public String getProviderReference() { return providerReference; }
     public String getProviderTransactionId() { return providerTransactionId; }
+    public String getReceiptNumber() { return receiptNumber; }
+    public void setReceiptNumber(String receiptNumber) { this.receiptNumber = receiptNumber; }
 }

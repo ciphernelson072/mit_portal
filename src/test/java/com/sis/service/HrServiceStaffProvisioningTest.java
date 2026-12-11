@@ -30,6 +30,7 @@ class HrServiceStaffProvisioningTest {
     private UserRepository users;
     private NotificationService notifications;
     private NotificationRecipientService notificationRecipients;
+    private HumanIdentifierService identifiers;
     private HrService service;
 
     @BeforeEach
@@ -39,8 +40,11 @@ class HrServiceStaffProvisioningTest {
         users = mock(UserRepository.class);
         notifications = mock(NotificationService.class);
         notificationRecipients = mock(NotificationRecipientService.class);
+        identifiers = mock(HumanIdentifierService.class);
+        when(identifiers.currentYear()).thenReturn(2026);
+        when(identifiers.nextEmployeeNumber(2026)).thenReturn("MIT-EMP-2026-000007");
         service = new HrService(staff, leaves, users, mock(AuditLogRepository.class),
-                notifications, notificationRecipients);
+                notifications, notificationRecipients, identifiers);
     }
 
     @Test
@@ -53,7 +57,7 @@ class HrServiceStaffProvisioningTest {
         Staff result = service.createStaff(request);
 
         assertEquals(user, result.getUser());
-        assertEquals("EMP-7", result.getEmployeeNumber());
+        assertEquals("MIT-EMP-2026-000007", result.getEmployeeNumber());
         assertEquals("A. Teacher", result.getFullName());
         verify(staff).save(any(Staff.class));
     }
@@ -71,16 +75,17 @@ class HrServiceStaffProvisioningTest {
     }
 
     @Test
-    void rejectsDuplicateUserAndEmployeeNumber() {
+    void rejectsDuplicateUserWithoutReusingAnEmployeeNumber() {
         User user = user(Role.ADMIN, true);
         when(users.findById(7L)).thenReturn(Optional.of(user));
         when(staff.existsByUser_Id(7L)).thenReturn(true);
         assertThrows(IllegalArgumentException.class, () -> service.createStaff(request()));
 
         when(staff.existsByUser_Id(7L)).thenReturn(false);
-        when(staff.existsByEmployeeNumber("EMP-7")).thenReturn(true);
-        assertThrows(IllegalArgumentException.class, () -> service.createStaff(request()));
-        verify(staff, never()).save(any(Staff.class));
+        when(staff.save(any(Staff.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        assertEquals("MIT-EMP-2026-000007", service.createStaff(request()).getEmployeeNumber());
+        verify(staff, never()).existsByEmployeeNumber(anyString());
+        verify(staff).save(any(Staff.class));
     }
 
     @Test
@@ -149,7 +154,8 @@ class HrServiceStaffProvisioningTest {
         ReviewLeaveRequest request = new ReviewLeaveRequest();
         request.setStatus(LeaveRequestStatus.REJECTED);
         AuditLogRepository auditLogs = mock(AuditLogRepository.class);
-        service = new HrService(staff, leaves, users, auditLogs, notifications, notificationRecipients);
+        service = new HrService(staff, leaves, users, auditLogs, notifications, notificationRecipients,
+                mock(HumanIdentifierService.class));
 
         LeaveRequest result = service.reviewLeave(31L, request, "reviewer");
 
@@ -169,7 +175,8 @@ class HrServiceStaffProvisioningTest {
         ReviewLeaveRequest request = new ReviewLeaveRequest();
         request.setStatus(LeaveRequestStatus.REJECTED);
         AuditLogRepository auditLogs = mock(AuditLogRepository.class);
-        service = new HrService(staff, leaves, users, auditLogs, notifications, notificationRecipients);
+        service = new HrService(staff, leaves, users, auditLogs, notifications, notificationRecipients,
+                mock(HumanIdentifierService.class));
 
         assertThrows(IllegalStateException.class, () -> service.reviewLeave(32L, request, "reviewer"));
 

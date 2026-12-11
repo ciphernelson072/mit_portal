@@ -266,6 +266,10 @@ function getPortalPageForRole(roleValue) {
       return 'teacher-dashboard.html';
     case 'STUDENT':
       return 'dashboard.html';
+    case 'APPLICANT':
+      return 'applicant-dashboard.html';
+    case 'GUARDIAN':
+      return 'guardian-dashboard.html';
     case 'ACADEMIC_REGISTRAR':
     case 'BURSAR':
     case 'HOD':
@@ -278,7 +282,8 @@ function getPortalPageForRole(roleValue) {
 }
 
 function getLoginPageForRole(roleValue = getRole()) {
-  return normalizeRole(roleValue) === 'STUDENT' ? 'index.html' : 'admin-login.html';
+  return ['STUDENT', 'APPLICANT', 'GUARDIAN'].includes(normalizeRole(roleValue))
+    ? 'index.html' : 'admin-login.html';
 }
 
 function getRole() { return localStorage.getItem(ROLE_KEY); }

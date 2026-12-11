@@ -24,16 +24,19 @@ public class HrService {
     private final AuditLogRepository auditLogs;
     private final NotificationService notifications;
     private final NotificationRecipientService notificationRecipients;
+    private final HumanIdentifierService humanIdentifiers;
 
     public HrService(StaffRepository staff, LeaveRequestRepository leaves, UserRepository users,
                      AuditLogRepository auditLogs, NotificationService notifications,
-                     NotificationRecipientService notificationRecipients) {
+                     NotificationRecipientService notificationRecipients,
+                     HumanIdentifierService humanIdentifiers) {
         this.staff = staff;
         this.leaves = leaves;
         this.users = users;
         this.auditLogs = auditLogs;
         this.notifications = notifications;
         this.notificationRecipients = notificationRecipients;
+        this.humanIdentifiers = humanIdentifiers;
     }
 
     public Staff createStaff(CreateStaffRequest request) {
@@ -48,10 +51,7 @@ public class HrService {
         if (staff.existsByUser_Id(employeeUser.getId())) {
             throw new IllegalArgumentException("This account already has an HR staff profile");
         }
-        String employeeNumber = request.getEmployeeNumber().trim();
-        if (staff.existsByEmployeeNumber(employeeNumber)) {
-            throw new IllegalArgumentException("Employee number is already in use");
-        }
+        String employeeNumber = humanIdentifiers.nextEmployeeNumber(humanIdentifiers.currentYear());
         Staff item = new Staff();
         item.setUser(employeeUser);
         item.setEmployeeNumber(employeeNumber);

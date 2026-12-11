@@ -90,12 +90,16 @@ public interface StudentRepository extends JpaRepository<Student, Long> {
     @Query(value = "SELECT s FROM Student s JOIN FETCH s.user "
             + "WHERE (:query = '' OR LOWER(s.fullName) LIKE CONCAT('%', :query, '%') "
             + "OR LOWER(COALESCE(s.registrationNumber, '')) LIKE CONCAT('%', :query, '%') "
+            + "OR EXISTS (SELECT alias.id FROM IdentifierAlias alias WHERE alias.entityType = 'STUDENT' "
+            + "AND alias.entityId = s.id AND LOWER(alias.aliasValue) = :query) "
             + "OR LOWER(COALESCE(s.email, '')) LIKE CONCAT('%', :query, '%') "
             + "OR LOWER(s.user.username) LIKE CONCAT('%', :query, '%')) "
             + "AND (:active IS NULL OR s.user.isActive = :active)",
            countQuery = "SELECT COUNT(s) FROM Student s JOIN s.user "
                    + "WHERE (:query = '' OR LOWER(s.fullName) LIKE CONCAT('%', :query, '%') "
                    + "OR LOWER(COALESCE(s.registrationNumber, '')) LIKE CONCAT('%', :query, '%') "
+                   + "OR EXISTS (SELECT alias.id FROM IdentifierAlias alias WHERE alias.entityType = 'STUDENT' "
+                   + "AND alias.entityId = s.id AND LOWER(alias.aliasValue) = :query) "
                    + "OR LOWER(COALESCE(s.email, '')) LIKE CONCAT('%', :query, '%') "
                    + "OR LOWER(s.user.username) LIKE CONCAT('%', :query, '%')) "
                    + "AND (:active IS NULL OR s.user.isActive = :active)")

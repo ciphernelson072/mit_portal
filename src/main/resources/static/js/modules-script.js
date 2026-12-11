@@ -937,7 +937,7 @@ function renderInvoices(fees) {
     const amountPaid = Number(fee.amountPaid ?? (fee.paid ? fee.amount : 0));
     const balance = Number(fee.balance ?? (fee.paid ? 0 : fee.amount));
     const status = balance <= 0 ? 'Settled' : amountPaid > 0 ? 'Partially paid' : 'Pending';
-    return `<article class="invoice-item"><div class="invoice-header"><p class="invoice-number">Invoice #${fee.id}</p><span class="invoice-amount">UGX ${Number(fee.amount).toLocaleString()}</span></div><div class="invoice-details"><p>${escapeHtml(fee.description)}</p><p>Due: ${escapeHtml(fee.dueDate || 'Not set')}</p><p>Paid: UGX ${amountPaid.toLocaleString()} · Balance: UGX ${balance.toLocaleString()}</p><p>Status: ${status}</p></div><div class="invoice-actions"><button class="btn-secondary" data-csp-action="viewInvoice" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([(fee.id)]))}">View</button><button class="btn-secondary" data-csp-action="downloadInvoice" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([(fee.id)]))}">Download</button>${balance > 0 ? `<button class="btn-primary" data-csp-action="selectPaymentMethod" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([(fee.id)]))}">Pay balance</button>` : ''}</div></article>`;
+    return `<article class="invoice-item"><div class="invoice-header"><p class="invoice-number">Invoice ${escapeHtml(fee.invoiceNumber || 'Pending issuance')}</p><span class="invoice-amount">UGX ${Number(fee.amount).toLocaleString()}</span></div><div class="invoice-details"><p>${escapeHtml(fee.description)}</p><p>Due: ${escapeHtml(fee.dueDate || 'Not set')}</p><p>Paid: UGX ${amountPaid.toLocaleString()} · Balance: UGX ${balance.toLocaleString()}</p><p>Status: ${status}</p></div><div class="invoice-actions"><button class="btn-secondary" data-csp-action="viewInvoice" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([(fee.id)]))}">View</button><button class="btn-secondary" data-csp-action="downloadInvoice" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([(fee.id)]))}">Download</button>${balance > 0 ? `<button class="btn-primary" data-csp-action="selectPaymentMethod" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([(fee.id)]))}">Pay balance</button>` : ''}</div></article>`;
   }).join('') : '<p>No invoices found.</p>';
 }
 
@@ -954,7 +954,7 @@ function renderPaymentTransactions(payments) {
   const tbody = document.querySelector('.receipts-table tbody');
   if (!tbody) return;
   tbody.innerHTML = payments.length ? payments.map(payment => `
-    <tr><td>TX-${payment.id}</td><td>UGX ${Number(payment.amount).toLocaleString()}</td>
+    <tr><td>${escapeHtml(payment.receiptNumber || 'Receipt pending')}</td><td>UGX ${Number(payment.amount).toLocaleString()}</td>
     <td>${escapeHtml((payment.createdAt || '').slice(0, 10))}</td>
     <td>${escapeHtml((payment.paymentChannel || 'PORTAL').replaceAll('_', ' '))}</td>
     <td>Fee #${Number(payment.feeId)}${payment.providerReference ? `<br><small>Ref: ${escapeHtml(payment.providerReference)}</small>` : ''}</td>

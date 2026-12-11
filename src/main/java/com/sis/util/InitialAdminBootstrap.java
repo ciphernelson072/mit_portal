@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.context.annotation.Profile;
 import org.springframework.context.ApplicationEventPublisher;
 import com.sis.service.UserEmailVerificationRequestedEvent;
+import com.sis.service.HumanIdentifierService;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
@@ -32,6 +33,7 @@ public class InitialAdminBootstrap implements ApplicationRunner {
     private final PasswordEncoder passwordEncoder;
     private final JdbcTemplate jdbcTemplate;
     private final ApplicationEventPublisher eventPublisher;
+    private final HumanIdentifierService humanIdentifiers;
     private final String username;
     private final String email;
     private final String password;
@@ -40,6 +42,7 @@ public class InitialAdminBootstrap implements ApplicationRunner {
                                  PasswordEncoder passwordEncoder,
                                  JdbcTemplate jdbcTemplate,
                                  ApplicationEventPublisher eventPublisher,
+                                 HumanIdentifierService humanIdentifiers,
                                  @Value("${sis.initial-admin-bootstrap.username:}") String username,
                                  @Value("${sis.initial-admin-bootstrap.email:}") String email,
                                  @Value("${sis.initial-admin-bootstrap.password:}") String password) {
@@ -47,6 +50,7 @@ public class InitialAdminBootstrap implements ApplicationRunner {
         this.passwordEncoder = passwordEncoder;
         this.jdbcTemplate = jdbcTemplate;
         this.eventPublisher = eventPublisher;
+        this.humanIdentifiers = humanIdentifiers;
         this.username = username;
         this.email = email;
         this.password = password;
@@ -76,6 +80,7 @@ public class InitialAdminBootstrap implements ApplicationRunner {
 
         User administrator = new User(username.trim(),
                 passwordEncoder.encode(password), Role.ADMIN);
+        administrator.setUserIdentifier(humanIdentifiers.nextUserIdentifier(humanIdentifiers.currentYear()));
         administrator.setEmail(email.trim().toLowerCase(Locale.ROOT));
         administrator.setEmailVerified(false);
         User savedAdministrator = userRepository.saveAndFlush(administrator);

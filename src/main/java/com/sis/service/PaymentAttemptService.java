@@ -42,6 +42,7 @@ public class PaymentAttemptService {
     private final PaymentDestinationService destinations;
     private final NotificationService notifications;
     private final NotificationRecipientService notificationRecipients;
+    private final DocumentIssuanceService documentIssuances;
 
     public PaymentAttemptService(PaymentAttemptRepository attempts, FeeRepository fees,
                                  PaymentAllocationRepository allocations, FeeWaiverRepository waivers,
@@ -49,7 +50,8 @@ public class PaymentAttemptService {
                                  PaymentTransactionRepository transactions,
                                  PaymentDestinationService destinations,
                                  NotificationService notifications, PaymentRefundRepository refunds,
-                                 NotificationRecipientService notificationRecipients) {
+                                 NotificationRecipientService notificationRecipients,
+                                 DocumentIssuanceService documentIssuances) {
         this.attempts = attempts;
         this.transactions = transactions;
         this.refunds = refunds;
@@ -61,6 +63,7 @@ public class PaymentAttemptService {
         this.destinations = destinations;
         this.notifications = notifications;
         this.notificationRecipients = notificationRecipients;
+        this.documentIssuances = documentIssuances;
     }
 
     public PaymentAttempt create(CreatePaymentAttemptRequest request, Long studentId) {
@@ -348,9 +351,15 @@ public class PaymentAttemptService {
         allocation.setFeeId(saved.getFeeId());
         allocation.setAmount(saved.getAmount());
         allocations.save(allocation);
-        transactions.save(new PaymentTransaction(saved.getFeeId(), saved.getStudentId(), saved.getAmount(),
+        int receiptYear = LocalDate.now().getYear();
+        String receiptNumber = documentIssuances.nextDocumentNumber("RCT", receiptYear);
+        PaymentTransaction transaction = new PaymentTransaction(
+                saved.getFeeId(), saved.getStudentId(), saved.getAmount(),
                 saved.getId(), saved.getPaymentChannel().name(), saved.getProviderReference(),
-                saved.getProviderTransactionId()));
+                saved.getProviderTransactionId());
+        transaction.setReceiptNumber(receiptNumber);
+        transaction = transactions.saveAndFlush(transaction);
+        documentIssuances.issueReserved("RCT", "PAYMENT", transaction.getId(), receiptNumber);
         if (confirmedBy != null) {
             Long userId = users.findByUsernameNormalized(confirmedBy)
                 .orElseThrow(() -> new IllegalStateException("Authenticated user not found: " + confirmedBy))

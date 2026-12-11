@@ -45,7 +45,10 @@ class AdmissionSubmissionTest {
             mock(AdminService.class),
             mock(AutomaticCourseAssignmentService.class),
             auditLogs,
-            users);
+            users,
+            mock(HumanIdentifierService.class),
+            mock(UserRoleAssignmentService.class),
+            mock(org.springframework.security.crypto.password.PasswordEncoder.class));
 
     @Test
     void storesTrimmedLowercaseEmailAndChecksCanonicalValue() {

@@ -49,6 +49,7 @@ public class SchoolService {
     private final FeeService feeService;
     private final MessagingService messagingService;
     private final CourseMaterialService courseMaterialService;
+    private final HumanIdentifierService humanIdentifiers;
 
     public SchoolService(StudentRepository studentRepository, TeacherRepository teacherRepository,
                          CourseRepository courseRepository, GradeRepository gradeRepository,
@@ -58,7 +59,8 @@ public class SchoolService {
                          FeeRepository feeRepository, AssignmentRepository assignmentRepository,
                          PasswordEncoder passwordEncoder,
                          AcademicRecordService academicRecordService, FeeService feeService,
-                         MessagingService messagingService, CourseMaterialService courseMaterialService) {
+                         MessagingService messagingService, CourseMaterialService courseMaterialService,
+                         HumanIdentifierService humanIdentifiers) {
         this.studentRepository = studentRepository;
         this.teacherRepository = teacherRepository;
         this.courseRepository = courseRepository;
@@ -74,6 +76,7 @@ public class SchoolService {
         this.feeService = feeService;
         this.messagingService = messagingService;
         this.courseMaterialService = courseMaterialService;
+        this.humanIdentifiers = humanIdentifiers;
     }
 
     // --- USER METHODS ---
@@ -91,6 +94,7 @@ public class SchoolService {
             return Optional.empty();
         }
         User user = new User(normalizedUsername, passwordEncoder.encode(rawPassword), role);
+        user.setUserIdentifier(humanIdentifiers.nextUserIdentifier(humanIdentifiers.currentYear()));
         return Optional.of(userRepository.saveAndFlush(user));
     }
 
@@ -169,6 +173,7 @@ public class SchoolService {
         StudentProfileDto dto = new StudentProfileDto();
         dto.setId(student.getId());
         dto.setUsername(student.getUser().getUsername());
+        dto.setUserIdentifier(student.getUser().getUserIdentifier());
         dto.setFullName(student.getFullName());
         dto.setClassName(student.getClassName());
         List<Grade> approvedGrades = gradeRepository.findByStudentIdAndStatus(studentId, GradeStatus.APPROVED);
@@ -217,6 +222,7 @@ public class SchoolService {
             TeacherProfileDto dto = new TeacherProfileDto();
             dto.setId(teacher.getId());
             dto.setUsername(teacher.getUser().getUsername());
+            dto.setUserIdentifier(teacher.getUser().getUserIdentifier());
             dto.setFullName(teacher.getFullName());
             dto.setProfileImagePath(teacher.getProfileImagePath());
             if (teacher.getHomeDepartment() != null) {

@@ -1,0 +1,14 @@
+* { box-sizing: border-box; }
+body { margin: 0; padding: 2rem 1rem; background: #f3f6fa; color: #172338; font: 16px/1.5 Arial, sans-serif; }
+.identifier-card { max-width: 760px; margin: 4vh auto; padding: 2rem; background: #fff; border: 1px solid #dce3ed; border-radius: 12px; box-shadow: 0 8px 28px #15233a12; }
+h1, h2 { line-height: 1.2; }
+.identifier-card form { display: grid; gap: .75rem; max-width: 440px; }
+input { width: 100%; padding: .7rem; border: 1px solid #aeb9ca; border-radius: 6px; font: inherit; }
+button { padding: .7rem 1rem; border: 0; border-radius: 6px; background: #174b8a; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+button.secondary { background: #e8edf4; color: #172338; }
+a { color: #174b8a; }
+.portal-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+.portal-header h1, .portal-header p { margin-top: 0; }
+.application-row, .relationship-row { margin: .75rem 0; padding: 1rem; border: 1px solid #dce3ed; border-radius: 8px; }
+.application-row h3 { margin: 0 0 .4rem; }
+.notice { margin-top: 1.5rem; padding: .8rem; background: #f1f5fb; border-radius: 6px; }

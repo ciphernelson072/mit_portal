@@ -9,6 +9,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.beans.factory.annotation.Value;
+import com.sis.service.HumanIdentifierService;
 
 import java.math.BigDecimal;
 import java.util.logging.Logger;
@@ -45,6 +46,9 @@ public class SampleDataLoader implements CommandLineRunner {
     @Autowired
     private PasswordEncoder passwordEncoder;
 
+    @Autowired
+    private HumanIdentifierService humanIdentifiers;
+
     @Value("${sis.sample-data.users.enabled:true}")
     private boolean sampleUsersEnabled;
 
@@ -66,6 +70,7 @@ public class SampleDataLoader implements CommandLineRunner {
         admin.setUsername("admin");
         admin.setPassword(passwordEncoder.encode("admin123"));
         admin.setRole(Role.ADMIN);
+        admin.setUserIdentifier(humanIdentifiers.nextUserIdentifier(humanIdentifiers.currentYear()));
         admin.setEmail("admin@school.com");
         admin.setPhone("+1234567890");
         admin.setIsActive(true);
@@ -82,6 +87,7 @@ public class SampleDataLoader implements CommandLineRunner {
         teacher1User.setUsername("teacher1");
         teacher1User.setPassword(passwordEncoder.encode("teacher123"));
         teacher1User.setRole(Role.TEACHER);
+        teacher1User.setUserIdentifier(humanIdentifiers.nextUserIdentifier(humanIdentifiers.currentYear()));
         teacher1User.setEmail("teacher1@school.com");
         teacher1User.setPhone("+1234567891");
         teacher1User.setIsActive(true);
@@ -91,6 +97,7 @@ public class SampleDataLoader implements CommandLineRunner {
         teacher2User.setUsername("teacher2");
         teacher2User.setPassword(passwordEncoder.encode("teacher123"));
         teacher2User.setRole(Role.TEACHER);
+        teacher2User.setUserIdentifier(humanIdentifiers.nextUserIdentifier(humanIdentifiers.currentYear()));
         teacher2User.setEmail("teacher2@school.com");
         teacher2User.setPhone("+1234567892");
         teacher2User.setIsActive(true);
@@ -126,6 +133,7 @@ public class SampleDataLoader implements CommandLineRunner {
             studentUser.setUsername("student" + (i + 1));
             studentUser.setPassword(passwordEncoder.encode("student123"));
             studentUser.setRole(Role.STUDENT);
+            studentUser.setUserIdentifier(humanIdentifiers.nextUserIdentifier(humanIdentifiers.currentYear()));
             studentUser.setEmail("student" + (i + 1) + "@school.com");
             studentUser.setPhone("+123456789" + (i + 1));
             studentUser.setIsActive(true);
@@ -143,14 +151,9 @@ public class SampleDataLoader implements CommandLineRunner {
             student.setEmail("student" + (i + 1) + "@school.com");
             student.setPhone("+123456789" + (i + 1));
             student.setEnrollmentDate("2024-01-15");
-            student.setRegistrationNumber("P-" + java.util.UUID.randomUUID());
+            student.setRegistrationNumber(String.format("MIT/24/DEMO/%04d", i + 1));
             student.setAddress("123 Main St, City, State");
             Student savedStudent = studentRepository.save(student);
-            savedStudent.setRegistrationNumber(String.format(
-                    "MIT/%s/%05d",
-                    savedStudent.getEnrollmentDate().substring(0, 4),
-                    savedStudent.getId()
-            ));
             students[i] = studentRepository.save(savedStudent);
         }
 

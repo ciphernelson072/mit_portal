@@ -105,6 +105,18 @@ public class EmailService {
         sendEmail(studentEmail, subject, body);
     }
 
+    public void sendApplicantEnrollmentConfirmation(String email, String name, String userIdentifier) {
+        String subject = "Your MIT applicant account is now a student account";
+        String body = "Dear " + name + ",\n\n" +
+                "Your accepted application has been enrolled. Your existing MIT Portal account is now enabled "
+                + "for student services.\n\n" +
+                "Account ID: " + userIdentifier + "\n" +
+                "Sign in with your existing username and password at " + frontendUrl + "/index.html.\n" +
+                "Your student registration number is available in your account profile.\n\n" +
+                "Admissions Office\nMakerere Institute of Technology";
+        sendEmail(email, subject, body);
+    }
+
     public void sendApplicationReceivedEmail(String applicantEmail, String applicantName,
             String applicationNumber, String programName, String academicYearName) {
         String subject = "MIT admission application received";
@@ -153,6 +165,20 @@ public class EmailService {
                 "If you did not create this account, please ignore this email.\n\n" +
                 "Best regards,\n" +
                 "Makerere Institute of Technology Student Information Portal";
+        sendEmail(email, subject, body);
+    }
+
+    public void sendAccountActivation(String email, String username, String userIdentifier,
+                                      String accountLabel, String token, int expiryHours) {
+        String subject = "Activate your MIT Portal account";
+        String activationLink = frontendUrl + "/activate-account.html#token=" + token;
+        String body = "Hello,\n\n" +
+                "A " + accountLabel + " account has been created for you at Makerere Institute of Technology.\n\n" +
+                "Account username: " + username + "\n" +
+                "Account ID: " + userIdentifier + "\n" +
+                "Activate your account and choose a password using this one-time link:\n" + activationLink + "\n\n" +
+                "This link expires in " + expiryHours + " hours. If you did not expect this account, contact the Institute.\n\n" +
+                "Makerere Institute of Technology";
         sendEmail(email, subject, body);
     }
 

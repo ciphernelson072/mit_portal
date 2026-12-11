@@ -156,7 +156,7 @@ public class SecurityConfig {
                                 "/admin-login.html", "/course-catalog.html",
                                 "/force-password-change.html",
                                 "/terms.html", "/privacy.html", "/support.html",
-                                "/reset-password.html", "/verify-email.html",
+                                "/reset-password.html", "/verify-email.html", "/activate-account.html",
                                 "/unauthorized.html",
                                 "/robots.txt", "/sitemap.xml",
                                 "/public/**",
@@ -240,6 +240,9 @@ public class SecurityConfig {
                         .hasAuthority("PERM_SERVICE_REQUEST_MANAGE")
                         .requestMatchers("/api/student/requests/**").hasAnyAuthority("STUDENT", "TEACHER")
                         .requestMatchers("/api/student/**").hasAuthority("STUDENT")
+                        .requestMatchers("/api/my/**").authenticated()
+                        .requestMatchers("/api/guardian/**").hasAuthority("GUARDIAN")
+                        .requestMatchers("/api/public/documents/verify/**").permitAll()
                         .requestMatchers("/api/files/admin/list", "/api/files/delete")
                         .hasAuthority("PERM_PORTAL_SETTINGS_MANAGE")
                         .requestMatchers("/api/files/**").hasAnyAuthority("STUDENT", "TEACHER", "PERM_PORTAL_SETTINGS_MANAGE")
@@ -258,6 +261,8 @@ public class SecurityConfig {
                                 "/support-tickets.html")
                         .access(hasExactAuthority("STUDENT"))
                         .requestMatchers("/admin-dashboard.html").hasAuthority("ADMIN")
+                        .requestMatchers("/applicant-dashboard.html").hasAuthority("APPLICANT")
+                        .requestMatchers("/guardian-dashboard.html").hasAuthority("GUARDIAN")
                         .requestMatchers("/teacher-dashboard.html").hasAuthority("TEACHER")
                         .requestMatchers("/operations.html").hasAnyAuthority(
                                 "ACADEMIC_REGISTRAR", "BURSAR", "HOD",

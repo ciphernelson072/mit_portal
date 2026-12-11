@@ -70,7 +70,8 @@ class PaymentAttemptServiceTest {
 
         PaymentAttemptService service = new PaymentAttemptService(
                 attempts, fees, allocations, waivers, auditLogs, users, transactions,
-                destinations, notifications, refunds, notificationRecipients);
+                destinations, notifications, refunds, notificationRecipients,
+                mock(DocumentIssuanceService.class));
 
         service.flagLateFlutterwaveReconciliation(93L, "123456");
         service.flagLateFlutterwaveReconciliation(93L, "123456");
@@ -107,7 +108,7 @@ class PaymentAttemptServiceTest {
                 mock(FeeWaiverRepository.class), mock(AuditLogRepository.class), mock(UserRepository.class),
                 mock(PaymentTransactionRepository.class), mock(PaymentDestinationService.class),
                 mock(NotificationService.class), mock(PaymentRefundRepository.class),
-                mock(NotificationRecipientService.class));
+                mock(NotificationRecipientService.class), mock(DocumentIssuanceService.class));
 
         assertThatThrownBy(() -> service.flagLateFlutterwaveReconciliation(94L, "654321"))
                 .isInstanceOf(IllegalStateException.class)
@@ -138,7 +139,7 @@ class PaymentAttemptServiceTest {
                 mock(FeeWaiverRepository.class), mock(AuditLogRepository.class), mock(UserRepository.class),
                 mock(PaymentTransactionRepository.class), mock(PaymentDestinationService.class),
                 mock(NotificationService.class), mock(PaymentRefundRepository.class),
-                mock(NotificationRecipientService.class));
+                mock(NotificationRecipientService.class), mock(DocumentIssuanceService.class));
 
         assertThat(service.flutterwaveReconciliationAttempts()).containsExactly(flagged);
     }
@@ -180,11 +181,17 @@ class PaymentAttemptServiceTest {
         reviewer.setId(18L);
         when(users.findByUsernameNormalized("finance")).thenReturn(Optional.of(reviewer));
         when(attempts.save(attempt)).thenReturn(attempt);
+        PaymentTransaction persistedTransaction = mock(PaymentTransaction.class);
+        when(persistedTransaction.getId()).thenReturn(203L);
+        when(transactions.saveAndFlush(any(PaymentTransaction.class))).thenReturn(persistedTransaction);
+        DocumentIssuanceService documentIssuances = mock(DocumentIssuanceService.class);
+        when(documentIssuances.nextDocumentNumber("RCT", java.time.LocalDate.now().getYear()))
+                .thenReturn("RCT-" + java.time.LocalDate.now().getYear() + "-000003");
 
         PaymentAttemptService service = new PaymentAttemptService(
                 attempts, fees, allocations, waivers, auditLogs, users, transactions,
                 mock(PaymentDestinationService.class), notifications, mock(PaymentRefundRepository.class),
-                mock(NotificationRecipientService.class));
+                mock(NotificationRecipientService.class), documentIssuances);
 
         assertThatThrownBy(() -> service.confirm(95L, "finance"))
                 .isInstanceOf(IllegalStateException.class)
@@ -195,7 +202,7 @@ class PaymentAttemptServiceTest {
         assertThat(fee.isPaid()).isTrue();
         assertThat(attempt.getReviewedBy()).isEqualTo("finance");
         verify(allocations).save(any(PaymentAllocation.class));
-        verify(transactions).save(any(PaymentTransaction.class));
+        verify(transactions).saveAndFlush(any(PaymentTransaction.class));
         verify(auditLogs).save(any(com.sis.entity.AuditLog.class));
     }
 
@@ -231,7 +238,7 @@ class PaymentAttemptServiceTest {
         PaymentAttemptService service = new PaymentAttemptService(
                 attempts, fees, allocations, waivers, auditLogs, mock(UserRepository.class), transactions,
                 mock(PaymentDestinationService.class), mock(NotificationService.class), refunds,
-                mock(NotificationRecipientService.class));
+                mock(NotificationRecipientService.class), mock(DocumentIssuanceService.class));
 
         assertThatThrownBy(() -> service.confirmLateFlutterwaveReconciliation(96L, "finance", "123458"))
                 .isInstanceOf(IllegalStateException.class)
@@ -281,7 +288,8 @@ class PaymentAttemptServiceTest {
         });
         PaymentAttemptService service = new PaymentAttemptService(
                 attempts, fees, allocations, waivers, auditLogs, users, transactions,
-                destinations, notifications, refunds, mock(NotificationRecipientService.class));
+                destinations, notifications, refunds, mock(NotificationRecipientService.class),
+                mock(DocumentIssuanceService.class));
 
         FlutterwaveCheckoutDetails details = service.createFlutterwaveAttempt(25L, 14L);
 
@@ -315,7 +323,8 @@ class PaymentAttemptServiceTest {
                 PaymentChannel.FLUTTERWAVE, "Flutterwave", true, null, null)));
         PaymentAttemptService service = new PaymentAttemptService(
                 attempts, fees, allocations, waivers, auditLogs, users, transactions,
-                destinations, notifications, refunds, mock(NotificationRecipientService.class));
+                destinations, notifications, refunds, mock(NotificationRecipientService.class),
+                mock(DocumentIssuanceService.class));
 
         assertThatThrownBy(() -> service.createFlutterwaveAttempt(25L, 14L))
                 .isInstanceOf(IllegalStateException.class)
@@ -359,10 +368,16 @@ class PaymentAttemptServiceTest {
                 .thenReturn(BigDecimal.ZERO);
         when(waivers.findByFeeIdAndActiveTrueOrderByApprovedAtDesc(25L)).thenReturn(List.of());
         when(attempts.save(any(PaymentAttempt.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        PaymentTransaction persistedTransaction = mock(PaymentTransaction.class);
+        when(persistedTransaction.getId()).thenReturn(201L);
+        when(transactions.saveAndFlush(any(PaymentTransaction.class))).thenReturn(persistedTransaction);
+        DocumentIssuanceService documentIssuances = mock(DocumentIssuanceService.class);
+        when(documentIssuances.nextDocumentNumber("RCT", java.time.LocalDate.now().getYear()))
+                .thenReturn("RCT-2026-000001");
 
         PaymentAttemptService service = new PaymentAttemptService(
                 attempts, fees, allocations, waivers, auditLogs, users, transactions, destinations, notifications, refunds,
-                mock(NotificationRecipientService.class));
+                mock(NotificationRecipientService.class), documentIssuances);
 
         service.confirm(18L);
         service.confirm(18L);
@@ -371,9 +386,10 @@ class PaymentAttemptServiceTest {
                 "Your payment of UGX 25000.00 for fee #25 has been confirmed.",
                 NotificationCategory.PAYMENT);
         ArgumentCaptor<PaymentTransaction> transactionCaptor = ArgumentCaptor.forClass(PaymentTransaction.class);
-        verify(transactions).save(transactionCaptor.capture());
+        verify(transactions).saveAndFlush(transactionCaptor.capture());
         assertThat(transactionCaptor.getValue().getPaymentAttemptId()).isEqualTo(18L);
         assertThat(transactionCaptor.getValue().getProviderReference()).isEqualTo("PAY-18");
+        assertThat(transactionCaptor.getValue().getReceiptNumber()).isEqualTo("RCT-2026-000001");
     }
 
     @Test
@@ -409,7 +425,7 @@ class PaymentAttemptServiceTest {
 
         PaymentAttemptService service = new PaymentAttemptService(
                 attempts, fees, allocations, waivers, auditLogs, users, transactions, destinations, notifications, refunds,
-                mock(NotificationRecipientService.class));
+                mock(NotificationRecipientService.class), mock(DocumentIssuanceService.class));
         CreatePaymentAttemptRequest request = new CreatePaymentAttemptRequest();
         request.setFeeId(25L);
         request.setAmount(new BigDecimal("25000.00"));
@@ -444,7 +460,7 @@ class PaymentAttemptServiceTest {
 
         PaymentAttemptService service = new PaymentAttemptService(
                 attempts, fees, allocations, waivers, auditLogs, users, transactions, destinations, notifications, refunds,
-                mock(NotificationRecipientService.class));
+                mock(NotificationRecipientService.class), mock(DocumentIssuanceService.class));
 
         assertThatThrownBy(() -> service.confirm(91L, "finance"))
                 .isInstanceOf(IllegalStateException.class)
@@ -488,10 +504,16 @@ class PaymentAttemptServiceTest {
                 .thenReturn(BigDecimal.ZERO);
         when(waivers.findByFeeIdAndActiveTrueOrderByApprovedAtDesc(25L)).thenReturn(List.of());
         when(attempts.save(any(PaymentAttempt.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        PaymentTransaction persistedTransaction = mock(PaymentTransaction.class);
+        when(persistedTransaction.getId()).thenReturn(202L);
+        when(transactions.saveAndFlush(any(PaymentTransaction.class))).thenReturn(persistedTransaction);
+        DocumentIssuanceService documentIssuances = mock(DocumentIssuanceService.class);
+        when(documentIssuances.nextDocumentNumber("RCT", java.time.LocalDate.now().getYear()))
+                .thenReturn("RCT-2026-000002");
 
         PaymentAttemptService service = new PaymentAttemptService(
                 attempts, fees, allocations, waivers, auditLogs, users, transactions, destinations, notifications, refunds,
-                mock(NotificationRecipientService.class));
+                mock(NotificationRecipientService.class), documentIssuances);
         CreatePaymentAttemptRequest request = new CreatePaymentAttemptRequest();
         request.setFeeId(25L);
         request.setAmount(new BigDecimal("40.00"));
@@ -544,10 +566,16 @@ class PaymentAttemptServiceTest {
                 .thenReturn(List.of(refund));
         when(waivers.findByFeeIdAndActiveTrueOrderByApprovedAtDesc(25L)).thenReturn(List.of());
         when(attempts.save(any(PaymentAttempt.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        PaymentTransaction persistedTransaction = mock(PaymentTransaction.class);
+        when(persistedTransaction.getId()).thenReturn(204L);
+        when(transactions.saveAndFlush(any(PaymentTransaction.class))).thenReturn(persistedTransaction);
+        DocumentIssuanceService documentIssuances = mock(DocumentIssuanceService.class);
+        when(documentIssuances.nextDocumentNumber("RCT", java.time.LocalDate.now().getYear()))
+                .thenReturn("RCT-" + java.time.LocalDate.now().getYear() + "-000004");
 
         PaymentAttemptService service = new PaymentAttemptService(
                 attempts, fees, allocations, waivers, auditLogs, users, transactions, destinations, notifications, refunds,
-                mock(NotificationRecipientService.class));
+                mock(NotificationRecipientService.class), documentIssuances);
         service.confirm(18L);
 
         assertThat(fee.isPaid()).isFalse();

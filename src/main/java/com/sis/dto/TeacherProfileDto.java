@@ -5,6 +5,7 @@ import java.util.Set;
 public class TeacherProfileDto {
     private Long id;
     private String username;
+    private String userIdentifier;
     private String fullName;
     private String profileImagePath;
     private Long departmentId;
@@ -37,6 +38,9 @@ public class TeacherProfileDto {
     public void setUsername(String username) {
         this.username = username;
     }
+
+    public String getUserIdentifier() { return userIdentifier; }
+    public void setUserIdentifier(String userIdentifier) { this.userIdentifier = userIdentifier; }
 
     public String getFullName() {
         return fullName;

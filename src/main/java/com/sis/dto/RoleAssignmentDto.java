@@ -2,6 +2,7 @@ package com.sis.dto;
 
 public record RoleAssignmentDto(
         Long id,
+        String assignmentIdentifier,
         String role,
         String label,
         String scopeType,
@@ -18,8 +19,10 @@ public record RoleAssignmentDto(
             case HOD -> "Head of Department";
             case ADMISSIONS_OFFICER -> "Admissions Officer";
             case EXAMINATION_OFFICER -> "Examination Officer";
+            case APPLICANT -> "Applicant";
+            case GUARDIAN -> "Guardian";
         };
-        return new RoleAssignmentDto(assignment.getId(), role, label,
+        return new RoleAssignmentDto(assignment.getId(), assignment.getAssignmentIdentifier(), role, label,
                 assignment.getScopeType(), assignment.getScopeId());
     }
 }

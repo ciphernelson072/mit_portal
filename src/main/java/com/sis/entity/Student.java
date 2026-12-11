@@ -53,7 +53,7 @@ public class Student {
     @Column
     private String enrollmentDate;
 
-    @Column(name = "registration_number", unique = true, length = 40)
+    @Column(name = "registration_number", unique = true, length = 80)
     private String registrationNumber;
 
     // Academic information - address and other details

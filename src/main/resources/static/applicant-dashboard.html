@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Applicant portal | MIT Portal</title>
+  <link rel="stylesheet" href="css/identifier-portal.css">
+</head>
+<body>
+  <main class="identifier-card">
+    <header class="portal-header">
+      <div><h1>Applicant portal</h1><p id="accountIdentifier">Loading account…</p></div>
+      <button id="logoutButton" type="button" class="secondary">Sign out</button>
+    </header>
+    <h2>Your applications</h2>
+    <p id="applicationsStatus" role="status" aria-live="polite">Loading applications…</p>
+    <div id="applications"></div>
+    <a href="admissions.html">Submit another application</a>
+  </main>
+  <script src="js/auth.js"></script>
+  <script src="js/applicant-dashboard.js"></script>
+</body>
+</html>

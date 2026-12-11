@@ -25,6 +25,9 @@ public class UserRoleAssignment {
     @Column(name = "role_code", nullable = false, length = 50)
     private Role role;
 
+    @Column(name = "assignment_identifier", unique = true, length = 100)
+    private String assignmentIdentifier;
+
     @Column(name = "scope_type", nullable = false, length = 30)
     private String scopeType = "GLOBAL";
 
@@ -65,6 +68,14 @@ public class UserRoleAssignment {
 
     public Role getRole() {
         return role;
+    }
+
+    public String getAssignmentIdentifier() {
+        return assignmentIdentifier;
+    }
+
+    public void setAssignmentIdentifier(String assignmentIdentifier) {
+        this.assignmentIdentifier = assignmentIdentifier;
     }
 
     public String getScopeType() {

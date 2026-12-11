@@ -66,7 +66,8 @@ class StudentProfileUpdateTest {
                 mock(FeeRepository.class), mock(AssignmentRepository.class),
                 mock(PasswordEncoder.class), mock(AcademicRecordService.class),
                 mock(FeeService.class), mock(MessagingService.class),
-                mock(CourseMaterialService.class));
+                mock(CourseMaterialService.class),
+                mock(HumanIdentifierService.class));
         UpdateStudentRequest request = new UpdateStudentRequest();
         request.setFullName("Updated Student");
         request.setEmail("student@example.edu");

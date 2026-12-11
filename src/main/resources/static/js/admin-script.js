@@ -649,7 +649,7 @@ async function loadAcademicOperationOptions() {
     populateAcademicOptions('examCourseId', courses, 'No courses configured',
       course => `${course.courseCode || 'Course'} · ${course.name} (#${course.id})`);
     populateAcademicOptions('resultStudentId', students, 'No students configured',
-      student => `${student.fullName} · ${student.registrationNumber || student.username} (#${student.id})`);
+      student => `${student.fullName} · ${student.registrationNumber || student.userIdentifier || student.username}`);
     populateAcademicOptions('resultExamId', exams, 'No examinations configured',
       exam => `${exam.title} · ${String(exam.startsAt || '').replace('T', ' ')} (#${exam.id})`);
     setAdminStatus(statusId, '', 'info');
@@ -998,7 +998,7 @@ async function loadUsers() {
       const assignmentAction = role === 'ADMIN' || role === 'STUDENT'
         ? ''
         : `<button class="btn-small" data-csp-action="openRoleAssignments" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([user.id]))}">Manage roles</button>`;
-      return `<tr><td>#${user.id}</td><td>${escapeHtml(user.username)}</td><td>${escapeHtml(user.role)}</td><td>${escapeHtml(user.email || '—')}<br><small>${emailStatus}</small></td><td>${active ? 'Active' : 'Deactivated'}</td><td>${editAction}${statusAction}${assignmentAction}</td></tr>`;
+      return `<tr><td>${escapeHtml(user.userIdentifier || user.username)}</td><td>${escapeHtml(user.username)}</td><td>${escapeHtml(user.role)}</td><td>${escapeHtml(user.email || '—')}<br><small>${emailStatus}</small></td><td>${active ? 'Active' : 'Deactivated'}</td><td>${editAction}${statusAction}${assignmentAction}</td></tr>`;
     }).join('') : '<tr><td colspan="6">No users found.</td></tr>';
   } catch (err) {
     tbody.innerHTML = `<tr><td colspan="6">${escapeHtml(err.message)}</td></tr>`;
@@ -1535,7 +1535,7 @@ async function loadDeletedUsers() {
       const action = managedRole
         ? '<span class="muted">Use the managed workflow</span>'
         : `<button class="btn-small" data-csp-action="restoreUser" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([(user.id)]))}">Restore</button>`;
-      return `<tr><td>#${user.id}</td><td>${escapeHtml(user.username)}</td><td>${escapeHtml(user.role)}</td><td>${escapeHtml(user.email || '—')}</td><td>Deactivated</td><td>${action}</td></tr>`;
+      return `<tr><td>${escapeHtml(user.userIdentifier || user.username)}</td><td>${escapeHtml(user.username)}</td><td>${escapeHtml(user.role)}</td><td>${escapeHtml(user.email || '—')}</td><td>Deactivated</td><td>${action}</td></tr>`;
     }).join('') : '<tr><td colspan="6">No deleted users found.</td></tr>';
   } catch (err) { tbody.innerHTML = `<tr><td colspan="6">${escapeHtml(err.message)}</td></tr>`; }
 }
@@ -2323,7 +2323,7 @@ async function renderRecentStudents() {
     tbody.innerHTML = students.map(s => `
       <tr>
         <td>${escapeHtml(s.fullName)}</td>
-        <td>${escapeHtml(s.registrationNumber || `#${s.id}`)}</td>
+        <td>${escapeHtml(s.registrationNumber || s.userIdentifier || s.username)}</td>
         <td>${escapeHtml(s.className || '—')}</td>
         <td><span class="badge ${s.active ? 'active' : 'inactive'}">${s.active ? 'Active' : 'Deactivated'}</span></td>
       </tr>`).join('');
@@ -2408,12 +2408,38 @@ function openStudentForm(prefill = {}, onCreated = null) {
         <div class="modal-field"><label>Phone</label><input name="phone" value="${escapeHtml(prefill.phone || '')}"></div>
       </div>
       <div class="modal-field"><label>Class / Program</label><input name="className" value="${escapeHtml(prefill.className || '')}" placeholder="e.g. B.IT Year 2"></div>
+      ${admissionEnrollment ? '' : `
+        <div class="modal-field"><label for="admitProgram">Programme *</label><select id="admitProgram" name="programId" required><option value="">Loading programmes…</option></select></div>
+        <div class="modal-field"><label for="admitAcademicYear">Academic year *</label><select id="admitAcademicYear" name="academicYearId" required><option value="">Loading academic year…</option></select></div>
+      `}
       <div class="modal-actions">
         <button type="button" class="btn-secondary" data-csp-action="closeModal" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([]))}">Cancel</button>
         <button type="submit" class="btn-primary">${onCreated ? 'Create account and enroll' : 'Admit Student'}</button>
       </div>
     </form>
   `);
+  if (!admissionEnrollment) {
+    Promise.all([
+      apiGet('/public/admissions/programs'),
+      apiGet('/public/admissions/academic-year'),
+    ]).then(([programs, year]) => {
+      const programSelect = document.getElementById('admitProgram');
+      const yearSelect = document.getElementById('admitAcademicYear');
+      if (!programSelect || !yearSelect) return;
+      programSelect.replaceChildren(new Option('Select a programme', ''));
+      programs.forEach(program => programSelect.add(new Option(`${program.code} · ${program.name}`, program.id)));
+      yearSelect.replaceChildren(new Option(year.name || 'No active academic year', year.id || ''));
+      if (!year.id) yearSelect.setCustomValidity('An active academic year must be configured before admission.');
+    }).catch(error => {
+      const form = document.getElementById('admitStudentForm');
+      if (form) {
+        const status = document.createElement('p');
+        status.className = 'error';
+        status.textContent = `Admission choices could not be loaded: ${error.message}`;
+        form.prepend(status);
+      }
+    });
+  }
   document.getElementById('admitStudentForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
@@ -2422,6 +2448,10 @@ function openStudentForm(prefill = {}, onCreated = null) {
         fullName: fd.get('fullName'), username: fd.get('username'),
         ...(admissionEnrollment ? {} : { password: fd.get('password') }),
         ...(admissionEnrollment ? {} : { className: fd.get('className') }),
+        ...(admissionEnrollment ? {} : {
+          programId: Number(fd.get('programId')),
+          academicYearId: Number(fd.get('academicYearId')),
+        }),
         email: fd.get('email'), phone: fd.get('phone'),
       };
       if (onCreated) {

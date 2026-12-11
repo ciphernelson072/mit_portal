@@ -14,10 +14,12 @@ import com.sis.entity.AdmissionApplication;
 import com.sis.entity.AdmissionApplicationStatus;
 import com.sis.entity.AuditLog;
 import com.sis.entity.Program;
+import com.sis.entity.Role;
 import com.sis.entity.Student;
 import com.sis.entity.StudentLifecycleStatus;
 import com.sis.entity.StudentProgram;
 import com.sis.entity.StudentStatusHistory;
+import com.sis.entity.User;
 import com.sis.repository.AcademicYearRepository;
 import com.sis.repository.AdmissionApplicationRepository;
 import com.sis.repository.AuditLogRepository;
@@ -28,6 +30,7 @@ import com.sis.repository.StudentStatusHistoryRepository;
 import com.sis.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.security.SecureRandom;
 import java.util.Base64;
@@ -52,13 +55,19 @@ public class AdmissionService {
     private final AutomaticCourseAssignmentService automaticCourseAssignments;
     private final AuditLogRepository auditLogs;
     private final UserRepository users;
+    private final HumanIdentifierService humanIdentifiers;
+    private final UserRoleAssignmentService roleAssignments;
+    private final PasswordEncoder passwordEncoder;
     private final SecureRandom secureRandom = new SecureRandom();
 
     public AdmissionService(AdmissionApplicationRepository applications, ProgramRepository programs,
                             AcademicYearRepository academicYears, StudentRepository students,
                             StudentProgramRepository studentPrograms, StudentStatusHistoryRepository statusHistory,
                             AdminService adminService, AutomaticCourseAssignmentService automaticCourseAssignments,
-                            AuditLogRepository auditLogs, UserRepository users) {
+                            AuditLogRepository auditLogs, UserRepository users,
+                            HumanIdentifierService humanIdentifiers,
+                            UserRoleAssignmentService roleAssignments,
+                            PasswordEncoder passwordEncoder) {
         this.applications = applications;
         this.programs = programs;
         this.academicYears = academicYears;
@@ -69,9 +78,16 @@ public class AdmissionService {
         this.automaticCourseAssignments = automaticCourseAssignments;
         this.auditLogs = auditLogs;
         this.users = users;
+        this.humanIdentifiers = humanIdentifiers;
+        this.roleAssignments = roleAssignments;
+        this.passwordEncoder = passwordEncoder;
     }
 
     public AdmissionApplication submit(AdmissionApplicationRequest request) {
+        return submit(request, null);
+    }
+
+    public AdmissionApplication submit(AdmissionApplicationRequest request, User authenticatedUser) {
         String normalizedEmail = request.getEmail().trim().toLowerCase(Locale.ROOT);
         AcademicYear year = academicYears.findById(request.getAcademicYearId())
                 .orElseThrow(() -> new IllegalArgumentException("Academic year not found"));
@@ -82,15 +98,43 @@ public class AdmissionService {
                 .filter(item -> programs.existsActiveInDirectory(item.getId()))
                 .orElseThrow(() -> new IllegalArgumentException("Active program not found"));
 
+        User applicant = users.findByEmailIgnoreCase(normalizedEmail).orElse(null);
+        if (applicant != null) {
+            if (authenticatedUser == null || !applicant.getId().equals(authenticatedUser.getId())) {
+                throw new IllegalStateException(
+                        "This email already has an account. Sign in with that account before applying.");
+            }
+        } else if (authenticatedUser != null) {
+            throw new IllegalArgumentException("The application email must match the signed-in applicant account.");
+        } else {
+            applicant = newApplicantAccount(normalizedEmail, request.getApplicantName(), request.getPhone());
+        }
+
         AdmissionApplication application = new AdmissionApplication();
-        application.setApplicationNumber("APP-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase());
+        application.setApplicationNumber(humanIdentifiers.nextApplicationNumber(year));
         application.setApplicantName(request.getApplicantName());
         application.setEmail(normalizedEmail);
         application.setNormalizedEmail(normalizedEmail);
         application.setPhone(request.getPhone());
         application.setProgram(program);
         application.setAcademicYear(year);
+        application.setApplicantUser(applicant);
         return applications.save(application);
+    }
+
+    private User newApplicantAccount(String email, String name, String phone) {
+        String username = "applicant-" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        byte[] randomPassword = new byte[48];
+        secureRandom.nextBytes(randomPassword);
+        User applicant = new User(username, passwordEncoder.encode(Base64.getUrlEncoder()
+                .withoutPadding().encodeToString(randomPassword)), Role.APPLICANT);
+        applicant.setUserIdentifier(humanIdentifiers.nextUserIdentifier(humanIdentifiers.currentYear()));
+        applicant.setEmail(email);
+        applicant.setPhone(phone);
+        applicant.setEmailVerified(false);
+        applicant.setIsActive(false);
+        applicant.setPasswordChangeRequired(true);
+        return users.save(applicant);
     }
 
     @Transactional(readOnly = true)
@@ -144,7 +188,7 @@ public class AdmissionService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> enrollmentCandidates(Long applicationId) {
-        AdmissionApplication application = applications.findByIdWithProgramAndAcademicYear(applicationId)
+        AdmissionApplication application = applications.findByIdForDecisionWithProgramAndAcademicYear(applicationId)
                 .orElseThrow(() -> new IllegalArgumentException("Application not found"));
         if (application.getStatus() != AdmissionApplicationStatus.ACCEPTED) {
             throw new IllegalStateException("Only accepted applications can be enrolled");
@@ -166,7 +210,7 @@ public class AdmissionService {
     }
 
     public AdmissionEnrollmentResult enroll(Long applicationId, EnrollAdmissionRequest request, String changedBy) {
-        AdmissionApplication application = applications.findByIdWithProgramAndAcademicYear(applicationId)
+        AdmissionApplication application = applications.findByIdForDecisionWithProgramAndAcademicYear(applicationId)
                 .orElseThrow(() -> new IllegalArgumentException("Application not found"));
         if (application.getStatus() != AdmissionApplicationStatus.ACCEPTED) {
             throw new IllegalStateException("Only an accepted application can be enrolled");
@@ -183,7 +227,7 @@ public class AdmissionService {
     @Transactional(rollbackFor = Exception.class)
     public AdmissionEnrollmentCredentialsResponse createStudentAndEnroll(
             Long applicationId, CreateAdmittedStudentRequest request, String changedBy) {
-        AdmissionApplication application = applications.findByIdWithProgramAndAcademicYear(applicationId)
+        AdmissionApplication application = applications.findByIdForDecisionWithProgramAndAcademicYear(applicationId)
                 .orElseThrow(() -> new IllegalArgumentException("Application not found"));
         if (application.getStatus() != AdmissionApplicationStatus.ACCEPTED) {
             throw new IllegalStateException("Only an accepted application can be enrolled");
@@ -194,6 +238,45 @@ public class AdmissionService {
             throw new IllegalArgumentException("Student email must match the accepted applicant's email");
         }
 
+        User applicantUser = application.getApplicantUser();
+        if (applicantUser != null && applicantUser.getRole() != Role.APPLICANT
+                && applicantUser.getRole() != Role.STUDENT) {
+            throw new IllegalStateException(
+                    "The linked account is not eligible for student enrollment; contact Admissions.");
+        }
+        if (applicantUser != null && (applicantUser.getRole() == Role.APPLICANT
+                || applicantUser.getRole() == Role.STUDENT)) {
+            Student student = students.findByUserId(applicantUser.getId()).orElse(null);
+            if (student == null) {
+                if (applicantUser.getRole() != Role.APPLICANT) {
+                    throw new IllegalStateException(
+                            "The linked student account has no student profile; contact the Registrar.");
+                }
+                student = new Student(applicantUser, request.getFullName(), application.getProgram().getName());
+                student.setEmail(application.getEmail());
+                student.setPhone(application.getPhone());
+                student.setEnrollmentDate(LocalDateTime.now().toLocalDate().toString());
+                student.setRegistrationNumber(humanIdentifiers.nextStudentRegistrationNumber(
+                        application.getProgram(), application.getAcademicYear()));
+                student = students.save(student);
+            }
+            if (applicantUser.getRole() == Role.APPLICANT) {
+                roleAssignments.promoteApplicantToStudent(applicantUser);
+                users.save(applicantUser);
+            }
+            StudentProgram enrollment = enroll(application, student, changedBy);
+            AutomaticCourseAssignmentSummary assignments = automaticCourseAssignments.assignStudentForOpenTerms(
+                    student.getId(), enrollment.getProgram().getId(), enrollment.getAcademicYear().getId());
+            AdmissionEnrollmentCredentialsResponse response = new AdmissionEnrollmentCredentialsResponse(
+                    enrollment.getId(), student.getId(), enrollment.getProgram().getId(),
+                    enrollment.getAcademicYear().getId(), enrollment.getStatus().name(),
+                    applicantUser.getUsername(), null);
+            response.setUserIdentifier(applicantUser.getUserIdentifier());
+            response.setExistingApplicantAccount(true);
+            response.setAutomaticAssignments(assignments);
+            return response;
+        }
+
         String temporaryPassword = generateTemporaryPassword();
         CreateStudentRequest studentRequest = new CreateStudentRequest();
         studentRequest.setUsername(request.getUsername());
@@ -202,6 +285,8 @@ public class AdmissionService {
         studentRequest.setEmail(application.getEmail());
         studentRequest.setPhone(application.getPhone());
         studentRequest.setClassName(application.getProgram().getName());
+        studentRequest.setProgramId(application.getProgram().getId());
+        studentRequest.setAcademicYearId(application.getAcademicYear().getId());
         AdminStudentDto created = adminService.admitStudent(studentRequest);
         Student student = students.findById(created.getId())
                 .orElseThrow(() -> new IllegalStateException("Created student account could not be loaded"));
@@ -216,6 +301,7 @@ public class AdmissionService {
                 enrollment.getStatus().name(),
                 created.getUsername(),
                 temporaryPassword);
+        response.setUserIdentifier(created.getUserIdentifier());
         response.setAutomaticAssignments(assignments);
         return response;
     }

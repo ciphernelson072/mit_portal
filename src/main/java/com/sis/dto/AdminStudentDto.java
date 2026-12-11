@@ -7,6 +7,7 @@ public class AdminStudentDto {
     private String fullName;
     private String className;
     private String username;
+    private String userIdentifier;
     private String email;
     private String phone;
     private String address;
@@ -60,6 +61,9 @@ public class AdminStudentDto {
     public String getUsername() {
         return username;
     }
+
+    public String getUserIdentifier() { return userIdentifier; }
+    public void setUserIdentifier(String userIdentifier) { this.userIdentifier = userIdentifier; }
 
     public void setUsername(String username) {
         this.username = username;

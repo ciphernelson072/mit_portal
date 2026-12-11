@@ -35,15 +35,17 @@ public class FeeService {
     private final PaymentAllocationRepository allocations;
     private final PaymentRefundRepository refunds;
     private final FeeWaiverRepository waivers;
+    private final DocumentIssuanceService issuances;
 
     public FeeService(FeeRepository feeRepository, PaymentTransactionRepository transactions,
                       PaymentAllocationRepository allocations, PaymentRefundRepository refunds,
-                      FeeWaiverRepository waivers) {
+                      FeeWaiverRepository waivers, DocumentIssuanceService issuances) {
         this.feeRepository = feeRepository;
         this.transactions = transactions;
         this.allocations = allocations;
         this.refunds = refunds;
         this.waivers = waivers;
+        this.issuances = issuances;
     }
 
     public List<FeeDto> getFeesForStudent(Long studentId) {
@@ -89,7 +91,11 @@ public class FeeService {
     }
 
     public FeeDto createFee(Student student, String description, BigDecimal amount, LocalDate dueDate) {
-        Fee saved = feeRepository.save(new Fee(student, description, amount, dueDate));
+        int year = LocalDate.now().getYear();
+        Fee fee = new Fee(student, description, amount, dueDate);
+        fee.setInvoiceNumber(issuances.nextDocumentNumber("INV", year));
+        Fee saved = feeRepository.saveAndFlush(fee);
+        issuances.issueReserved("INV", "FEE", saved.getId(), saved.getInvoiceNumber());
         return toStudentFeeDto(saved);
     }
 
@@ -136,6 +142,7 @@ public class FeeService {
                 fee.isPaid(), fee.getDueDate(), fee.getPaidDate());
         FeeSettlement settlement = feeSettlement(fee);
         dto.setSettlementAmounts(settlement.amountPaid, settlement.balance);
+        dto.setInvoiceNumber(fee.getInvoiceNumber());
         return dto;
     }
 

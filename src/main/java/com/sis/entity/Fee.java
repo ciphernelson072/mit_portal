@@ -27,6 +27,9 @@ public class Fee {
     @Column(nullable = false)
     private boolean paid;
 
+    @Column(name = "invoice_number", unique = true, length = 80)
+    private String invoiceNumber;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private FeeStatus status = FeeStatus.DRAFT;
@@ -83,6 +86,9 @@ public class Fee {
     public boolean isPaid() {
         return paid;
     }
+
+    public String getInvoiceNumber() { return invoiceNumber; }
+    public void setInvoiceNumber(String invoiceNumber) { this.invoiceNumber = invoiceNumber; }
 
     public void setPaid(boolean paid) {
         this.paid = paid;
