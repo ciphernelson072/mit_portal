@@ -62,6 +62,30 @@ class FlywayMigrationRecoveryConfigurationTest {
     }
 
     @Test
+    void repairsFailedHierarchicalIdentifierMigrationsBeforeMigrating() {
+        for (var expected : java.util.Map.of(
+                "70", "hierarchical identifier schema",
+                "71", "backfill hierarchical identifiers",
+                "72", "enforce identifier uniqueness").entrySet()) {
+            Flyway flyway = mock(Flyway.class);
+            MigrationInfoService info = mock(MigrationInfoService.class);
+            MigrationInfo failedMigration = mock(MigrationInfo.class);
+            when(flyway.info()).thenReturn(info);
+            when(info.all()).thenReturn(new MigrationInfo[]{failedMigration});
+            when(failedMigration.getState()).thenReturn(MigrationState.FAILED);
+            when(failedMigration.getVersion()).thenReturn(MigrationVersion.fromVersion(expected.getKey()));
+            when(failedMigration.isChecksumMatching()).thenReturn(true);
+            when(failedMigration.getDescription()).thenReturn(expected.getValue());
+
+            configuration.flywayMigrationStrategy().migrate(flyway);
+
+            var order = inOrder(flyway);
+            order.verify(flyway).repair();
+            order.verify(flyway).migrate();
+        }
+    }
+
+    @Test
     void refusesToRepairAnyOtherFailedMigration() {
         Flyway flyway = mock(Flyway.class);
         MigrationInfoService info = mock(MigrationInfoService.class);

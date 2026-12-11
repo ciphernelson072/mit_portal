@@ -52,9 +52,13 @@ public class V71__backfill_hierarchical_identifiers extends BaseJavaMigration {
 
     private void backfillUsers(Connection connection, int migrationYear) throws Exception {
         try (Statement query = connection.createStatement();
-             ResultSet rows = query.executeQuery("SELECT id FROM users ORDER BY id")) {
+             ResultSet rows = query.executeQuery("SELECT id, user_identifier FROM users ORDER BY id")) {
             while (rows.next()) {
                 long id = rows.getLong("id");
+                String existing = rows.getString("user_identifier");
+                if (existing != null && !existing.isBlank()) {
+                    continue;
+                }
                 long sequence = next(connection, "USER:" + migrationYear);
                 try (PreparedStatement update = connection.prepareStatement(
                         "UPDATE users SET user_identifier = ?, identifier_issued_at = ? WHERE id = ?")) {
@@ -78,9 +82,14 @@ public class V71__backfill_hierarchical_identifiers extends BaseJavaMigration {
                 LocalDate startDate = rows.getDate("start_date") == null
                         ? LocalDate.of(fallbackYear, 1, 1) : rows.getDate("start_date").toLocalDate();
                 int year = startDate.getYear();
+                String oldNumber = rows.getString("application_number");
+                if (oldNumber != null && oldNumber.toUpperCase(Locale.ROOT).startsWith("APP-")) {
+                    addAlias(connection, oldNumber, "APPLICATION", id);
+                    continue;
+                }
                 long sequence = next(connection, "APPLICATION:" + year);
                 String identifier = String.format(Locale.ROOT, "APP-%04d-%06d", year, sequence);
-                addAlias(connection, rows.getString("application_number"), "APPLICATION", id);
+                addAlias(connection, oldNumber, "APPLICATION", id);
                 try (PreparedStatement update = connection.prepareStatement(
                         "UPDATE admission_applications SET application_number = ? WHERE id = ?")) {
                     update.setString(1, identifier);
@@ -129,6 +138,11 @@ public class V71__backfill_hierarchical_identifiers extends BaseJavaMigration {
 
     private void backfillStudents(Connection connection, List<StudentRow> students) throws Exception {
         for (StudentRow student : students) {
+            if (student.oldIdentifier() != null
+                    && student.oldIdentifier().toUpperCase(Locale.ROOT).startsWith("MIT/")) {
+                addAlias(connection, student.oldIdentifier(), "STUDENT", student.id());
+                continue;
+            }
             int year = student.academicYear();
             String programCode = student.programCode().trim().toUpperCase(Locale.ROOT);
             long sequence = next(connection, "STUDENT:" + year + ":" + programCode);
@@ -149,6 +163,12 @@ public class V71__backfill_hierarchical_identifiers extends BaseJavaMigration {
              ResultSet rows = query.executeQuery("SELECT id, employee_number, hire_date FROM staff ORDER BY id")) {
             while (rows.next()) {
                 long id = rows.getLong("id");
+                String existing = rows.getString("employee_number");
+                if (existing != null
+                        && existing.toUpperCase(Locale.ROOT).startsWith("MIT-EMP-")) {
+                    addAlias(connection, existing, "STAFF", id);
+                    continue;
+                }
                 java.sql.Date hireDate = rows.getDate("hire_date");
                 int year = hireDate == null ? fallbackYear : hireDate.toLocalDate().getYear();
                 long sequence = next(connection, "EMPLOYEE:" + year);
@@ -164,13 +184,18 @@ public class V71__backfill_hierarchical_identifiers extends BaseJavaMigration {
     }
 
     private void backfillRoleAssignments(Connection connection, int fallbackYear) throws Exception {
-        String sql = "SELECT a.id, a.role_code, a.scope_type, a.scope_id, a.created_at, d.code AS department_code "
+        String sql = "SELECT a.id, a.role_code, a.scope_type, a.scope_id, a.created_at, "
+                + "a.assignment_identifier, d.code AS department_code "
                 + "FROM user_role_assignments a "
                 + "LEFT JOIN departments d ON a.scope_type = 'DEPARTMENT' AND d.id = a.scope_id "
                 + "ORDER BY a.id";
         try (Statement query = connection.createStatement(); ResultSet rows = query.executeQuery(sql)) {
             while (rows.next()) {
                 long id = rows.getLong("id");
+                String existing = rows.getString("assignment_identifier");
+                if (existing != null && !existing.isBlank()) {
+                    continue;
+                }
                 String role = rows.getString("role_code");
                 String scopeType = rows.getString("scope_type");
                 String unit = "GLOBAL".equals(scopeType) ? "HQ"
@@ -214,9 +239,13 @@ public class V71__backfill_hierarchical_identifiers extends BaseJavaMigration {
 
     private void backfillInvoices(Connection connection, int fallbackYear) throws Exception {
         try (Statement query = connection.createStatement();
-             ResultSet rows = query.executeQuery("SELECT id, due_date FROM fees ORDER BY id")) {
+             ResultSet rows = query.executeQuery("SELECT id, due_date, invoice_number FROM fees ORDER BY id")) {
             while (rows.next()) {
                 long id = rows.getLong("id");
+                String existing = rows.getString("invoice_number");
+                if (existing != null && !existing.isBlank()) {
+                    continue;
+                }
                 java.sql.Date dueDate = rows.getDate("due_date");
                 int year = dueDate == null ? fallbackYear : dueDate.toLocalDate().getYear();
                 String number = issueDocument(connection, "INV", "FEE", id, year);
@@ -234,9 +263,13 @@ public class V71__backfill_hierarchical_identifiers extends BaseJavaMigration {
 
     private void backfillReceipts(Connection connection, int fallbackYear) throws Exception {
         try (Statement query = connection.createStatement();
-             ResultSet rows = query.executeQuery("SELECT id, created_at FROM payment_transactions ORDER BY id")) {
+             ResultSet rows = query.executeQuery("SELECT id, created_at, receipt_number FROM payment_transactions ORDER BY id")) {
             while (rows.next()) {
                 long id = rows.getLong("id");
+                String existing = rows.getString("receipt_number");
+                if (existing != null && !existing.isBlank()) {
+                    continue;
+                }
                 Timestamp createdAt = rows.getTimestamp("created_at");
                 int year = createdAt == null ? fallbackYear : createdAt.toLocalDateTime().getYear();
                 String number = issueDocument(connection, "RCT", "PAYMENT", id, year);
@@ -254,6 +287,18 @@ public class V71__backfill_hierarchical_identifiers extends BaseJavaMigration {
 
     private String issueDocument(Connection connection, String type, String sourceType,
                                  long sourceId, int year) throws Exception {
+        try (PreparedStatement existing = connection.prepareStatement(
+                "SELECT document_number FROM document_issuances "
+                        + "WHERE document_type = ? AND source_type = ? AND source_id = ?")) {
+            existing.setString(1, type);
+            existing.setString(2, sourceType);
+            existing.setLong(3, sourceId);
+            try (ResultSet row = existing.executeQuery()) {
+                if (row.next()) {
+                    return row.getString(1);
+                }
+            }
+        }
         long sequence = next(connection, "DOCUMENT:" + type + ":" + year);
         String number = String.format(Locale.ROOT, "%s-%04d-%06d", type, year, sequence);
         byte[] tokenBytes = new byte[32];
@@ -319,10 +364,20 @@ public class V71__backfill_hierarchical_identifiers extends BaseJavaMigration {
         if (value == null || value.isBlank()) {
             return;
         }
+        String normalized = value.trim().toUpperCase(Locale.ROOT);
+        try (PreparedStatement lookup = connection.prepareStatement(
+                "SELECT id FROM identifier_aliases WHERE alias_value = ?")) {
+            lookup.setString(1, normalized);
+            try (ResultSet row = lookup.executeQuery()) {
+                if (row.next()) {
+                    return;
+                }
+            }
+        }
         try (PreparedStatement insert = connection.prepareStatement(
                 "INSERT INTO identifier_aliases (alias_value, entity_type, entity_id, created_at) "
                         + "VALUES (?, ?, ?, CURRENT_TIMESTAMP)")) {
-            insert.setString(1, value.trim().toUpperCase(Locale.ROOT));
+            insert.setString(1, normalized);
             insert.setString(2, entityType);
             insert.setLong(3, entityId);
             insert.executeUpdate();
