@@ -6,7 +6,8 @@
 .gitkeep
 .htaccess
 node_modules/
-target/
+target/*
+!target/sis-0.0.1-SNAPSHOT.jar
 bin/
 test-results/
 playwright-report/
