@@ -219,8 +219,6 @@ jobs:
           echo "Render accepted deployment for commit ${GITHUB_SHA}."
 
       - name: Wait for this deployment to become live
-        id: wait-for-live
-        continue-on-error: true
         shell: bash
         env:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
@@ -256,47 +254,6 @@ jobs:
           echo "::error::Render deployment ${DEPLOY_ID} did not become live before the timeout."
           exit 1
 
-      - name: Diagnose failed Render deployment
-        if: always() && steps.wait-for-live.outcome == 'failure'
-        shell: bash
-        env:
-          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
-          RENDER_PRODUCTION_SERVICE_ID: ${{ vars.RENDER_PRODUCTION_SERVICE_ID }}
-          DEPLOY_ID: ${{ steps.trigger.outputs.deploy_id }}
-        run: |
-          set -euo pipefail
-          echo "Fetching filtered Render deployment diagnostics..."
-          deploy_url="https://api.render.com/v1/services/${RENDER_PRODUCTION_SERVICE_ID}/deploys/${DEPLOY_ID}"
-          deploy_response="$(curl --fail --silent --show-error --retry 3 --retry-all-errors \
-            --retry-delay 2 --max-time 20 \
-            --header "Authorization: Bearer ${RENDER_API_KEY}" \
-            --header 'Accept: application/json' "$deploy_url")"
-          echo "Render deploy status: $(jq -r '.status // "unknown"' <<< "$deploy_response")"
-          echo "Render deploy commit: $(jq -r '.commitId // "unknown"' <<< "$deploy_response")"
-
-          logs_url="https://api.render.com/v1/logs?resource=${RENDER_PRODUCTION_SERVICE_ID}&limit=300&direction=backward"
-          logs_response="$(curl --fail --silent --show-error --retry 3 --retry-all-errors \
-            --retry-delay 2 --max-time 20 \
-            --header "Authorization: Bearer ${RENDER_API_KEY}" \
-            --header 'Accept: application/json' "$logs_url")"
-          filtered_logs="$(jq -r '
-            .[]?
-            | [
-                (.timestamp // ""),
-                ((.message // .text // .event // "") | tostring)
-              ]
-            | @tsv
-          ' <<< "$logs_response" \
-            | grep -Ei 'error|exception|failed|failure|flyway|migration|startup|connect|unhealthy|timeout|out of memory|oom|terminated|fatal' \
-            | tail -n 120 || true)"
-          if [[ -n "$filtered_logs" ]]; then
-            echo "Recent relevant Render log lines:"
-            echo "$filtered_logs"
-          else
-            echo "No relevant error/migration lines were returned by the Render logs endpoint."
-          fi
-          exit 1
-
       - name: Verify Render readiness
         shell: bash
         env:
@@ -305,13 +262,17 @@ jobs:
           set -euo pipefail
           service_url="${RENDER_PRODUCTION_SERVICE_URL%/}"
           health_url="${service_url}/actuator/health/readiness"
+          login_url="${service_url}/portal-login.html"
           for attempt in $(seq 1 12); do
             if response="$(curl --fail --silent --max-time 15 "$health_url")" \
               && jq -e '.status == "UP"' <<< "$response" >/dev/null; then
-              echo "Render readiness check passed."
-              exit 0
+              if login_page="$(curl --fail --silent --max-time 15 "$login_url")" \
+                && grep -Fq 'Username or account ID' <<< "$login_page"; then
+                echo "Render readiness and identifier-login verification passed."
+                exit 0
+              fi
             fi
             sleep 10
           done
-          echo "::error::Render readiness did not report UP after deployment."
+          echo "::error::Render readiness did not report UP or the identifier-login UI was not promoted."
           exit 1
