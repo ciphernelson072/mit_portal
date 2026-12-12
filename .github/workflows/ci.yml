@@ -311,13 +311,30 @@ jobs:
           export RENDER_LOG_ANALYTICS=0
           export RENDER_CLI_DISABLE_ANALYTICS=1
           export RENDER_API_KEY
-          "$HOME/.local/bin/render" logs \
-            --resources "${RENDER_PRODUCTION_SERVICE_ID}" \
-            --start "$(date -u -d '30 minutes ago' '+%Y-%m-%dT%H:%M:%SZ')" \
-            --limit 500 \
-            --level error \
-            --output text \
-            || echo "Render CLI error-log query unavailable."
+          render_cli="$HOME/.local/bin/render"
+          if workspaces="$("$render_cli" workspaces --output json 2>/dev/null)"; then
+            workspace_id="$(jq -er '
+              if type == "array" then
+                (.[0].id // .[0].Id // empty)
+              else
+                (.id // .Id // empty)
+              end
+            ' <<< "$workspaces")"
+            if [[ -n "$workspace_id" ]]; then
+              "$render_cli" workspace set "$workspace_id"
+              "$render_cli" logs \
+                --resources "${RENDER_PRODUCTION_SERVICE_ID}" \
+                --start "$(date -u -d '30 minutes ago' '+%Y-%m-%dT%H:%M:%SZ')" \
+                --limit 500 \
+                --level error \
+                --output text \
+                || echo "Render CLI error-log query unavailable."
+            else
+              echo "No Render workspace ID was returned."
+            fi
+          else
+            echo "Render CLI workspace discovery unavailable."
+          fi
           exit 1
 
       - name: Verify Render readiness
