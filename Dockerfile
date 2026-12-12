@@ -1,13 +1,7 @@
-FROM eclipse-temurin:25-jdk AS build
+FROM maven:3.9.9-eclipse-temurin-25 AS build
 WORKDIR /build
 COPY . .
-RUN chmod +x ./mvnw \
-    && for attempt in 1 2 3; do \
-        if MVNW_VERBOSE=true ./mvnw -version; then break; fi; \
-        if [ "$attempt" -eq 3 ]; then exit 1; fi; \
-        sleep $((attempt * 15)); \
-    done \
-    && MVNW_VERBOSE=true ./mvnw -B verify
+RUN mvn -B -ntp verify
 
 FROM eclipse-temurin:25-jre-noble@sha256:a98128a57de944a72bd31fbc79b898edd5a5864d3652071d5bbd2160ab7d7dce
 WORKDIR /app
