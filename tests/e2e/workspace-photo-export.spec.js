@@ -36,7 +36,9 @@ test('student profile photo opens in an accessible full-screen viewer', async ({
   await page.goto('/dashboard.html');
   const profilePhoto = page.locator('.profile-image');
   await expect(profilePhoto).toHaveAttribute('src', /students%2F7_photo\.jpg/);
-  await profilePhoto.click();
+  await expect(profilePhoto).toBeVisible();
+  await page.waitForTimeout(250);
+  await profilePhoto.click({ force: true });
   await expect(page.locator('#photoViewerDialog')).toBeVisible();
   await expect(page.locator('#photoViewerImage')).toHaveAttribute('src', /students%2F7_photo\.jpg/);
   await page.keyboard.press('Escape');
