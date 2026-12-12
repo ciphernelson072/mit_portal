@@ -1,8 +1,10 @@
-document.addEventListener('DOMContentLoaded', () => {
+function initPhotoViewer() {
+  if (document.documentElement.dataset.photoViewerInitialized === 'true') return;
   const dialog = document.getElementById('photoViewerDialog');
   const preview = document.getElementById('photoViewerImage');
   const caption = document.getElementById('photoViewerCaption');
   if (!dialog || !preview || !caption) return;
+  document.documentElement.dataset.photoViewerInitialized = 'true';
 
   function openPhoto(image) {
     if (!image?.src || image.src.startsWith('data:image/svg+xml')) return;
@@ -32,4 +34,10 @@ document.addEventListener('DOMContentLoaded', () => {
     preview.removeAttribute('src');
     caption.textContent = '';
   });
-});
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initPhotoViewer, { once: true });
+} else {
+  initPhotoViewer();
+}
