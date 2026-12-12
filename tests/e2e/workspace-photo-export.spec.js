@@ -24,14 +24,15 @@ test('student profile photo opens in an accessible full-screen viewer', async ({
   await serveProtectedWorkspace(page, 'dashboard.html');
   await routeApiWithCsrf(page, async route => {
     const url = new URL(route.request().url());
-    if (url.pathname === '/api/student/profile') {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
-        id: 7, fullName: 'Alice Student', profileImagePath: 'students/7_photo.jpg',
-      }) });
-    } else {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
-    }
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
   });
+  await page.route('**/api/student/profile', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      id: 7, fullName: 'Alice Student', profileImagePath: 'students/7_photo.jpg',
+    }),
+  }));
 
   await page.goto('/dashboard.html');
   const profilePhoto = page.locator('.profile-image');
