@@ -280,28 +280,44 @@ jobs:
         run: |
           set -euo pipefail
           deploy_url="https://api.render.com/v1/services/${RENDER_PRODUCTION_SERVICE_ID}/deploys/${DEPLOY_ID}"
-          deploy_response="$(curl --fail --silent --show-error --retry 3 --retry-all-errors \
+          if deploy_response="$(curl --fail --silent --show-error --retry 3 --retry-all-errors \
             --retry-delay 2 --max-time 20 \
             --header "Authorization: Bearer ${RENDER_API_KEY}" \
-            --header 'Accept: application/json' "$deploy_url")"
-          echo "Render deploy status: $(jq -r '.status // "unknown"' <<< "$deploy_response")"
-          echo "Render deploy commit: $(jq -r '.commitId // "unknown"' <<< "$deploy_response")"
+            --header 'Accept: application/json' "$deploy_url" 2>/dev/null)"; then
+            echo "Render deploy status: $(jq -r '.status // "unknown"' <<< "$deploy_response")"
+            echo "Render deploy commit: $(jq -r '.commit // {} | .id // "unknown"' <<< "$deploy_response")"
+            echo "Render deploy image: $(jq -r '.image.ref // "unknown"' <<< "$deploy_response")"
+          fi
 
-          events_url="https://api.render.com/v1/services/${RENDER_PRODUCTION_SERVICE_ID}/events"
-          events_response="$(curl --fail --silent --show-error --retry 3 --retry-all-errors \
+          service_url="https://api.render.com/v1/services/${RENDER_PRODUCTION_SERVICE_ID}"
+          if service_response="$(curl --fail --silent --show-error --retry 3 --retry-all-errors \
             --retry-delay 2 --max-time 20 \
             --header "Authorization: Bearer ${RENDER_API_KEY}" \
-            --header 'Accept: application/json' "$events_url")"
-          echo "Recent Render service events:"
-          jq -r '
-            .[]?
-            | [
-                (.createdAt // .timestamp // ""),
-                (.type // ""),
-                (.details // .message // .description // "")
-              ]
-            | @tsv
-          ' <<< "$events_response" | head -n 120
+            --header 'Accept: application/json' "$service_url" 2>/dev/null)"; then
+            echo "Render service: $(jq -r '[.name // "unknown", .type // "unknown", .branch // "unknown", .autoDeploy // "unknown"] | @tsv' <<< "$service_response")"
+          fi
+
+          echo "Recent Render deploy history:"
+          curl --fail --silent --show-error --retry 3 --retry-all-errors \
+            --retry-delay 2 --max-time 20 \
+            --header "Authorization: Bearer ${RENDER_API_KEY}" \
+            --header 'Accept: application/json' \
+            "https://api.render.com/v1/services/${RENDER_PRODUCTION_SERVICE_ID}/deploys?limit=10" \
+            | jq -r '.[]? | [.deploy.id // "", (.deploy.status // ""), (.deploy.createdAt // ""), (.deploy.image.ref // "")] | @tsv' \
+            || echo "Render deploy history unavailable."
+
+          echo "Recent Render service error logs:"
+          curl -fsSL https://raw.githubusercontent.com/render-oss/cli/refs/heads/main/bin/install.sh | sh
+          export RENDER_LOG_ANALYTICS=0
+          export RENDER_CLI_DISABLE_ANALYTICS=1
+          export RENDER_API_KEY
+          "$HOME/.local/bin/render" logs \
+            --resources "${RENDER_PRODUCTION_SERVICE_ID}" \
+            --start "$(date -u -d '30 minutes ago' '+%Y-%m-%dT%H:%M:%SZ')" \
+            --limit 500 \
+            --level error \
+            --output text \
+            || echo "Render CLI error-log query unavailable."
           exit 1
 
       - name: Verify Render readiness
