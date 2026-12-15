@@ -8,9 +8,10 @@ separate JavaScript framework build is required.
 ## Current deployment
 
 The Render service is in the dashboard's `Production` environment. GitHub
-Actions run `239` verified and deployed commit `02b0a56` on 15 December 2026.
-Render readiness and liveness returned `UP`; the live login page uses the
-identifier-enabled sign-in, and public admissions subroutes returned HTTP 200.
+Actions runs `239` and `241` verified and deployed commits `02b0a56` and
+`cd25d96` on 15 December 2026. Render readiness and liveness returned `UP`;
+the live login page uses the identifier-enabled sign-in, and public admissions
+subroutes returned HTTP 200.
 
 Production CI/CD is being reactivated by explicit owner approval: pushes to
 `main` run verification, publish an immutable image, then deploy that exact
