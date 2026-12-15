@@ -19,7 +19,7 @@ current working tree and the checks required before relying on them in Render.
   evaluate code. Continue escaping/sanitizing all untrusted values inserted
   into HTML templates; the dispatcher is not an HTML sanitizer.
 - **Optional MFA:** production keeps MFA available with
-  `MFA_REQUIRED_FOR_PRIVILEGED=false` and `MFA_REQUIRED_FOR_ALL=false`. Users
+  `MFA_REQUIRED_FOR_PRIVILEGED=true` and `MFA_REQUIRED_FOR_ALL=false`. Privileged users
   may enable it for their own accounts. Startup fails if MFA is enabled but
   `MFA_ENCRYPTION_KEY` is missing or is not a Base64-encoded 32-byte key.
   Keep the key stable, private, and recoverable from the approved encrypted
