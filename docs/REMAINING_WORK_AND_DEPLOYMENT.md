@@ -636,7 +636,7 @@ Production Render service or database.
    `COOKIE_SECURE=true`, `SAMPLE_DATA_ENABLED=false`,
    `FLYWAY_BASELINE_ON_MIGRATE=false`, `MFA_ENABLED=true`,
    `MFA_REQUIRED_FOR_ALL=false`, and
-   `MFA_REQUIRED_FOR_PRIVILEGED=false`. MFA is optional for every role;
+   `MFA_REQUIRED_FOR_PRIVILEGED=true`. MFA is mandatory for privileged roles;
    users may enable or disable it for their own accounts. Keep a persistent
    `MFA_ENCRYPTION_KEY` for enrolled users. Preserve the
    Blueprint's proxy setting only behind Render's trusted ingress; do not

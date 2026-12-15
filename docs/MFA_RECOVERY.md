@@ -2,7 +2,8 @@
 
 MFA uses an encrypted TOTP seed and is optional for every role by default.
 Production keeps `MFA_ENABLED=true` so users can opt in, with
-`MFA_REQUIRED_FOR_PRIVILEGED=false` and `MFA_REQUIRED_FOR_ALL=false`. Users
+`MFA_REQUIRED_FOR_PRIVILEGED=true` and `MFA_REQUIRED_FOR_ALL=false`. Privileged
+roles
 manage their own enrollment from Account Security; only an account with MFA
 enabled is asked for a code at sign-in. Existing enrolled accounts remain
 enabled until their owner disables MFA with their password and current code.
@@ -88,7 +89,7 @@ enabled MFA. Never share the QR, secret, password, or OTP.
 
 ## User enrollment
 
-1. Keep `MFA_ENABLED=true`, `MFA_REQUIRED_FOR_PRIVILEGED=false`, and
+1. Keep `MFA_ENABLED=true`, `MFA_REQUIRED_FOR_PRIVILEGED=true`, and
    `MFA_REQUIRED_FOR_ALL=false` for an optional, user-controlled rollout.
 2. Store the encryption key in the deployment secret manager. Never place it in
    source control, server logs, browser console output, or a database backup alone.
