@@ -106,23 +106,28 @@ class FlywayMigrationRecoveryConfigurationTest {
 
     @Test
     void repairsOnlyAllowlistedChecksumsWithMatchingMigrationIdentity() {
-        Flyway flyway = mock(Flyway.class);
-        MigrationInfoService info = mock(MigrationInfoService.class);
-        MigrationInfo mismatch = mock(MigrationInfo.class);
-        when(flyway.info()).thenReturn(info);
-        when(info.all()).thenReturn(new MigrationInfo[]{mismatch});
-        when(mismatch.getState()).thenReturn(MigrationState.SUCCESS);
-        when(mismatch.getVersion()).thenReturn(MigrationVersion.fromVersion("55"));
-        when(mismatch.getDescription()).thenReturn("track student program semester");
-        when(mismatch.isChecksumMatching()).thenReturn(false);
-        when(mismatch.getAppliedChecksum()).thenReturn(123);
-        when(mismatch.getResolvedChecksum()).thenReturn(456);
+        for (var expected : java.util.Map.of(
+                "55", "track student program semester",
+                "70", "hierarchical identifier schema",
+                "72", "enforce identifier uniqueness").entrySet()) {
+            Flyway flyway = mock(Flyway.class);
+            MigrationInfoService info = mock(MigrationInfoService.class);
+            MigrationInfo mismatch = mock(MigrationInfo.class);
+            when(flyway.info()).thenReturn(info);
+            when(info.all()).thenReturn(new MigrationInfo[]{mismatch});
+            when(mismatch.getState()).thenReturn(MigrationState.SUCCESS);
+            when(mismatch.getVersion()).thenReturn(MigrationVersion.fromVersion(expected.getKey()));
+            when(mismatch.getDescription()).thenReturn(expected.getValue());
+            when(mismatch.isChecksumMatching()).thenReturn(false);
+            when(mismatch.getAppliedChecksum()).thenReturn(123);
+            when(mismatch.getResolvedChecksum()).thenReturn(456);
 
-        configuration.flywayMigrationStrategy().migrate(flyway);
+            configuration.flywayMigrationStrategy().migrate(flyway);
 
-        var order = inOrder(flyway);
-        order.verify(flyway).repair();
-        order.verify(flyway).migrate();
+            var order = inOrder(flyway);
+            order.verify(flyway).repair();
+            order.verify(flyway).migrate();
+        }
     }
 
     @Test

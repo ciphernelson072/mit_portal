@@ -33,7 +33,9 @@ public class FlywayMigrationRecoveryConfiguration {
             "59", "coordinate scheduled automation across instances",
             "60", "configure and store admission documents",
             "65", "scoped role assignments",
-            "67", "enforce audit log append only");
+            "67", "enforce audit log append only",
+            "70", "hierarchical identifier schema",
+            "72", "enforce identifier uniqueness");
 
     @Bean
     FlywayMigrationStrategy flywayMigrationStrategy() {
