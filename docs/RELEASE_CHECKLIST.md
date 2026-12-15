@@ -5,13 +5,17 @@ the phased runbook for closing these items and deploying to Render. This
 checklist records evidence; do not mark an item complete until verified in the
 actual target environment.
 
-## Current Production deployment and automation (8 December 2026)
+## Current Production deployment and automation (15 December 2026)
 
-- [x] Manual deployment
-  [`dep-dcbomumq1p3s73bcl58g`](https://dashboard.render.com/web/srv-dbgdds6tlv9c73dveld0/deploys/dep-dcbomumq1p3s73bcl58g)
-  reached Live on image digest
-  `sha256:5e89ff5eb7657c3f6932af5649b61aa584258f75115e5e3b97f0d797a2f34d27`;
-  readiness returned `UP` (HTTP 200).
+- [x] GitHub Actions run
+  [239](https://github.com/ciphernelson072/mit_portal/actions/runs/49483307598)
+  passed verification and deployed commit `02b0a56` to the pinned Production
+  service. Render reported the deployment Live and
+  `/actuator/health/readiness` returned `UP` (HTTP 200).
+- [x] Live identifier-enabled login, public admissions subroutes, and readiness
+  were smoke-checked with no real institutional data.
+- [x] First-administrator bootstrap now marks the initial account for a required
+  password change before it can use portal services.
 - [x] Owner authorized CI-gated automatic deployment directly to the Render
   Production service. The workflow verifies, publishes the immutable commit
   image, deploys that exact image, waits for its deployment ID, and checks

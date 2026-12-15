@@ -83,6 +83,7 @@ public class InitialAdminBootstrap implements ApplicationRunner {
         administrator.setUserIdentifier(humanIdentifiers.nextUserIdentifier(humanIdentifiers.currentYear()));
         administrator.setEmail(email.trim().toLowerCase(Locale.ROOT));
         administrator.setEmailVerified(false);
+        administrator.setPasswordChangeRequired(true);
         User savedAdministrator = userRepository.saveAndFlush(administrator);
         eventPublisher.publishEvent(new UserEmailVerificationRequestedEvent(
                 savedAdministrator.getId(), savedAdministrator.getEmail()));
