@@ -1,6 +1,6 @@
 # Integration Status and Remaining Work
 
-Last reviewed: 8 December 2026
+Last reviewed: 15 December 2026
 
 This inventory compares the portal UI, Spring API/services, and external
 systems. “Implemented” means the code path exists; it does not mean a live
@@ -9,10 +9,9 @@ that depend on institutional scope are explicitly marked as decisions rather
 than assumed requirements.
 
 The current Render service is in the dashboard's `Production` environment.
-Its latest manual deployment, from image commit `e457106`, is Live on digest
-`sha256:5e89ff5eb7657c3f6932af5649b61aa584258f75115e5e3b97f0d797a2f34d27`;
-readiness returned `UP` (HTTP 200). The image commit changed documentation
-only; application code remains the verified `6d9535f` release.
+GitHub Actions run `239` verified and deployed commit `02b0a56` on 15 December
+2026. Render readiness/liveness reported `UP`, and live login/admissions smoke
+checks passed.
 
 The owner authorized CI-gated deployment to this Production service. The
 workflow is restricted to `main`, publishes an immutable commit image only

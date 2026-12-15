@@ -1,14 +1,15 @@
 # Render deployment for testing
 
-## Release status (8 December 2026)
+## Release status (15 December 2026)
 
-The latest manual Production deployment,
-[`dep-dcbomumq1p3s73bcl58g`](https://dashboard.render.com/web/srv-dbgdds6tlv9c73dveld0/deploys/dep-dcbomumq1p3s73bcl58g),
-is Live on image digest
-`sha256:5e89ff5eb7657c3f6932af5649b61aa584258f75115e5e3b97f0d797a2f34d27`.
-The image was published from commit `e457106`, which changed documentation
-only; the application code is unchanged from the `6d9535f` release.
-`/actuator/health/readiness` returned `UP` with HTTP 200 after deployment.
+GitHub Actions run
+[239](https://github.com/ciphernelson072/mit_portal/actions/runs/49483307598)
+passed backend, migration, frontend, browser, Docker, and Production deployment
+verification for commit `02b0a56`. Render deployed the commit-specific image,
+reported the deployment Live, and
+`/actuator/health/readiness` returned `{"status":"UP"}`. The live
+`/portal-login.html` page exposes the username/account-ID sign-in and public
+admissions subroutes returned HTTP 200.
 
 The owner has explicitly authorized automatic deployment to this Production
 service after all GitHub Actions verification gates pass. The workflow deploys

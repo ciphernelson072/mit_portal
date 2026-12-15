@@ -44,6 +44,7 @@ class InitialAdminBootstrapTest {
         assertEquals("bcrypt-hash", captor.getValue().getPassword());
         assertEquals(Role.ADMIN, captor.getValue().getRole());
         assertEquals(false, captor.getValue().isEmailVerified());
+        assertTrue(captor.getValue().isPasswordChangeRequired());
     }
 
     @Test
