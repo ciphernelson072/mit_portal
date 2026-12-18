@@ -5,23 +5,20 @@ responsive web interface for students, employees, administrators, applicants,
 and public visitors. The application serves its own frontend and API; no
 separate JavaScript framework build is required.
 
-## Current deployment
+## Current deployment (test only)
 
-The Render service is in the dashboard's `Production` environment. GitHub
-Actions runs `239`, `241`, and `245` verified and deployed commits `02b0a56`,
-`cd25d96`, and `52ea373` on 15 December 2026. Render readiness and liveness returned `UP`;
-the live login page uses the identifier-enabled sign-in, and public admissions
-subroutes returned HTTP 200.
+The Free Render service is located in the dashboard's `Production` environment,
+but the owner has designated it test-only. It currently runs commit `4d49cf6`;
+Render readiness and liveness returned `UP`, the live login page uses
+identifier-enabled sign-in, and public admissions subroutes returned HTTP 200.
 
-Production CI/CD is being reactivated by explicit owner approval: pushes to
-`main` run verification, publish an immutable image, then deploy that exact
-image and verify Render readiness. The workflow pins the approved Production
-service ID and URL. Render's independent auto-deploy remains disabled. The
-GitHub environment is still named `render-test` and is restricted to `main`;
-its legacy name does not indicate a separate staging service. No dedicated
-staging service/database is configured, and this does not authorize real
-institutional data. The current Free service uses ephemeral uploads and is
-not approved as a production-ready student service. See
+CI-gated pushes to `main` publish an immutable image and deploy it to this Free
+test service; its workflow job is labeled as a test target, while the
+GitHub environment settings retain legacy `RENDER_PRODUCTION_*` names. Render's
+independent auto-deploy remains disabled. A separate paid Production service
+and database have not been provisioned; the root `render.yaml` is only a
+blueprint. The test service uses ephemeral uploads and is not approved for real
+institutional data. See
 [Render deployment](docs/RENDER_DEPLOYMENT.md) for release evidence and
 environment-safety requirements.
 

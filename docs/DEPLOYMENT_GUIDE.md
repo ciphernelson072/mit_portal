@@ -138,6 +138,8 @@ drill. Database rehearsal requires a name ending in
 `_restore_rehearsal_<suffix>`, refuses an existing database, and never restores
 into the name unless it was first created by the script. Pass
 `-DropDisposableDatabaseAfterSuccess` only when automatic cleanup is authorized.
+The lower-level `ops/restore-mysql.ps1` also requires a pre-created empty
+database and refuses to overwrite existing tables.
 
 There is no universally safe automatic rollback across database migrations.
 Before a release, retain the exact prior application artifact and a verified,

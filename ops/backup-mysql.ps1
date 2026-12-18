@@ -2,7 +2,7 @@ param(
   [string]$OutputDirectory = "./backups",
   [string]$DatabaseHost = "127.0.0.1",
   [ValidateRange(1, 65535)][int]$DatabasePort = 3306,
-  [string]$DatabaseName = "sis_db",
+  [ValidatePattern('^[A-Za-z0-9_]{1,64}$')][string]$DatabaseName = "sis_db",
   [string]$DatabaseUser = "root",
   [string]$StatusFile,
   [string]$ArtifactPathPrefix,

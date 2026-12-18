@@ -27,20 +27,20 @@ on `main`, then poll that exact Render deployment and verify readiness. The
 target service ID and URL are pinned in the workflow. Render's own
 auto-deploy remains disabled.
 
-The GitHub environment is still named `render-test` for historical reasons,
-restricted to `main`, and reuses its read-only Render API credential. Its
-production-specific deploy hook and URL settings are configured, and the
-production deployment gate is enabled. The separate staging gate remains
-disabled; no dedicated staging service/database is configured. The Production
-deployment does not constitute approval for real institutional data.
+The GitHub environment is named `render-test`, is restricted to `main`, and
+deploys to the current Free Render service, which the owner has designated
+test-only. Its deploy hook and service settings still use legacy
+`RENDER_PRODUCTION_*` names. A separate paid Production service/database and a
+dedicated staging service/database are not configured. Do not use the test
+service for real institutional data.
 
 On 7 December 2026, the owner confirmed that the active TiDB database is an
 isolated test database with a least-privilege application account. This is an
 owner confirmation; database grants were not independently audited. No new
 spending was authorized, no external backup or monitoring provider was
 selected, operational owners remain unassigned, and no written campus-pilot
-or real-data approval was provided. Keep the service synthetic-data-only and
-do not provision paid resources.
+or real-data approval was provided. Keep the Free service synthetic-data-only. A separate paid Production service
+is the selected target, but confirm budget approval before provisioning.
 
 ## Historical test deployment status (2 December 2026)
 
