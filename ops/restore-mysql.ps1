@@ -2,7 +2,7 @@ param(
   [Parameter(Mandatory = $true)][string]$BackupFile,
   [string]$DatabaseHost = "127.0.0.1",
   [ValidateRange(1, 65535)][int]$DatabasePort = 3306,
-  [string]$DatabaseName = "sis_db",
+  [ValidatePattern('^[A-Za-z0-9_]{1,64}$')][string]$DatabaseName = "sis_db",
   [string]$DatabaseUser = "root",
   [switch]$AllowUnverifiedBackup
 )
@@ -41,6 +41,34 @@ $processStarted = $false
 try {
   $mysqlApplication = Get-Command mysql -CommandType Application -ErrorAction Stop |
     Select-Object -First 1
+  $connectionArguments = @(
+    "--defaults-extra-file=$credentialFile"
+    "--host=$DatabaseHost"
+    "--port=$DatabasePort"
+    "--user=$DatabaseUser"
+  )
+  $schemaCountOutput = & $mysqlApplication.Source @connectionArguments `
+    "--batch", "--skip-column-names", "-e",
+    "SELECT COUNT(*) FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME='$DatabaseName';"
+  if ($LASTEXITCODE -ne 0) {
+    throw "Could not verify the restore target database."
+  }
+  [int]$schemaCount = ([string]$schemaCountOutput).Trim()
+  if ($schemaCount -ne 1) {
+    throw "Restore target database was not found or is not accessible; use an empty disposable database visible to the configured account."
+  }
+
+  $tableCountOutput = & $mysqlApplication.Source @connectionArguments `
+    "--batch", "--skip-column-names", "-e",
+    "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA='$DatabaseName';"
+  if ($LASTEXITCODE -ne 0) {
+    throw "Could not verify that the restore target database is empty."
+  }
+  [int]$tableCount = ([string]$tableCountOutput).Trim()
+  if ($tableCount -ne 0) {
+    throw "Restore target database is not empty; refusing to overwrite existing tables."
+  }
+
   $mysqlArguments = @(
     "--defaults-extra-file=$credentialFile"
     "--host=$DatabaseHost"

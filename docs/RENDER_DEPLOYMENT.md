@@ -24,21 +24,35 @@ Render Blueprint settings. Verify the active Render environment's
 `MFA_REQUIRED_FOR_PRIVILEGED=true` value explicitly before privileged account
 acceptance; CI verifies the repository template, not secrets or dashboard state.
 
-The owner has explicitly authorized automatic deployment to this Production
-service after all GitHub Actions verification gates pass. The workflow deploys
-the immutable commit-specific image, polls the exact Render deployment ID,
-and verifies readiness. It is restricted to `main` pushes and manual
-`workflow_dispatch` runs on `main`; the target service ID and URL are pinned
-in the workflow. Render auto-deploy remains disabled so image publication by
-itself cannot deploy.
+## Runtime configuration verification (18 December 2026)
 
-The existing GitHub environment remains named `render-test` to retain its
-read-only Render API credential and `main`-only deployment restriction. It
-now stores Production-specific settings and the rotated Production deploy
-hook. The production enable flag is set; the separate staging enable flag
-remains unset. This service is still not an isolated staging target, and
-deployment approval does not authorize real student or institutional data.
-The service is Free and uses ephemeral uploads.
+The Render dashboard showed the service running the `52ea373` image before
+GitHub Actions run 247 deployed the documentation-only merge commit `4d49cf6`,
+which is currently Live; readiness remains `UP`. The active service is on the
+Free plan. Its environment has
+`MFA_ENABLED=true` and `MFA_REQUIRED_FOR_ALL=false`, while
+`MFA_REQUIRED_FOR_PRIVILEGED=false` despite both repository templates specifying
+`true`. The owner chose to defer changing the live value until approved
+test-account enrollment and recovery-code sign-in are verified, and an
+authorized, audited locked-account recovery workflow is implemented and tested.
+`UPLOAD_DIR=/tmp/uploads`; uploads are ephemeral and the persistent storage
+gate is not met. No secret values were inspected.
+
+The owner has chosen to keep the current Free service test-only. The workflow
+deploys main-branch commits to this pinned service after CI passes; its job and
+concurrency group now identify it as a test target. Existing GitHub environment
+variables and secrets still use `RENDER_PRODUCTION_*` names, however. Do not
+treat this workflow or service as a production deployment, and do not store
+real institutional data on it. Before go-live, provision a separate paid
+Production service and database, then retarget and verify the workflow's
+service ID, URL, environment settings, deploy hook, and readiness checks. The
+existing `render.yaml` defines a Starter service with a 1 GB persistent disk;
+it is a blueprint, not evidence that the paid service has been provisioned.
+
+The existing GitHub environment is named `render-test`, but the configured
+deployment settings remain Production-specific. Keep the current Free service
+isolated from real student and institutional data. It uses
+`UPLOAD_DIR=/tmp/uploads`; uploads are ephemeral.
 
 ## Latest test deployment (7 December 2026)
 
@@ -168,29 +182,29 @@ Connect the intended branch to GitHub Actions CI before enabling student access.
 The Render service consumes a prebuilt Docker Hub image rather than building
 the Git branch directly. On pushes to `main`, GitHub Actions runs the
 verification gates and publishes `latest` and an immutable `sha-<commit>`
-image tag. After verification and image publication succeed, the production
-job deploys the immutable commit-specific image to the approved Production
-service, waits for that exact deployment to become live, and confirms
+image tag. After verification and image publication succeed, the test
+deployment job deploys the immutable commit-specific image to the pinned Free
+test service, waits for that exact deployment to become live, and confirms
 `/actuator/health/readiness` reports `UP`. Pull requests and non-`main`
 branches do not publish or deploy an image. A manual workflow dispatch is
 also restricted to `main`.
 
-The existing GitHub Actions environment is named `render-test` for historical
-reasons and is restricted to `main`; it currently carries the production
-deployment credentials and settings. Its production settings are:
+The existing GitHub Actions environment is named `render-test` and is
+restricted to `main`. Its variables and secrets retain `RENDER_PRODUCTION_*`
+names for compatibility, but currently target the Free test service:
 
 | Environment setting | Type | Value |
 |---|---|---|
-| `RENDER_PRODUCTION_DEPLOY_ENABLED` | Variable | `true` to enable Production deployment after CI passes |
-| `RENDER_PRODUCTION_DEPLOY_HOOK_URL` | Secret | Deploy Hook URL for the approved Production service |
+| `RENDER_PRODUCTION_DEPLOY_ENABLED` | Variable | `true` to enable test-service deployment after CI passes |
+| `RENDER_PRODUCTION_DEPLOY_HOOK_URL` | Secret | Deploy Hook URL for the pinned Free test service |
 | `RENDER_API_KEY` | Secret | Read-only Render API key used to retrieve deployment status |
-| `RENDER_PRODUCTION_SERVICE_ID` | Variable | Pinned Production service ID |
-| `RENDER_PRODUCTION_SERVICE_URL` | Variable | Pinned Production HTTPS origin, without a path |
+| `RENDER_PRODUCTION_SERVICE_ID` | Variable | Pinned Free test service ID |
+| `RENDER_PRODUCTION_SERVICE_URL` | Variable | Pinned Free test HTTPS origin, without a path |
 
 Keep both credentials in GitHub's environment secrets, never in the
 repository or chat. The deploy hook is used only to request deployment; the
 API key is used by CI to poll the returned deployment ID. The workflow rejects
-service IDs and URLs that do not match the approved Production target. Missing
+service IDs and URLs that do not match the pinned test target. Missing
 settings or failed deployment/readiness checks fail visibly; image publication
 alone is not a successful release.
 
@@ -356,5 +370,5 @@ Before using the deployment with real data:
 
 This Blueprint does not establish that the external MySQL database, SMTP
 account, backup schedule, or production data restore have been provisioned or
-verified. Automated deployment to the Render Production service is not
-equivalent to approval for a campus pilot or real institutional data.
+verified. Automated deployment to the Free test service is not equivalent to
+approval for a campus pilot or real institutional data.

@@ -5,7 +5,25 @@ the phased runbook for closing these items and deploying to Render. This
 checklist records evidence; do not mark an item complete until verified in the
 actual target environment.
 
-## Current Production deployment and automation (15 December 2026)
+## Current Render deployment and automation (18 December 2026)
+
+- [x] GitHub Actions run
+  [247](https://github.com/ciphernelson072/mit_portal/actions/runs/50332709800)
+  passed verification, MySQL migration validation, browser E2E, image
+  publication, Render deployment, and readiness verification for merge commit
+  `4d49cf61dfc429d3c6b4f5f483ab508caf3d0b31`.
+- [x] Render reports the commit's deployment Live. Post-deployment public
+  checks returned HTTP 200 from `/api/v1/health`, `/actuator/health`,
+  `/actuator/health/readiness` (`UP`), and `/`.
+- [x] Unauthenticated requests for `/admin-dashboard.html`,
+  `/teacher-dashboard.html`, and `/security-admin-recovery.html` redirected to
+  `/unauthorized.html?reason=login` (HTTP 302); no protected dashboard content
+  was returned.
+- [ ] The two-person MFA recovery implementation is pending review and is not
+  included in merge commit `4d49cf6` or the live image. Do not treat the
+  feature as deployed or use it for account recovery until its code and
+  migration are reviewed, merged, deployed, and accepted with approved
+  synthetic accounts.
 
 - [x] GitHub Actions run
   [239](https://github.com/ciphernelson072/mit_portal/actions/runs/49483307598)
@@ -16,26 +34,26 @@ actual target environment.
   [241](https://github.com/ciphernelson072/mit_portal/actions/runs/49489626847)
   passed verification, Docker publication, and Render deployment for commit
   `cd25d96`; Render readiness remained `UP`.
-- [x] GitHub Actions run
-  [245](https://github.com/ciphernelson072/mit_portal/actions/runs/49498827592)
-  passed verification, Docker publication, and Render deployment for commit
-  `52ea373`; Render readiness remained `UP`. Privileged MFA is enabled in both
-  Render templates, but active dashboard environment values require operator
-  verification before privileged-account rollout.
 - [x] Live identifier-enabled login, public admissions subroutes, and readiness
   were smoke-checked with no real institutional data.
 - [x] First-administrator bootstrap now marks the initial account for a required
   password change before it can use portal services.
-- [x] Owner authorized CI-gated automatic deployment directly to the Render
-  Production service. The workflow verifies, publishes the immutable commit
-  image, deploys that exact image, waits for its deployment ID, and checks
-  readiness; it is restricted to `main`.
-- [x] Pinned the Production service ID and URL in the workflow. The existing
-  GitHub environment remains named `render-test` for its main-only restriction
-  and existing read-only Render API key; Production uses its own hook secret
-  and enable flag.
+- [x] CI-gated automatic deployment verifies and publishes an immutable image,
+  then deploys it to the currently pinned Render service and checks readiness.
+  That service is Free and is test-only; the job is labeled as a test target,
+  but its GitHub variables and secrets retain `RENDER_PRODUCTION_*` names.
 - [x] Render's independent auto-deploy remains disabled. The GitHub workflow
   is the only automated deployment path.
+- [ ] Provision a separate paid Production service with persistent storage and
+  a separate database, then retarget and verify the workflow's service ID, URL,
+  GitHub environment, secrets, deploy hook, and readiness checks. The root
+  `render.yaml` is a blueprint only; it does not provision this service.
+- [x] Dashboard verification (18 December 2026, before run 247): the active
+  service ran the `52ea373` image and readiness was `UP`, but
+  `MFA_REQUIRED_FOR_PRIVILEGED=false` while repository templates specified
+  `true`. The owner chose to defer changing the live setting until approved
+  test-account MFA enrollment and recovery acceptance are complete. Run 247
+  deployed the documentation-only merge and did not change this runtime setting.
 - [ ] Provision a separate staging service/database before enabling staging
   deployments. No separate staging database exists.
 - [ ] Real institutional data and campus-pilot use remain unapproved pending
@@ -576,9 +594,16 @@ The deployment and CI items listed as pending at the time were completed by the
 - [x] Confirm the profile does not advertise MFA when MFA is disabled (browser regression verified).
 - [ ] MFA enablement remains gated by policy and secret/key readiness. The
   deployment needs `MFA_ENCRYPTION_KEY`, encrypted key backup/recovery controls,
-  and a tested loss-of-authenticator support procedure. Current support code has
-  no recovery-code implementation; recovery codes are not enabled. See
-  [MFA_RECOVERY.md](./MFA_RECOVERY.md).
+  and a tested loss-of-authenticator support procedure. The application issues
+  hashed, one-time recovery codes and includes a dedicated
+  `SECURITY_ADMIN` two-person recovery workflow.
+  [x] Focused source tests verify independent approval, rejection,
+  secret/code/session revocation, re-enrollment state, role isolation, and
+  audit evidence.
+  [ ] Live privileged-MFA enrollment and two-person recovery acceptance remain
+  pending with separate approved synthetic accounts and a persistent
+  `MFA_ENCRYPTION_KEY`.
+  See [MFA_RECOVERY.md](./MFA_RECOVERY.md).
 
 ## Production configuration
 
@@ -604,7 +629,8 @@ The deployment and CI items listed as pending at the time were completed by the
 - [ ] `JWT_SECRET` is at least 32 random characters and unique to this deployment.
 - [ ] `FRONTEND_URL` uses HTTPS.
 - [ ] `CORS_ALLOWED_ORIGINS` contains only trusted HTTPS origins.
-- [ ] `UPLOAD_DIR` is persistent and writable by the application.
+- [ ] `UPLOAD_DIR` is persistent and writable by the application. The active
+  Render service is Free and uses `/tmp/uploads`, so uploads are ephemeral.
 - [ ] `COOKIE_SECURE=true`.
 - [ ] `PAYMENT_WEBHOOK_SECRET` is a private random secret; Compose has no signing-key fallback.
 - [ ] The application is reachable remotely only through a TLS-terminating reverse proxy.
@@ -644,7 +670,8 @@ See the full UI/backend/provider inventory in [INTEGRATION_GAPS.md](./INTEGRATIO
   integrations for the actual topology. Local database/upload scripts pass
   checksum and restore paths, but production scheduling, off-host copies,
   missed-backup alerting remain required. The upload-only restore rehearsal
-  script and synthetic test pass; a real disposable-database plus upload
+  passed with synthetic files on 18 Dec 2026, including hash comparison and
+  rejection of an unsafe archive path. A real disposable-database plus upload
   restore rehearsal must be run against the actual target database/backup.
 - [ ] Add full-stack MySQL-backed tests for critical UI-to-controller/service/database flows; mocked Playwright API fixtures alone do not provide this evidence.
 - [ ] Decide whether SSO, SMS, CAPTCHA/bot management, generative AI, LMS/HR/finance/SIS synchronization, and automated deployment are in launch scope; document approved exclusions or implementation evidence. Deployment automation also requires protected branches, migration/rollback gates, backup-before-migration, post-deploy smoke tests, and named rollback owners.
