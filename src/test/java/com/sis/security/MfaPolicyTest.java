@@ -24,6 +24,11 @@ class MfaPolicyTest {
 
         User administrator = new User("admin", "encoded", Role.ADMIN);
         assertTrue(policy.isPrivileged(administrator));
+        assertTrue(policy.isPrivilegedRole(Role.SECURITY_ADMIN));
+
+        User recoveredAccount = new User("recovered", "encoded", Role.STUDENT);
+        recoveredAccount.setMfaReenrollmentRequired(true);
+        assertTrue(policy.isPrivileged(recoveredAccount));
 
         Permission permission = new Permission();
         permission.setCode("FINANCE_PAYMENT_CONFIRM");
@@ -36,6 +41,8 @@ class MfaPolicyTest {
         assertTrue(policy.isPrivileged(financeOfficer));
         assertTrue(MfaPolicy.hasPrivilegedAuthority(
                 List.of(new SimpleGrantedAuthority("PERM_FINANCE_PAYMENT_CONFIRM"))));
+        assertTrue(MfaPolicy.hasPrivilegedAuthority(
+                List.of(new SimpleGrantedAuthority("MFA_REENROLLMENT_REQUIRED"))));
     }
 
     @Test

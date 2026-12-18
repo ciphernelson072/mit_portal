@@ -2,6 +2,7 @@ package com.sis.entity;
 
 public enum Role {
     ADMIN,
+    SECURITY_ADMIN,
     TEACHER,
     STUDENT,
     ACADEMIC_REGISTRAR,

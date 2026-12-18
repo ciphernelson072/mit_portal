@@ -16,6 +16,18 @@ class RoleSeparationPolicyTest {
     }
 
     @Test
+    void allowsSecurityAdministratorWithOnlySecurityRole() {
+        assertFalse(RoleSeparationPolicy.conflictsWithAdmin(
+                Role.SECURITY_ADMIN, List.of(Role.SECURITY_ADMIN)));
+    }
+
+    @Test
+    void rejectsCombiningSystemAndSecurityAdministratorRoles() {
+        assertTrue(RoleSeparationPolicy.conflictsWithAdmin(
+                Role.ADMIN, List.of(Role.ADMIN, Role.SECURITY_ADMIN)));
+    }
+
+    @Test
     void rejectsStudentRoleCombinedWithSystemAdministrator() {
         assertTrue(RoleSeparationPolicy.conflictsWithAdmin(
                 Role.ADMIN, List.of(Role.ADMIN, Role.STUDENT)));

@@ -64,10 +64,13 @@ public class CustomUserDetailsService implements UserDetailsService {
                 .toList();
         if (RoleSeparationPolicy.conflictsWithAdmin(user.getRole(), activeRoles)) {
             throw new UsernameNotFoundException(
-                    "System Admin cannot hold academic or finance decision role assignments");
+                    "System Admin and Security Admin role assignments cannot be combined with other roles");
         }
 
         java.util.List<String> authorities = new java.util.ArrayList<>();
+        if (user.isMfaReenrollmentRequired()) {
+            authorities.add("MFA_REENROLLMENT_REQUIRED");
+        }
         if (user.isPasswordChangeRequired()) {
             authorities.add("PASSWORD_CHANGE_REQUIRED");
         } else {

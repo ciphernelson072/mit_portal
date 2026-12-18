@@ -262,6 +262,8 @@ function getPortalPageForRole(roleValue) {
   switch (normalizeRole(roleValue)) {
     case 'ADMIN':
       return 'admin-dashboard.html';
+    case 'SECURITY_ADMIN':
+      return 'security-admin-recovery.html';
     case 'TEACHER':
       return 'teacher-dashboard.html';
     case 'STUDENT':
@@ -606,6 +608,7 @@ function requireRole(allowedRoles, loginPage = 'index.html') {
     'dashboard.html',
     'teacher-dashboard.html',
     'admin-dashboard.html',
+    'security-admin-recovery.html',
     'operations.html',
   ]);
 

@@ -92,7 +92,7 @@ class PermissionServiceTest {
 
         assertThatThrownBy(() -> details.loadUserByUsername("admin"))
                 .isInstanceOf(org.springframework.security.core.userdetails.UsernameNotFoundException.class)
-                .hasMessageContaining("cannot hold");
+                .hasMessageContaining("cannot be combined with other roles");
     }
 
     @Test

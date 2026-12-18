@@ -62,6 +62,39 @@ test('each state-changing API request obtains a fresh CSRF token', async () => {
   assert.deepEqual(requestTokens, ['csrf-1', 'csrf-2']);
 });
 
+test('Security Administrator roles use their restricted recovery destination', () => {
+  const window = {
+    location: { href: 'https://portal.example/index.html' },
+    addEventListener() {},
+    clearTimeout() {},
+    setTimeout() {},
+    fetch: async () => Response.json({}),
+  };
+  const context = {
+    URL,
+    window,
+    navigator: {},
+    localStorage: {},
+    document: {
+      addEventListener() {},
+      createElement: () => ({ dataset: {}, setAttribute() {} }),
+      body: { append() {} },
+      head: { appendChild() {} },
+      querySelector: () => null,
+    },
+  };
+  vm.runInNewContext(authSource, context, { filename: 'auth.js' });
+
+  assert.equal(
+    context.getPortalPageForRole('SECURITY_ADMIN'),
+    'security-admin-recovery.html',
+  );
+  assert.equal(
+    context.getLoginPageForRole('SECURITY_ADMIN'),
+    'admin-login.html',
+  );
+});
+
 test('a late refresh response cannot overwrite a newer active role selection', async () => {
   let resolveRefresh;
   const stored = new Map();

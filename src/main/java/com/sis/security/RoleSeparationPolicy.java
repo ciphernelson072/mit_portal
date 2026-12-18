@@ -10,13 +10,19 @@ public final class RoleSeparationPolicy {
     }
 
     public static boolean conflictsWithAdmin(Role primaryRole, Collection<Role> activeRoles) {
-        boolean hasAdminRole = primaryRole == Role.ADMIN || activeRoles.contains(Role.ADMIN);
-        boolean hasOtherRole = isOtherRole(primaryRole)
-                || activeRoles.stream().anyMatch(RoleSeparationPolicy::isOtherRole);
-        return hasAdminRole && hasOtherRole;
+        boolean hasAdminRole = hasRole(primaryRole, activeRoles, Role.ADMIN);
+        boolean hasSecurityAdminRole = hasRole(primaryRole, activeRoles, Role.SECURITY_ADMIN);
+        boolean hasOperationalRole = isOperationalRole(primaryRole)
+                || activeRoles.stream().anyMatch(RoleSeparationPolicy::isOperationalRole);
+        return hasOperationalRole && (hasAdminRole || hasSecurityAdminRole)
+                || hasAdminRole && hasSecurityAdminRole;
     }
 
-    private static boolean isOtherRole(Role role) {
-        return role != null && role != Role.ADMIN;
+    private static boolean hasRole(Role primaryRole, Collection<Role> activeRoles, Role role) {
+        return primaryRole == role || activeRoles.contains(role);
+    }
+
+    private static boolean isOperationalRole(Role role) {
+        return role != null && role != Role.ADMIN && role != Role.SECURITY_ADMIN;
     }
 }

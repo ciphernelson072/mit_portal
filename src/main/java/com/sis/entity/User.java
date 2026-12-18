@@ -67,6 +67,9 @@ public class User {
     @Column(name = "mfa_secret")
     private String mfaSecret;
 
+    @Column(name = "mfa_reenrollment_required", nullable = false)
+    private boolean mfaReenrollmentRequired;
+
     @Column(name = "credential_version", nullable = false)
     private int credentialVersion;
 
@@ -214,6 +217,12 @@ public class User {
     @JsonIgnore
     public String getMfaSecret() { return mfaSecret; }
     public void setMfaSecret(String mfaSecret) { this.mfaSecret = mfaSecret; }
+
+    @JsonIgnore
+    public boolean isMfaReenrollmentRequired() { return mfaReenrollmentRequired; }
+    public void setMfaReenrollmentRequired(boolean mfaReenrollmentRequired) {
+        this.mfaReenrollmentRequired = mfaReenrollmentRequired;
+    }
 
     @JsonIgnore
     public int getCredentialVersion() { return credentialVersion; }

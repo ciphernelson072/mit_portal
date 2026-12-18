@@ -105,6 +105,7 @@ public class HumanIdentifierService {
     private String roleCode(Role role) {
         return switch (role) {
             case ADMIN -> "SYS";
+            case SECURITY_ADMIN -> "SEC";
             case TEACHER -> "LEC";
             case STUDENT -> "STU";
             case ACADEMIC_REGISTRAR -> "REG";

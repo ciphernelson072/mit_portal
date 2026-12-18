@@ -575,6 +575,107 @@ class SecurityIntegrationTest {
         }
     }
 
+    @Test
+    void recoveryMarkedAccountMustReenrollBeforePortalAccessWhenPrivilegedPolicyIsOff() {
+        User user = userRepository.findByUsername("admin").orElseThrow();
+        boolean originalMfaEnabled = Boolean.TRUE.equals(user.getMfaEnabled());
+        String originalMfaSecret = user.getMfaSecret();
+        boolean originalReenrollmentRequired = user.isMfaReenrollmentRequired();
+        int originalCredentialVersion = user.getCredentialVersion();
+        boolean originalPasswordChangeRequired = user.isPasswordChangeRequired();
+        boolean originalControllerMfaEnabled = (boolean) ReflectionTestUtils.getField(authController, "mfaEnabled");
+        boolean originalControllerMfaRequiredForAll =
+                (boolean) ReflectionTestUtils.getField(authController, "mfaRequiredForAll");
+        boolean originalControllerMfaRequiredForPrivileged =
+                (boolean) ReflectionTestUtils.getField(authController, "mfaRequiredForPrivileged");
+        boolean originalFilterMfaRequiredForAll =
+                (boolean) ReflectionTestUtils.getField(jwtAuthenticationFilter, "mfaRequiredForAll");
+        boolean originalFilterMfaRequiredForPrivileged =
+                (boolean) ReflectionTestUtils.getField(jwtAuthenticationFilter, "mfaRequiredForPrivileged");
+        String originalEncryptionKey = (String) ReflectionTestUtils.getField(mfaSecretCipher, "encodedKey");
+
+        ReflectionTestUtils.setField(authController, "mfaEnabled", true);
+        ReflectionTestUtils.setField(authController, "mfaRequiredForAll", false);
+        ReflectionTestUtils.setField(authController, "mfaRequiredForPrivileged", false);
+        ReflectionTestUtils.setField(jwtAuthenticationFilter, "mfaRequiredForAll", false);
+        ReflectionTestUtils.setField(jwtAuthenticationFilter, "mfaRequiredForPrivileged", false);
+        ReflectionTestUtils.setField(mfaSecretCipher, "encodedKey",
+                java.util.Base64.getEncoder().encodeToString(new byte[32]));
+        user.setMfaEnabled(false);
+        user.setMfaSecret(null);
+        user.setMfaReenrollmentRequired(true);
+        user.setPasswordChangeRequired(false);
+        userRepository.saveAndFlush(user);
+
+        try {
+            ResponseEntity<Map> csrfResponse = restTemplate.getForEntity("/api/auth/csrf", Map.class);
+            assertEquals(HttpStatus.OK, csrfResponse.getStatusCode());
+            String csrfToken = (String) csrfResponse.getBody().get("token");
+            String csrfCookie = csrfResponse.getHeaders().getFirst(HttpHeaders.SET_COOKIE).split(";", 2)[0];
+
+            HttpHeaders loginHeaders = new HttpHeaders();
+            loginHeaders.setContentType(MediaType.APPLICATION_JSON);
+            loginHeaders.set(HttpHeaders.COOKIE, csrfCookie);
+            loginHeaders.set("X-XSRF-TOKEN", csrfToken);
+            loginHeaders.set("X-Test-Skip-CSRF", "true");
+            HttpEntity<Map<String, String>> loginRequest =
+                    new HttpEntity<>(Map.of("username", "admin", "password", "admin123"), loginHeaders);
+            ResponseEntity<Map> pendingLogin =
+                    restTemplate.exchange("/api/auth/login", HttpMethod.POST, loginRequest, Map.class);
+
+            assertEquals(HttpStatus.FORBIDDEN, pendingLogin.getStatusCode());
+            assertTrue(Boolean.TRUE.equals(pendingLogin.getBody().get("mfaEnrollmentRequired")));
+            HttpHeaders pendingHeaders = new HttpHeaders();
+            pendingHeaders.set(HttpHeaders.COOKIE,
+                    "access_token=" + accessTokenCookie(pendingLogin) + "; " + csrfCookie);
+            pendingHeaders.set("X-XSRF-TOKEN", csrfToken);
+            pendingHeaders.set("X-Test-Skip-CSRF", "true");
+
+            ResponseEntity<String> deniedPortalApi = restTemplate.exchange(
+                    "/api/auth/authorities", HttpMethod.GET, new HttpEntity<>(pendingHeaders), String.class);
+            assertEquals(HttpStatus.FORBIDDEN, deniedPortalApi.getStatusCode());
+
+            MfaSetupRequest setupRequest = new MfaSetupRequest();
+            setupRequest.setCurrentPassword("admin123");
+            ResponseEntity<MfaSetupResponse> setupResponse = restTemplate.exchange(
+                    "/api/auth/mfa/setup", HttpMethod.POST,
+                    new HttpEntity<>(setupRequest, pendingHeaders), MfaSetupResponse.class);
+            assertEquals(HttpStatus.OK, setupResponse.getStatusCode());
+
+            String otp = ReflectionTestUtils.invokeMethod(authController, "generateTotp",
+                    setupResponse.getBody().getSecret(), java.time.Instant.now().getEpochSecond() / 30L);
+            MfaVerifyRequest verifyRequest = new MfaVerifyRequest();
+            verifyRequest.setCurrentPassword("admin123");
+            verifyRequest.setOtp(otp);
+            ResponseEntity<Void> verifyResponse = restTemplate.exchange(
+                    "/api/auth/mfa/verify", HttpMethod.POST,
+                    new HttpEntity<>(verifyRequest, pendingHeaders), Void.class);
+            assertEquals(HttpStatus.OK, verifyResponse.getStatusCode());
+            assertFalse(userRepository.findById(user.getId()).orElseThrow().isMfaReenrollmentRequired());
+
+            ResponseEntity<String> staleEnrollmentApi = restTemplate.exchange(
+                    "/api/auth/authorities", HttpMethod.GET, new HttpEntity<>(pendingHeaders), String.class);
+            assertEquals(HttpStatus.UNAUTHORIZED, staleEnrollmentApi.getStatusCode());
+        } finally {
+            refreshTokenService.revokeAllForUser(user.getId());
+            user.setMfaEnabled(originalMfaEnabled);
+            user.setMfaSecret(originalMfaSecret);
+            user.setMfaReenrollmentRequired(originalReenrollmentRequired);
+            user.setCredentialVersion(originalCredentialVersion);
+            user.setPasswordChangeRequired(originalPasswordChangeRequired);
+            userRepository.saveAndFlush(user);
+            ReflectionTestUtils.setField(authController, "mfaEnabled", originalControllerMfaEnabled);
+            ReflectionTestUtils.setField(authController, "mfaRequiredForAll", originalControllerMfaRequiredForAll);
+            ReflectionTestUtils.setField(authController, "mfaRequiredForPrivileged",
+                    originalControllerMfaRequiredForPrivileged);
+            ReflectionTestUtils.setField(jwtAuthenticationFilter, "mfaRequiredForAll",
+                    originalFilterMfaRequiredForAll);
+            ReflectionTestUtils.setField(jwtAuthenticationFilter, "mfaRequiredForPrivileged",
+                    originalFilterMfaRequiredForPrivileged);
+            ReflectionTestUtils.setField(mfaSecretCipher, "encodedKey", originalEncryptionKey);
+        }
+    }
+
     private String accessTokenCookie(ResponseEntity<?> response) {
         return cookieValue(response, "access_token");
     }

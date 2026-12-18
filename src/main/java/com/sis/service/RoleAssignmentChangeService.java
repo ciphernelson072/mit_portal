@@ -27,7 +27,7 @@ public class RoleAssignmentChangeService {
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final Set<Role> OPERATIONAL_ROLES = EnumSet.of(
             Role.ACADEMIC_REGISTRAR, Role.BURSAR, Role.HOD,
-            Role.ADMISSIONS_OFFICER, Role.EXAMINATION_OFFICER);
+            Role.ADMISSIONS_OFFICER, Role.EXAMINATION_OFFICER, Role.SECURITY_ADMIN);
 
     private final UserRepository users;
     private final UserRoleAssignmentRepository assignments;
@@ -261,7 +261,7 @@ public class RoleAssignmentChangeService {
         roles.add(requestedRole);
         if (RoleSeparationPolicy.conflictsWithAdmin(target.getRole(), roles)) {
             throw new IllegalArgumentException(
-                    "System Admin assignments cannot be combined with academic or finance decision roles");
+                    "System Admin and Security Admin assignments cannot be combined with other roles");
         }
     }
 
