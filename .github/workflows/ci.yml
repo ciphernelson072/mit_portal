@@ -158,8 +158,8 @@ jobs:
             ciphernelson/mit-portal:latest
             ciphernelson/mit-portal:sha-${{ github.sha }}
 
-  deploy-render-production:
-    name: Deploy verified image to Render Production
+  deploy-render-test:
+    name: Deploy verified image to Render Free test service
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
@@ -167,7 +167,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: render-test
     concurrency:
-      group: render-production-deploy
+      group: render-test-deploy
       cancel-in-progress: false
     timeout-minutes: 25
     steps:
@@ -182,25 +182,25 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "${RENDER_PRODUCTION_DEPLOY_ENABLED:-}" != "true" ]]; then
-            echo "::error::RENDER_PRODUCTION_DEPLOY_ENABLED must be exactly true before deploying to Render Production."
+            echo "::error::RENDER_PRODUCTION_DEPLOY_ENABLED must be exactly true before deploying to the configured Render test service."
             exit 1
           fi
           for name in RENDER_PRODUCTION_DEPLOY_HOOK_URL RENDER_API_KEY RENDER_PRODUCTION_SERVICE_ID RENDER_PRODUCTION_SERVICE_URL; do
             if [[ -z "${!name:-}" ]]; then
-              echo "::error::$name must be configured before enabling Render Production deployments."
+              echo "::error::$name must be configured before enabling deployment to the Render test service."
               exit 1
             fi
           done
           if [[ "$RENDER_PRODUCTION_DEPLOY_HOOK_URL" != https://api.render.com/deploy/* ]]; then
-            echo "::error::RENDER_PRODUCTION_DEPLOY_HOOK_URL must be the Render Production service deploy hook URL."
+            echo "::error::RENDER_PRODUCTION_DEPLOY_HOOK_URL must be the pinned Render test service deploy hook URL."
             exit 1
           fi
           if [[ "$RENDER_PRODUCTION_SERVICE_ID" != "srv-dbgdds6tlv9c73dveld0" ]]; then
-            echo "::error::RENDER_PRODUCTION_SERVICE_ID does not match the approved Render Production service."
+            echo "::error::RENDER_PRODUCTION_SERVICE_ID does not match the pinned Render test service."
             exit 1
           fi
           if [[ "$RENDER_PRODUCTION_SERVICE_URL" != "https://makerere-institute-of-technology.onrender.com" ]]; then
-            echo "::error::RENDER_PRODUCTION_SERVICE_URL does not match the approved Render Production origin."
+            echo "::error::RENDER_PRODUCTION_SERVICE_URL does not match the pinned Render test service origin."
             exit 1
           fi
 
