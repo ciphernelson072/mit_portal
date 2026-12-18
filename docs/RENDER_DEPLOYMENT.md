@@ -16,6 +16,14 @@ GitHub Actions run
 passed verification and Docker publication, then Render deployment for commit
 `cd25d96` completed successfully and readiness remained `UP`.
 
+GitHub Actions run
+[245](https://github.com/ciphernelson072/mit_portal/actions/runs/49498827592)
+passed verification, Docker publication, Render Live deployment, and readiness
+for commit `52ea373`, which enables privileged-role MFA enforcement in the
+Render Blueprint settings. Verify the active Render environment's
+`MFA_REQUIRED_FOR_PRIVILEGED=true` value explicitly before privileged account
+acceptance; CI verifies the repository template, not secrets or dashboard state.
+
 The owner has explicitly authorized automatic deployment to this Production
 service after all GitHub Actions verification gates pass. The workflow deploys
 the immutable commit-specific image, polls the exact Render deployment ID,
