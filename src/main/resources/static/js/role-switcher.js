@@ -4,6 +4,7 @@
 
   const roleLabels = {
     ADMIN: 'System Administrator',
+    SECURITY_ADMIN: 'Security Administrator',
     TEACHER: 'Lecturer',
     STUDENT: 'Student',
     ACADEMIC_REGISTRAR: 'Academic Registrar',

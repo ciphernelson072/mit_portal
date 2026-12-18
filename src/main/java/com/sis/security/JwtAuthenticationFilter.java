@@ -100,9 +100,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         && userDetailsService.getCredentialVersion(username)
                                 .map(tokenCredentialVersion::equals)
                                 .orElse(false);
+                boolean mfaReenrollmentRequired = userDetails.getAuthorities().stream()
+                        .anyMatch(authority -> "MFA_REENROLLMENT_REQUIRED"
+                                .equals(authority.getAuthority()));
                 boolean mfaRequiredForUser = mfaRequiredForAll
                         || (mfaRequiredForPrivileged
-                                && MfaPolicy.hasPrivilegedAuthority(userDetails.getAuthorities()));
+                                && MfaPolicy.hasPrivilegedAuthority(userDetails.getAuthorities()))
+                        || mfaReenrollmentRequired;
                 if (userDetails.isEnabled() && credentialsAreCurrent
                         && jwtService.isMfaEnrollmentToken(token)
                         && mfaRequiredForUser

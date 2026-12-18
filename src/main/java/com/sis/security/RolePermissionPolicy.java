@@ -8,32 +8,35 @@ import java.util.Set;
 
 public final class RolePermissionPolicy {
 
-    private static final Map<Role, Set<String>> ASSIGNABLE_PERMISSIONS = Map.of(
-            Role.ADMIN, Set.of(),
-            Role.STUDENT, Set.of(),
-            Role.TEACHER, Set.of(
+    private static final Map<Role, Set<String>> ASSIGNABLE_PERMISSIONS = Map.ofEntries(
+            Map.entry(Role.ADMIN, Set.of()),
+            Map.entry(Role.SECURITY_ADMIN, Set.of()),
+            Map.entry(Role.STUDENT, Set.of()),
+            Map.entry(Role.TEACHER, Set.of(
                     "ASSIGNMENT_MANAGE",
                     "ANNOUNCEMENT_MANAGE",
                     "COURSE_MATERIAL_MANAGE",
                     "ATTENDANCE_MANAGE",
-                    "LEAVE_REQUEST"),
-            Role.ACADEMIC_REGISTRAR, Set.of(
+                    "LEAVE_REQUEST")),
+            Map.entry(Role.ACADEMIC_REGISTRAR, Set.of(
                     "REGISTRATION_MANAGE",
                     "ACADEMIC_OPS_MANAGE",
-                    "REPORTS_VIEW"),
-            Role.BURSAR, Set.of(
+                    "REPORTS_VIEW")),
+            Map.entry(Role.BURSAR, Set.of(
                     "FINANCE_HOLD_MANAGE",
                     "FINANCE_FEE_MANAGE",
                     "FINANCE_PAYMENT_CONFIRM",
                     "FINANCE_REFUND",
                     "FINANCE_RECONCILIATION",
-                    "FINANCE_WAIVER"),
-            Role.HOD, Set.of("GRADE_APPROVAL"),
-            Role.ADMISSIONS_OFFICER, Set.of("ADMISSIONS_REVIEW"),
-            Role.EXAMINATION_OFFICER, Set.of(
+                    "FINANCE_WAIVER")),
+            Map.entry(Role.HOD, Set.of("GRADE_APPROVAL")),
+            Map.entry(Role.ADMISSIONS_OFFICER, Set.of("ADMISSIONS_REVIEW")),
+            Map.entry(Role.EXAMINATION_OFFICER, Set.of(
                     "EXAM_PERMIT_MANAGE",
                     "EXAM_RESULT_PUBLISH",
-                    "EXAM_MANAGE"));
+                    "EXAM_MANAGE")),
+            Map.entry(Role.APPLICANT, Set.of()),
+            Map.entry(Role.GUARDIAN, Set.of()));
 
     private RolePermissionPolicy() {
     }

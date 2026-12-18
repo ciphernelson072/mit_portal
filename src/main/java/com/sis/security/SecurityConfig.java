@@ -246,9 +246,10 @@ public class SecurityConfig {
                         .requestMatchers("/api/files/admin/list", "/api/files/delete")
                         .hasAuthority("PERM_PORTAL_SETTINGS_MANAGE")
                         .requestMatchers("/api/files/**").hasAnyAuthority("STUDENT", "TEACHER", "PERM_PORTAL_SETTINGS_MANAGE")
+                        .requestMatchers("/api/security/mfa-recovery/**").hasAuthority("SECURITY_ADMIN")
                         .requestMatchers("/api/**").access(systemAdminApiPolicy())
                         .requestMatchers("/account-security.html").hasAnyAuthority(
-                                "ADMIN", "TEACHER", "STUDENT", "ACADEMIC_REGISTRAR", "BURSAR", "HOD",
+                                "ADMIN", "SECURITY_ADMIN", "TEACHER", "STUDENT", "ACADEMIC_REGISTRAR", "BURSAR", "HOD",
                                 "ADMISSIONS_OFFICER", "EXAMINATION_OFFICER",
                                 "MFA_ENROLLMENT", "PASSWORD_CHANGE_REQUIRED")
                         .requestMatchers("/messages.html").hasAnyAuthority("STUDENT", "TEACHER")
@@ -261,6 +262,7 @@ public class SecurityConfig {
                                 "/support-tickets.html")
                         .access(hasExactAuthority("STUDENT"))
                         .requestMatchers("/admin-dashboard.html").hasAuthority("ADMIN")
+                        .requestMatchers("/security-admin-recovery.html").hasAuthority("SECURITY_ADMIN")
                         .requestMatchers("/applicant-dashboard.html").hasAuthority("APPLICANT")
                         .requestMatchers("/guardian-dashboard.html").hasAuthority("GUARDIAN")
                         .requestMatchers("/teacher-dashboard.html").hasAuthority("TEACHER")

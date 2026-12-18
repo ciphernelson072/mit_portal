@@ -171,7 +171,8 @@ public class AuthController {
             boolean privilegedMfaRequired = mfaRequiredForPrivileged && mfaPolicy.isPrivileged(user);
             boolean mfaRequired = mfaRequiredForAll
                     || privilegedMfaRequired
-                    || Boolean.TRUE.equals(user.getMfaEnabled());
+                    || Boolean.TRUE.equals(user.getMfaEnabled())
+                    || user.isMfaReenrollmentRequired();
             if (mfaRequired && !Boolean.TRUE.equals(user.getMfaEnabled())) {
                 int credentialVersion = refreshTokenService.revokeAllSessions(user.getId());
                 String enrollmentToken = jwtService.generateMfaEnrollmentToken(
@@ -247,7 +248,8 @@ public class AuthController {
         boolean privilegedMfaRequired = mfaRequiredForPrivileged && mfaPolicy.isPrivilegedRole(activeRole);
         boolean userMfaRequired = mfaRequiredForAll
                 || privilegedMfaRequired
-                || Boolean.TRUE.equals(user.getMfaEnabled());
+                || Boolean.TRUE.equals(user.getMfaEnabled())
+                || user.isMfaReenrollmentRequired();
         if (userMfaRequired && (!Boolean.TRUE.equals(user.getMfaEnabled())
                 || !rotation.isMfaVerified())) {
             refreshTokenService.revokeAllForUser(user.getId());
@@ -256,7 +258,8 @@ public class AuthController {
         String accessToken = jwtService.generateToken(
                 user.getUsername(), activeRole.name(), user.getCredentialVersion(),
                 mfaRequiredForAll || privilegedMfaRequired
-                        || Boolean.TRUE.equals(user.getMfaEnabled()),
+                        || Boolean.TRUE.equals(user.getMfaEnabled())
+                        || user.isMfaReenrollmentRequired(),
                 rotation.isMfaVerified(), rotation.getActiveRoleAssignmentId());
 
         HttpHeaders headers = new HttpHeaders();
@@ -340,7 +343,8 @@ public class AuthController {
         Role activeRole = assignment.getRole();
         boolean privilegedMfaRequired = mfaRequiredForPrivileged && mfaPolicy.isPrivilegedRole(activeRole);
         boolean mfaRequired = mfaRequiredForAll || privilegedMfaRequired
-                || Boolean.TRUE.equals(user.getMfaEnabled());
+                || Boolean.TRUE.equals(user.getMfaEnabled())
+                || user.isMfaReenrollmentRequired();
         if (Boolean.TRUE.equals(user.getMfaEnabled()) && !mfaEnabled) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                     .body(Map.of("message", "MFA is unavailable; contact support before switching roles"));
@@ -428,6 +432,7 @@ public class AuthController {
             }
             encryptLegacyMfaSecret(user, storedSecret, secret);
             user.setMfaEnabled(true);
+            user.setMfaReenrollmentRequired(false);
             List<String> recoveryCodes = mfaRecoveryCodes.replaceCodes(user);
             revokeSessionsAfterMfaChange(user);
             schoolService.saveUser(user);
@@ -447,7 +452,8 @@ public class AuthController {
         }
         return schoolService.getUserByUsername(username).map(user -> {
             if (mfaRequiredForAll
-                    || (mfaRequiredForPrivileged && mfaPolicy.isPrivileged(user))) {
+                    || (mfaRequiredForPrivileged && mfaPolicy.isPrivileged(user))
+                    || user.isMfaReenrollmentRequired()) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN).<Void>build();
             }
             if (Boolean.TRUE.equals(user.getMfaEnabled())
@@ -456,6 +462,7 @@ public class AuthController {
             }
             user.setMfaEnabled(false);
             user.setMfaSecret(null);
+            user.setMfaReenrollmentRequired(false);
             mfaRecoveryCodes.revokeCodes(user);
             revokeSessionsAfterMfaChange(user);
             schoolService.saveUser(user);

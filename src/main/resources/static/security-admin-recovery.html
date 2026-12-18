@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <link rel="icon" type="image/jpeg" href="/icons/logo.jpg">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Security Administration - MIT Portal</title>
+  <link rel="stylesheet" href="css/dashboard-style.css">
+  <link rel="stylesheet" href="css/modules-style.css">
+  <link rel="stylesheet" href="css/account-security.css">
+</head>
+<body>
+  <header class="header">
+    <div class="header-container">
+      <div class="header-logo">
+        <img src="icons/logo.jpg" alt="MIT Logo" class="logo-icon">
+        <div class="brand-text">
+          <h1>MIT Portal</h1>
+          <span>Security administration</span>
+        </div>
+      </div>
+      <div class="security-actions">
+        <a class="btn-secondary" href="account-security.html">Account security</a>
+        <button class="btn-secondary" id="logoutButton" type="button">Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="account-security-main">
+    <section class="account-security-intro">
+      <p class="security-eyebrow">RESTRICTED SECURITY ADMINISTRATION</p>
+      <h2>Locked-account MFA recovery</h2>
+      <p>Recovery requires an approved support ticket and two different Security Administrators. Verify identity through the institution-approved channel before proposing or approving a reset.</p>
+    </section>
+
+    <section class="security-section" aria-labelledby="recoveryRequestHeading">
+      <h3 id="recoveryRequestHeading">Request MFA recovery</h3>
+      <div class="security-card">
+        <p class="security-hint">The requester cannot approve their own request. Approval clears the authenticator and recovery codes, revokes all sessions, and requires MFA enrollment at the account's next sign-in. Never enter a password, TOTP seed, or recovery code below.</p>
+        <form id="recoveryRequestForm">
+          <div class="form-group">
+            <label for="targetUserId">Target user ID</label>
+            <input id="targetUserId" name="targetUserId" type="number" min="1" step="1" required>
+          </div>
+          <div class="form-group">
+            <label for="ticketReference">Support ticket reference</label>
+            <input id="ticketReference" name="ticketReference" maxlength="100" required>
+          </div>
+          <div class="form-group">
+            <label for="recoveryReason">Reason for recovery</label>
+            <textarea id="recoveryReason" name="reason" rows="4" minlength="20" maxlength="1000" required></textarea>
+          </div>
+          <button class="btn-primary" type="submit">Submit for independent approval</button>
+        </form>
+        <p id="recoveryStatus" class="teacher-status" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <section class="security-section" aria-labelledby="recoveryRequestsHeading">
+      <div class="module-header">
+        <h3 id="recoveryRequestsHeading">Recent recovery requests</h3>
+        <button class="btn-secondary" id="refreshRecoveryRequestsButton" type="button">Refresh</button>
+      </div>
+      <div class="security-card">
+        <div class="sessions-table-wrap">
+          <table class="sessions-table">
+            <thead>
+              <tr><th>Target</th><th>Ticket / reason</th><th>Requested by</th><th>Status / review</th><th>Action</th></tr>
+            </thead>
+            <tbody id="recoveryRequestsBody">
+              <tr><td colspan="5">Loading recovery requests...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="js/backend-only.js"></script>
+  <script src="js/deployment-config.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/security-mfa-recovery.js"></script>
+</body>
+</html>

@@ -12,6 +12,7 @@ public record RoleAssignmentDto(
         String role = assignment.getRole().name();
         String label = switch (assignment.getRole()) {
             case ADMIN -> "System Administrator";
+            case SECURITY_ADMIN -> "Security Administrator";
             case TEACHER -> "Lecturer";
             case STUDENT -> "Student";
             case ACADEMIC_REGISTRAR -> "Academic Registrar";

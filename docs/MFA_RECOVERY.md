@@ -123,17 +123,24 @@ authorized account administrator performs recovery.
 
 ## Locked-account recovery
 
-1. Verify identity through the institution's approved support channel.
-2. Require independent authorization from a designated security or account
-   administrator.
-3. Disable MFA only for the verified account, record the support ticket, actor,
-   reason, target account, and timestamp in audit logs, then require the user to
-   enroll a new authenticator.
-4. Revoke all sessions and refresh tokens during recovery.
-5. Require an immediate password change if credentials may also be compromised.
-6. Notify the account owner through a pre-registered email address and require
-   confirmation of the recovery action.
+The source now provides a dedicated `SECURITY_ADMIN` authority and two-person
+MFA recovery workflow. A Security Administrator may create a pending request
+from the restricted Security Administration page after identity and support
+ticket review. A different Security Administrator must approve or reject it.
+The requester cannot act on their own request, and an MFA recovery request is
+blocked for disabled accounts or accounts that do not have MFA enabled.
 
-Do not email or paste TOTP seeds or recovery codes. Do not reset MFA through
-impersonation, shared administrator credentials, or an unaudited direct
-database edit.
+Approved recovery revokes the target MFA secret and recovery-code hashes,
+increments the credential version to revoke refresh and access sessions,
+marks MFA re-enrollment mandatory, and records the ticket, requester,
+approver, reason, review note, target, and timestamps in the audit trail.
+The owner must enroll a fresh authenticator and recovery codes at the next
+sign-in. Do not consider this workflow complete for production until
+synthetic-account acceptance has passed and at least two named Security
+Administrators have been trained and tested.
+
+Self-service disable still requires the account's current password and TOTP.
+No operator or recovery UI receives a TOTP seed or plaintext recovery code.
+Keep mandatory MFA enforcement deferred until the dedicated recovery workflow,
+separate account provisioning, key custody, notification, and test-account
+acceptance gates are complete.

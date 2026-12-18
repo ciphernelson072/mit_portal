@@ -15,6 +15,10 @@ const OPERATIONAL_ASSIGNMENT_ROLES = {
   ADMISSIONS_OFFICER: 'Admissions Officer',
   EXAMINATION_OFFICER: 'Examination Officer',
 };
+const PROVISIONABLE_ACCOUNT_ROLES = {
+  ...OPERATIONAL_ASSIGNMENT_ROLES,
+  SECURITY_ADMIN: 'Security Administrator',
+};
 
 // ===== INITIALIZATION =====
 document.addEventListener('DOMContentLoaded', function() {
@@ -1108,7 +1112,7 @@ async function submitOperationalAccountProvisioning(event) {
   const role = String(formData.get('role') || '');
   const departmentId = String(formData.get('departmentId') || '');
   const reason = String(formData.get('reason') || '').trim();
-  if (!Object.prototype.hasOwnProperty.call(OPERATIONAL_ASSIGNMENT_ROLES, role)) {
+  if (!Object.prototype.hasOwnProperty.call(PROVISIONABLE_ACCOUNT_ROLES, role)) {
     setRoleAssignmentStatus('Select an approved operational role.', 'error');
     return;
   }
@@ -1145,7 +1149,7 @@ async function submitRoleGrant(event) {
   if (!selectedRoleAssignmentUserId) return;
   const role = document.getElementById('roleAssignmentRole').value;
   const reason = document.getElementById('roleAssignmentReason').value.trim();
-  if (!Object.prototype.hasOwnProperty.call(OPERATIONAL_ASSIGNMENT_ROLES, role)) {
+  if (role === 'SECURITY_ADMIN' || !Object.prototype.hasOwnProperty.call(OPERATIONAL_ASSIGNMENT_ROLES, role)) {
     setRoleAssignmentStatus('Select an approved operational role.', 'error');
     return;
   }
@@ -1224,7 +1228,8 @@ async function loadRoleAssignmentRequests() {
         : `${newAccount && !request.emailVerified
           ? `<button class="btn-small" type="button" disabled title="The staff member must verify their email first.">Approve #${escapeHtml(request.id)}</button>`
           : `<button class="btn-small" data-csp-action="approveRoleAssignmentChange" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([request.id]))}">Approve #${escapeHtml(request.id)}</button>`}<button class="btn-small" data-csp-action="rejectRoleAssignmentChange" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([request.id]))}">Reject #${escapeHtml(request.id)}</button>`;
-      const changeLabel = newAccount ? `New account — ${escapeHtml(OPERATIONAL_ASSIGNMENT_ROLES[request.role] || request.role)}` : `${escapeHtml(request.action)} ${escapeHtml(OPERATIONAL_ASSIGNMENT_ROLES[request.role] || request.role)}`;
+      const roleLabel = PROVISIONABLE_ACCOUNT_ROLES[request.role] || request.role;
+      const changeLabel = newAccount ? `New account — ${escapeHtml(roleLabel)}` : `${escapeHtml(request.action)} ${escapeHtml(roleLabel)}`;
       const target = `${escapeHtml(request.username)} (#${escapeHtml(request.userId)})${emailStatus ? `<br><small>${escapeHtml(emailStatus)}</small>` : ''}`;
       return `<tr><td>${target}</td><td>${changeLabel}</td><td>${escapeHtml(request.scopeType)}${request.scopeId ? ` #${escapeHtml(request.scopeId)}` : ''}</td><td>${escapeHtml(request.reason)}</td><td>${escapeHtml(request.proposedBy)}</td><td>${controls}</td></tr>`;
     }).join('')}</tbody></table></div>`;

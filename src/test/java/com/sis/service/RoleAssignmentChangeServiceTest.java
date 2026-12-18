@@ -93,7 +93,7 @@ class RoleAssignmentChangeServiceTest {
     }
 
     @Test
-    void operationalAccountProvisioningSupportsAllFiveRolesWithExpectedScopes() {
+    void operationalAccountProvisioningSupportsAllSixRolesWithExpectedScopes() {
         User proposer = createUser("all-roles-provisioner", Role.ADMIN);
         Department department = new Department();
         department.setId(5L);
@@ -106,7 +106,8 @@ class RoleAssignmentChangeServiceTest {
                 Role.BURSAR, "GLOBAL",
                 Role.HOD, "DEPARTMENT",
                 Role.ADMISSIONS_OFFICER, "ADMISSIONS",
-                Role.EXAMINATION_OFFICER, "GLOBAL");
+                Role.EXAMINATION_OFFICER, "GLOBAL",
+                Role.SECURITY_ADMIN, "GLOBAL");
 
         for (Map.Entry<Role, String> roleScope : expectedScopes.entrySet()) {
             Role role = roleScope.getKey();
@@ -219,6 +220,28 @@ class RoleAssignmentChangeServiceTest {
         assertThatThrownBy(() -> service.proposeGrant(
                 new CreateRoleAssignmentChangeRequest(
                         mixedTarget.getId(), Role.BURSAR, "GLOBAL", 0L, "Finance duties"),
+                proposer.getUsername()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("cannot be combined");
+    }
+
+    @Test
+    void securityAdminMustUseAnIsolatedDedicatedRole() {
+        User proposer = createUser("security-role-proposer", Role.ADMIN);
+        User securityAdmin = createUser("security-role-target", Role.SECURITY_ADMIN);
+        User operationalStaff = createUser("security-role-staff", Role.TEACHER);
+
+        assertThatThrownBy(() -> service.proposeGrant(
+                new CreateRoleAssignmentChangeRequest(
+                        securityAdmin.getId(), Role.BURSAR, "GLOBAL", 0L, "Finance duties"),
+                proposer.getUsername()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("cannot be combined");
+
+        assertThatThrownBy(() -> service.proposeGrant(
+                new CreateRoleAssignmentChangeRequest(
+                        operationalStaff.getId(), Role.SECURITY_ADMIN, "GLOBAL", 0L,
+                        "Security administration duties"),
                 proposer.getUsername()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("cannot be combined");

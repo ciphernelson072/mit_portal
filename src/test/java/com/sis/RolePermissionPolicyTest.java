@@ -17,6 +17,7 @@ class RolePermissionPolicyTest {
     void delegatedPermissionsStayWithinEachExistingRoleDomain() {
         Map<Role, Set<String>> expected = Map.of(
                 Role.ADMIN, Set.of(),
+                Role.SECURITY_ADMIN, Set.of(),
                 Role.STUDENT, Set.of(),
                 Role.TEACHER, Set.of("ASSIGNMENT_MANAGE", "ANNOUNCEMENT_MANAGE",
                         "COURSE_MATERIAL_MANAGE", "ATTENDANCE_MANAGE", "LEAVE_REQUEST"),
@@ -37,6 +38,7 @@ class RolePermissionPolicyTest {
     @Test
     void systemAdministratorAndUnmappedDomainsCannotReceiveBusinessPermissions() {
         assertFalse(RolePermissionPolicy.canReceive(Role.ADMIN, "FINANCE_REFUND"));
+        assertFalse(RolePermissionPolicy.canReceive(Role.SECURITY_ADMIN, "PORTAL_SETTINGS_MANAGE"));
         assertFalse(RolePermissionPolicy.canReceive(Role.TEACHER, "HR_MANAGE"));
         assertFalse(RolePermissionPolicy.canReceive(Role.TEACHER, "SERVICE_REQUEST_MANAGE"));
         assertFalse(RolePermissionPolicy.canReceive(Role.TEACHER, "PROCUREMENT_MANAGE"));

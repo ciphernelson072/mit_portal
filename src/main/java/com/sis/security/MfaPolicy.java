@@ -19,11 +19,12 @@ public class MfaPolicy {
     }
 
     public boolean isPrivileged(User user) {
-        return isPrivilegedRole(user.getRole());
+        return isPrivilegedRole(user.getRole()) || user.isMfaReenrollmentRequired();
     }
 
     public boolean isPrivilegedRole(Role role) {
-        if (role == Role.ADMIN || role == Role.BURSAR || role == Role.ACADEMIC_REGISTRAR
+        if (role == Role.ADMIN || role == Role.SECURITY_ADMIN
+                || role == Role.BURSAR || role == Role.ACADEMIC_REGISTRAR
                 || role == Role.ADMISSIONS_OFFICER || role == Role.EXAMINATION_OFFICER
                 || role == Role.HOD) {
             return true;
@@ -38,6 +39,8 @@ public class MfaPolicy {
         return authorities.stream()
                 .map(GrantedAuthority::getAuthority)
                 .anyMatch(authority -> "ADMIN".equals(authority)
+                        || "SECURITY_ADMIN".equals(authority)
+                        || "MFA_REENROLLMENT_REQUIRED".equals(authority)
                         || "BURSAR".equals(authority)
                         || "ACADEMIC_REGISTRAR".equals(authority)
                         || "ADMISSIONS_OFFICER".equals(authority)
