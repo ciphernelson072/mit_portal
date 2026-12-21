@@ -25,7 +25,9 @@ async function verifyEmail() {
     if (!response.ok) {
       throw new Error(await getResponseErrorMessage(response, 'Email verification failed. Please try again shortly.'));
     }
-    setVerificationStatus('Email verified successfully. You can now sign in.');
+    setVerificationStatus(
+      'Email verified successfully. If your account is awaiting administrator approval, password setup instructions will be emailed after approval. Otherwise, you can return to sign in.',
+    );
   } catch (error) { setVerificationStatus(error.message, true); }
 }
 
