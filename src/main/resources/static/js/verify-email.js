@@ -13,21 +13,21 @@ async function verifyEmail() {
     return;
   }
   try {
-    const validResponse = await fetch(`${API}/auth/validate-email-token`, {
+    const validResponse = await apiFetch('/auth/validate-email-token', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ token }),
     });
     if (!validResponse.ok || !await validResponse.json()) throw new Error('This verification link is invalid or expired.');
-    const response = await fetch(`${API}/auth/verify-email`, {
+    const response = await apiFetch('/auth/verify-email', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ token }),
     });
     if (!response.ok) {
       throw new Error(await getResponseErrorMessage(response, 'Email verification failed. Please try again shortly.'));
     }
-    setVerificationStatus('Email verified successfully. You can now sign in.');
+    setVerificationStatus(
+      'Email verified successfully. If your account is awaiting administrator approval, password setup instructions will be emailed after approval. Otherwise, you can return to sign in.',
+    );
   } catch (error) { setVerificationStatus(error.message, true); }
 }
 
@@ -35,9 +35,8 @@ document.getElementById('resendVerificationForm').addEventListener('submit', asy
   event.preventDefault();
   const email = document.getElementById('verificationEmail').value.trim();
   try {
-    const response = await fetch(`${API}/auth/resend-email-verification`, {
+    const response = await apiFetch('/auth/resend-email-verification', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email }),
     });
     if (!response.ok) {
