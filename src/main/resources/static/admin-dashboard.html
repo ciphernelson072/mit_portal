@@ -924,10 +924,11 @@
         <h3 id="roleAssignmentsHeading">Audited role assignments</h3>
         <button class="btn-secondary" type="button" data-csp-action="loadRoleAssignmentRequests" data-csp-event="click" data-csp-args="%5B%5D">Refresh requests</button>
       </div>
-      <p>Provision named operational or security accounts. Accounts stay disabled until the staff member verifies their email and a different System Administrator approves the role. Security Administrators must use dedicated accounts and cannot hold other institutional roles.</p>
+      <p>Core roles (8): System Administrator, Lecturer, Student, Academic Registrar, Bursar / Finance Officer, Head of Department, Admissions Officer, and Examination Officer. Applicant and Guardian accounts use separate workflows. Security Administrator is restricted and is not offered in this standard role selector.</p>
+      <p>The five operational roles are provisioned below. Accounts remain disabled until email verification and approval by a different System Administrator. Security Administrators cannot hold other institutional roles.</p>
       <p id="roleAssignmentStatus" class="teacher-status" role="status" aria-live="polite"></p>
       <form id="operationalAccountForm" class="role-assignment-form" data-csp-action="submitOperationalAccountProvisioning" data-csp-event="submit" data-csp-args="%5B%7B%22%24mitCspArg%22%3A%22event%22%7D%5D">
-        <h4>Provision an operational or security account</h4>
+        <h4>Provision an institutional account</h4>
         <div class="modal-field">
           <label for="newOperationalUsername">Username</label>
           <input id="newOperationalUsername" name="username" minlength="3" maxlength="50" autocomplete="off" required>
@@ -939,12 +940,13 @@
         <div class="modal-field">
           <label for="newOperationalRole">Account role</label>
           <select id="newOperationalRole" name="role" required>
-            <option value="ACADEMIC_REGISTRAR">Academic Registrar</option>
-            <option value="BURSAR">Bursar / Finance Officer</option>
-            <option value="HOD">Head of Department</option>
-            <option value="ADMISSIONS_OFFICER">Admissions Officer</option>
-            <option value="EXAMINATION_OFFICER">Examination Officer</option>
-            <option value="SECURITY_ADMIN">Security Administrator</option>
+            <optgroup label="Institutional operational roles">
+              <option value="ACADEMIC_REGISTRAR">Academic Registrar</option>
+              <option value="BURSAR">Bursar / Finance Officer</option>
+              <option value="HOD">Head of Department</option>
+              <option value="ADMISSIONS_OFFICER">Admissions Officer</option>
+              <option value="EXAMINATION_OFFICER">Examination Officer</option>
+            </optgroup>
           </select>
         </div>
         <div class="modal-field" id="newOperationalDepartmentField" hidden>
