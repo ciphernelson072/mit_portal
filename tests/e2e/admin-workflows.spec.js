@@ -204,6 +204,8 @@ test('operational account provisioning supports all five roles and their require
   });
 
   await page.locator('.sidebar-nav .nav-item[data-module="users"]').click();
+  await expect(page.locator('#newOperationalRole optgroup[label="Institutional operational roles"] option')).toHaveCount(5);
+  await expect(page.locator('#newOperationalRole option[value="SECURITY_ADMIN"], #newOperationalRole option[value="APPLICANT"], #newOperationalRole option[value="GUARDIAN"]')).toHaveCount(0);
   for (const [index, role] of roles.entries()) {
     await page.locator('#newOperationalRole').selectOption(role.role);
     const departmentField = page.locator('#newOperationalDepartmentField');

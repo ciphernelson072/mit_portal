@@ -17,6 +17,9 @@ const OPERATIONAL_ASSIGNMENT_ROLES = {
 };
 const PROVISIONABLE_ACCOUNT_ROLES = {
   ...OPERATIONAL_ASSIGNMENT_ROLES,
+};
+const ROLE_ASSIGNMENT_LABELS = {
+  ...OPERATIONAL_ASSIGNMENT_ROLES,
   SECURITY_ADMIN: 'Security Administrator',
 };
 
@@ -1228,7 +1231,7 @@ async function loadRoleAssignmentRequests() {
         : `${newAccount && !request.emailVerified
           ? `<button class="btn-small" type="button" disabled title="The staff member must verify their email first.">Approve #${escapeHtml(request.id)}</button>`
           : `<button class="btn-small" data-csp-action="approveRoleAssignmentChange" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([request.id]))}">Approve #${escapeHtml(request.id)}</button>`}<button class="btn-small" data-csp-action="rejectRoleAssignmentChange" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([request.id]))}">Reject #${escapeHtml(request.id)}</button>`;
-      const roleLabel = PROVISIONABLE_ACCOUNT_ROLES[request.role] || request.role;
+      const roleLabel = ROLE_ASSIGNMENT_LABELS[request.role] || request.role;
       const changeLabel = newAccount ? `New account — ${escapeHtml(roleLabel)}` : `${escapeHtml(request.action)} ${escapeHtml(roleLabel)}`;
       const target = `${escapeHtml(request.username)} (#${escapeHtml(request.userId)})${emailStatus ? `<br><small>${escapeHtml(emailStatus)}</small>` : ''}`;
       return `<tr><td>${target}</td><td>${changeLabel}</td><td>${escapeHtml(request.scopeType)}${request.scopeId ? ` #${escapeHtml(request.scopeId)}` : ''}</td><td>${escapeHtml(request.reason)}</td><td>${escapeHtml(request.proposedBy)}</td><td>${controls}</td></tr>`;
