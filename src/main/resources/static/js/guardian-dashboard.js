@@ -8,7 +8,7 @@ if (requireRole('GUARDIAN')) {
 async function loadGuardianPortal() {
   const guardian = await apiGet('/guardian/me');
   document.getElementById('guardianIdentifier').textContent =
-    `${guardian.fullName} · Account ID: ${guardian.userIdentifier}`;
+    `${guardian.fullName} · Portal Account ID: ${guardian.userIdentifier}`;
   const container = document.getElementById('relationships');
   container.replaceChildren();
   if (!guardian.relationships.length) {

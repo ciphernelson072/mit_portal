@@ -1049,18 +1049,18 @@ async function openRoleAssignments(userId) {
   workspace.hidden = false;
   form.hidden = false;
   document.getElementById('roleAssignmentTargetTitle').textContent =
-    `Role assignments for ${user.username} (#${user.id})`;
+    `Role assignments for ${user.username} · Portal Account ID: ${user.userIdentifier || 'Not assigned'}`;
   setRoleAssignmentStatus('Loading active role assignments...', 'info');
   try {
     const assignments = await apiGet(`/admin/role-assignments/users/${encodeURIComponent(user.id)}`);
     const list = document.getElementById('activeRoleAssignments');
     list.innerHTML = assignments.length
-      ? `<div class="table-container"><table class="table admin-table"><thead><tr><th>Role</th><th>Scope</th><th>Action</th></tr></thead><tbody>${assignments.map(assignment => {
+      ? `<div class="table-container"><table class="table admin-table"><thead><tr><th>Role Assignment ID</th><th>Role</th><th>Scope</th><th>Action</th></tr></thead><tbody>${assignments.map(assignment => {
         const canRevoke = Object.prototype.hasOwnProperty.call(OPERATIONAL_ASSIGNMENT_ROLES, assignment.role);
         const action = canRevoke
           ? `<button class="btn-small" data-csp-action="requestRoleRevocation" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([assignment.id]))}">Request revocation</button>`
           : '<span class="muted">Managed workflow</span>';
-        return `<tr><td>${escapeHtml(assignment.label || assignment.role)}</td><td>${escapeHtml(assignment.scopeType)}${assignment.scopeId ? ` #${escapeHtml(assignment.scopeId)}` : ''}</td><td>${action}</td></tr>`;
+        return `<tr><td>${escapeHtml(assignment.assignmentIdentifier || 'Not assigned')}</td><td>${escapeHtml(assignment.label || assignment.role)}</td><td>${escapeHtml(assignment.scopeType)}${assignment.scopeId ? ` #${escapeHtml(assignment.scopeId)}` : ''}</td><td>${action}</td></tr>`;
       }).join('')}</tbody></table></div>`
       : '<p>No additional active role assignments.</p>';
     setRoleAssignmentStatus('Role changes remain pending until independently approved.', 'info');

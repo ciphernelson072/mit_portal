@@ -10,7 +10,7 @@ async function loadApplicantPortal() {
     apiGet('/my/account'),
     apiGet('/my/applications'),
   ]);
-  document.getElementById('accountIdentifier').textContent = `Account ID: ${account.userIdentifier}`;
+  document.getElementById('accountIdentifier').textContent = `Portal Account ID: ${account.userIdentifier}`;
   const container = document.getElementById('applications');
   container.replaceChildren();
   if (!applications.length) {
