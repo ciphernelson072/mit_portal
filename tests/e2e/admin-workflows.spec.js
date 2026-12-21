@@ -293,7 +293,13 @@ test('active operational role revocation is requested with a reason', async ({ p
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify([{ id: 8, username: 'lecturer-target', role: 'TEACHER', isActive: true }]),
+        body: JSON.stringify([{
+          id: 8,
+          username: 'lecturer-target',
+          userIdentifier: 'MIT-U-2026-000008',
+          role: 'TEACHER',
+          isActive: true,
+        }]),
       });
     } else if (url.pathname === '/api/admin/role-assignments/requests' && request.method() === 'GET') {
       await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
@@ -302,8 +308,22 @@ test('active operational role revocation is requested with a reason', async ({ p
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify([
-          { id: 30, role: 'BURSAR', label: 'Bursar / Finance Officer', scopeType: 'GLOBAL', scopeId: 0 },
-          { id: 31, role: 'TEACHER', label: 'Lecturer', scopeType: 'GLOBAL', scopeId: 0 },
+          {
+            id: 30,
+            assignmentIdentifier: 'FIN-HQ-2026-0030',
+            role: 'BURSAR',
+            label: 'Bursar / Finance Officer',
+            scopeType: 'GLOBAL',
+            scopeId: 0,
+          },
+          {
+            id: 31,
+            assignmentIdentifier: 'LEC-HQ-2026-0031',
+            role: 'TEACHER',
+            label: 'Lecturer',
+            scopeType: 'GLOBAL',
+            scopeId: 0,
+          },
         ]),
       });
     } else if (url.pathname === '/api/admin/role-assignments/requests/revoke' && request.method() === 'POST') {
@@ -316,7 +336,11 @@ test('active operational role revocation is requested with a reason', async ({ p
 
   await page.locator('.sidebar-nav .nav-item[data-module="users"]').click();
   await page.locator('#usersModule tbody tr').filter({ hasText: 'lecturer-target' }).getByRole('button', { name: 'Manage roles' }).click();
+  await expect(page.locator('#roleAssignmentTargetTitle')).toContainText('MIT-U-2026-000008');
   const activeAssignments = page.locator('#activeRoleAssignments tbody');
+  await expect(page.locator('#activeRoleAssignments thead')).toContainText('Role Assignment ID');
+  await expect(activeAssignments).toContainText('FIN-HQ-2026-0030');
+  await expect(activeAssignments).toContainText('LEC-HQ-2026-0031');
   await expect(activeAssignments).toContainText('Bursar / Finance Officer');
   await expect(activeAssignments).toContainText('Lecturer');
   await expect(activeAssignments.getByRole('button', { name: 'Request revocation' })).toHaveCount(1);
