@@ -108,6 +108,37 @@ test('admin login routes first-time password changes before opening the dashboar
   });
 });
 
+test('Security Administrator login opens the recovery portal', async ({ page }) => {
+  await page.route('**/api/auth/csrf', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ token: 'test-csrf-token' }),
+  }));
+  await page.route('**/api/auth/login', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      role: 'SECURITY_ADMIN',
+      username: 'sec-a',
+      passwordChangeRequired: false,
+    }),
+  }));
+  await page.route('**/security-admin-recovery.html', route => route.fulfill({
+    status: 200,
+    contentType: 'text/html',
+    body: '<main><h1>Security admin recovery</h1></main>',
+  }));
+  await page.route('**/api/auth/logout', route => route.fulfill({ status: 200 }));
+
+  await page.goto('/admin-login.html');
+  await page.locator('#username').fill('sec-a');
+  await page.locator('#password').fill('test-password');
+  await page.locator('.btn-login').click();
+
+  await expect(page).toHaveURL(/security-admin-recovery\.html$/);
+  await expect(page.getByRole('heading', { name: 'Security admin recovery' })).toBeVisible();
+});
+
 test('stale staff role hint does not redirect away from the admin login form', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('mitRole', 'ADMIN');

@@ -109,7 +109,7 @@
   }
 
   function isStaffPortalRole(role) {
-    return ['ADMIN', 'TEACHER', 'ACADEMIC_REGISTRAR', 'BURSAR', 'HOD',
+    return ['ADMIN', 'SECURITY_ADMIN', 'TEACHER', 'ACADEMIC_REGISTRAR', 'BURSAR', 'HOD',
       'ADMISSIONS_OFFICER', 'EXAMINATION_OFFICER'].includes(role);
   }
 
