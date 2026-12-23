@@ -1,6 +1,6 @@
 # Remaining Work and Render Deployment Runbook
 
-Last reviewed: 8 December 2026
+Last reviewed: 23 December 2026
 
 This document records current release status and remaining production-readiness
 work. Use it with
@@ -10,7 +10,47 @@ the [Render deployment details](./RENDER_DEPLOYMENT.md), the
 The role-by-role cross-workflow findings are recorded in
 [ROLE_WORKFLOW_GAPS.md](./ROLE_WORKFLOW_GAPS.md).
 
-## Current release update (8 December 2026)
+## Current release update (23 December 2026)
+
+The local Java project test suite passed in the active workspace on 23 December
+2026 after two operations-review fixes were applied: backup checksum
+verification now streams archive data in 8 KiB reads, and required-course
+reconciliation continues across open terms before surfacing aggregated term
+failures to the existing distributed job-lock alert/audit path. A focused
+reconciliation test covers continuation to another term and final failure
+propagation. The source fixes are unstaged and not yet deployed.
+
+GitHub Actions run
+[261](https://github.com/ciphernelson072/mit_portal/actions/runs/51052820985)
+passed verification, image publication, Render Free test deployment, and
+readiness for merge commit `c9728b12e7685f8102fd0df0176a43a43f53e13d`.
+Readiness returned `UP`. PR
+[#50](https://github.com/ciphernelson072/mit_portal/pull/50) fixed Security
+Administrator sign-in routing to the dedicated recovery portal.
+
+The live Users page showed three active Security Administrator accounts and no
+pending role requests. The owner reports completing account/MFA workflow
+testing; detailed sanitized test cases and results were not independently
+recorded in this run. The dashboard still reports email delivery as not tested
+and database/upload backup status as not configured. A reported setup-email
+receipt does not replace full provider acceptance. The current service remains
+the Free test target with ephemeral uploads. Keep it synthetic-data-only.
+The owner reports no off-site storage provider has been selected and no
+recurring storage budget is approved. Do not provision paid storage or claim
+disaster-recovery coverage until the institution selects and approves a
+destination.
+
+The owner reports that the current Render value for
+`MFA_REQUIRED_FOR_PRIVILEGED` is `false` and `MFA_ENCRYPTION_KEY` is configured.
+These settings were not independently inspected; key presence does not prove
+persistence or successful encryption/decryption. A successful login or
+account-level test is not evidence that privileged MFA enforcement is enabled.
+The owner requested keeping MFA optional for now; no environment setting was
+changed. Do not enable mandatory MFA unless the owner revisits the policy after
+all active privileged accounts have working enrollment and recovery has been
+tested.
+
+## Historical release update (8 December 2026)
 
 The latest manual Production deployment,
 [`dep-dcbomumq1p3s73bcl58g`](https://dashboard.render.com/web/srv-dbgdds6tlv9c73dveld0/deploys/dep-dcbomumq1p3s73bcl58g),

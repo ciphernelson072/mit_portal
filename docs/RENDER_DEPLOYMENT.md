@@ -1,6 +1,45 @@
 # Render deployment for testing
 
-## Release status (15 December 2026)
+## Latest test deployment (22 December 2026)
+
+GitHub Actions run
+[261](https://github.com/ciphernelson072/mit_portal/actions/runs/51052820985)
+passed verification, image publication, deployment, and readiness checks for
+merge commit `c9728b12e7685f8102fd0df0176a43a43f53e13d`. The deployment job
+reported the immutable image Live and `/actuator/health/readiness` returned
+`{"status":"UP"}`.
+
+PR
+[#50](https://github.com/ciphernelson072/mit_portal/pull/50) fixed the legacy
+admin-login role allowlist so `SECURITY_ADMIN` can reach
+`security-admin-recovery.html`; the live JavaScript was checked for the fix.
+The authenticated Users page showed three active Security Administrator
+accounts and no pending requests. The owner reports completing account and MFA
+workflow testing on 22 December, but a sanitized test matrix with individual
+results was not recorded here.
+
+The dashboard still reports email delivery as not tested and database/upload
+backup status as not configured. One setup-email receipt was reported by the
+owner, but this does not verify all email paths or establish off-host backup
+and restore. The service remains the Free, synthetic-data-only test target;
+uploads use ephemeral `/tmp/uploads`. Do not use it for real institutional
+records.
+
+The owner reports that `MFA_REQUIRED_FOR_PRIVILEGED=false` and
+`MFA_ENCRYPTION_KEY` is configured in the current Render environment. These
+values were not independently inspected; confirm key persistence and successful
+encryption/decryption before relying on MFA. The owner requested keeping MFA
+optional, and no environment setting was changed. If that policy is revisited,
+first verify working enrollment for every privileged account and test the
+recovery route.
+
+The owner reports that no off-site storage provider has been selected and no
+recurring storage budget is approved. Repository backup scripts can export the
+TiDB database and archive a configured local upload directory, but they do not
+provide an off-site destination or back up Render's ephemeral upload directory
+as currently deployed.
+
+## Historical release status (15 December 2026)
 
 GitHub Actions run
 [239](https://github.com/ciphernelson072/mit_portal/actions/runs/49483307598)
@@ -24,7 +63,7 @@ Render Blueprint settings. Verify the active Render environment's
 `MFA_REQUIRED_FOR_PRIVILEGED=true` value explicitly before privileged account
 acceptance; CI verifies the repository template, not secrets or dashboard state.
 
-## Runtime configuration verification (18 December 2026)
+## Point-in-time runtime configuration verification (18 December 2026; recheck current values)
 
 The Render dashboard showed the service running the `52ea373` image before
 GitHub Actions run 247 deployed the documentation-only merge commit `4d49cf6`,
@@ -84,7 +123,7 @@ data. Earlier manual deployment
 followed GitHub Actions run 175, whose deployment job failed before the
 environment settings were added.
 
-## Current test deployment
+## Historical test deployment (2 December 2026)
 
 On 2 December 2026, Render reported deployment
 [`dep-dc7sen3m8hqs73dg0m80`](https://dashboard.render.com/web/srv-dbgdds6tlv9c73dveld0/deploys/dep-dc7sen3m8hqs73dg0m80)

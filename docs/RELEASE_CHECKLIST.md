@@ -5,7 +5,49 @@ the phased runbook for closing these items and deploying to Render. This
 checklist records evidence; do not mark an item complete until verified in the
 actual target environment.
 
-## Current Render deployment and automation (18 December 2026)
+## Current Render test deployment and acceptance (22 December 2026)
+
+- [x] On 23 December 2026, the Java project test suite passed in the active
+  `mit_portal-main` workspace after the backup checksum and reconciliation
+  failure-surfacing fixes were applied. No shell/Maven result count was
+  available from the runner, but there were no test failures or errors.
+
+- [x] GitHub Actions run
+  [261](https://github.com/ciphernelson072/mit_portal/actions/runs/51052820985)
+  passed verification, image publication, deployment to the pinned Render Free
+  test service, and readiness verification for merge commit
+  `c9728b12e7685f8102fd0df0176a43a43f53e13d`.
+- [x] PR
+  [#50](https://github.com/ciphernelson072/mit_portal/pull/50), which allows
+  Security Administrators through the staff-login role check and routes them
+  to the restricted recovery portal, was merged. The served login script
+  contains this role-routing fix.
+- [x] `/actuator/health/readiness` returned `{"status":"UP"}` after deployment.
+- [x] The live Users page showed three active Security Administrator accounts
+  and no pending role requests. The owner reports completing account and MFA
+  workflow testing on 22 December; detailed case-by-case evidence was not
+  independently captured in this session.
+- [ ] Independently verify the live `MFA_REQUIRED_FOR_PRIVILEGED` setting and
+  encryption-key operation. The owner reports the current setting is `false`
+  and `MFA_ENCRYPTION_KEY` is configured; these values were not independently
+  inspected, and key presence does not prove it is persistent or operational.
+- [ ] Before enabling privileged-role MFA, enroll and test every active
+  privileged account and confirm a tested recovery route if enforcement is
+  reconsidered. The owner requests that MFA remain optional for now; no
+  environment setting was changed.
+- [ ] Complete email delivery acceptance. The dashboard still reports delivery
+  as not tested; a user-reported setup-email receipt is useful evidence but
+  does not verify all transactional and notification-email paths.
+- [ ] Configure and verify real database and upload backups. The live dashboard
+  reported both backup status markers as not configured; this is missing
+  application-visible evidence, not proof that no external backup exists.
+  The owner reports no off-site storage provider is selected and no recurring
+  spending is approved; do not provision one without institutional approval.
+- [ ] Keep this Free service synthetic-data-only. Uploads use ephemeral storage;
+  separate staging and approved Production services/databases, durable uploads,
+  backup/restore, monitoring, and institutional sign-off remain outstanding.
+
+## Historical Render deployment status (18 December 2026)
 
 - [x] GitHub Actions run
   [247](https://github.com/ciphernelson072/mit_portal/actions/runs/50332709800)
