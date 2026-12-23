@@ -1,6 +1,21 @@
 # Render deployment for testing
 
-## Latest test deployment (22 December 2026)
+## Latest test deployment (23 December 2026)
+
+GitHub Actions run
+[264](https://github.com/ciphernelson072/mit_portal/actions/runs/51408984739)
+passed verification, Docker image publication, Render Free test deployment,
+and readiness checks for merge commit
+`f32f22dc9703cca9e61a69724e3b6f181f8522ba` (PR
+[#51](https://github.com/ciphernelson072/mit_portal/pull/51)).
+The deployed image digest is `1eed1fa58cdf622665d96b3c332bfcdbc2528ec5d83ef080deca29366e5b5fab`
+and Render reports it Live as tag `sha-f32f22dc9703cca9e61a69724e3b6f181f8522ba`.
+`/actuator/health/readiness` returned `{"status":"UP"}` after deployment.
+
+This release includes streaming backup checksum reads and aggregated
+required-course reconciliation failure reporting.
+
+## Previous test deployment (22 December 2026)
 
 GitHub Actions run
 [261](https://github.com/ciphernelson072/mit_portal/actions/runs/51052820985)

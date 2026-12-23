@@ -5,12 +5,21 @@ the phased runbook for closing these items and deploying to Render. This
 checklist records evidence; do not mark an item complete until verified in the
 actual target environment.
 
-## Current Render test deployment and acceptance (22 December 2026)
+## Current Render test deployment and acceptance (23 December 2026)
 
 - [x] On 23 December 2026, the Java project test suite passed in the active
   `mit_portal-main` workspace after the backup checksum and reconciliation
   failure-surfacing fixes were applied. No shell/Maven result count was
   available from the runner, but there were no test failures or errors.
+- [x] PR
+  [#51](https://github.com/ciphernelson072/mit_portal/pull/51) merged the
+  operations fixes into `main` at commit
+  `f32f22dc9703cca9e61a69724e3b6f181f8522ba`.
+- [x] GitHub Actions run
+  [264](https://github.com/ciphernelson072/mit_portal/actions/runs/51408984739)
+  passed verification, image publication, Render deployment, and readiness.
+  Render reports digest `1eed1fa58cdf622665d96b3c332bfcdbc2528ec5d83ef080deca29366e5b5fab`
+  Live; `/actuator/health/readiness` returned `{"status":"UP"}`.
 
 - [x] GitHub Actions run
   [261](https://github.com/ciphernelson072/mit_portal/actions/runs/51052820985)
