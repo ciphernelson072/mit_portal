@@ -18,13 +18,19 @@ verification now streams archive data in 8 KiB reads, and required-course
 reconciliation continues across open terms before surfacing aggregated term
 failures to the existing distributed job-lock alert/audit path. A focused
 reconciliation test covers continuation to another term and final failure
-propagation. The source fixes are unstaged and not yet deployed.
+propagation. PR
+[#51](https://github.com/ciphernelson072/mit_portal/pull/51) merged these fixes
+at commit `f32f22dc9703cca9e61a69724e3b6f181f8522ba`.
 
 GitHub Actions run
 [261](https://github.com/ciphernelson072/mit_portal/actions/runs/51052820985)
-passed verification, image publication, Render Free test deployment, and
-readiness for merge commit `c9728b12e7685f8102fd0df0176a43a43f53e13d`.
-Readiness returned `UP`. PR
+is recorded for the earlier Security Administrator routing release. GitHub
+Actions run
+[264](https://github.com/ciphernelson072/mit_portal/actions/runs/51408984739)
+then passed verification, image publication, Render Free test deployment, and
+readiness for commit `f32f22dc9703cca9e61a69724e3b6f181f8522ba`.
+Render reports digest `1eed1fa58cdf622665d96b3c332bfcdbc2528ec5d83ef080deca29366e5b5fab`
+Live and readiness is `UP`. PR
 [#50](https://github.com/ciphernelson072/mit_portal/pull/50) fixed Security
 Administrator sign-in routing to the dedicated recovery portal.
 
