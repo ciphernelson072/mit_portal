@@ -1,16 +1,40 @@
 # MFA Recovery Procedure
 
-MFA uses an encrypted TOTP seed and is optional for every role by default.
-Production keeps `MFA_ENABLED=true` so users can opt in, with
-`MFA_REQUIRED_FOR_PRIVILEGED=true` and `MFA_REQUIRED_FOR_ALL=false`. Privileged
-roles
-manage their own enrollment from Account Security; only an account with MFA
-enabled is asked for a code at sign-in. Existing enrolled accounts remain
-enabled until their owner disables MFA with their password and current code.
-Production requires a persistent Base64-encoded 32-byte `MFA_ENCRYPTION_KEY`
-while the feature is enabled.
+MFA uses an encrypted TOTP seed. Roles may enroll from Account Security;
+deployment policy determines whether enrollment is optional or mandatory.
+The production template uses `MFA_ENABLED=true`,
+`MFA_REQUIRED_FOR_PRIVILEGED=true`, and `MFA_REQUIRED_FOR_ALL=false`.
+Verify the actual environment values before relying on enforcement. Production
+requires a persistent Base64-encoded 32-byte `MFA_ENCRYPTION_KEY` while the
+feature is enabled.
 
-## Current release and reported verification (26 November 2026)
+## Latest release and reported verification (22 December 2026)
+
+GitHub Actions run
+[261](https://github.com/ciphernelson072/mit_portal/actions/runs/51052820985)
+deployed merge commit `c9728b1` to the Render Free test service and passed
+readiness verification. PR
+[#50](https://github.com/ciphernelson072/mit_portal/pull/50) fixed
+`SECURITY_ADMIN` routing from the staff login to the restricted recovery
+portal. The live Users page showed three active Security Administrator accounts
+and no pending role requests. The owner reports completing account/MFA testing
+on 22 December; detailed test cases and results were not independently
+captured.
+
+The live dashboard reports backup status as not configured and email delivery
+as not tested. One setup-email receipt was reported by the owner; this does not
+establish delivery for all MFA and recovery messages. The last inspected
+`MFA_REQUIRED_FOR_PRIVILEGED` value was `false` on 18 December. The owner now
+reports the current value remains `false` and `MFA_ENCRYPTION_KEY` is
+configured; neither was independently inspected. Confirm key persistence and
+successful encryption/decryption before relying on mandatory privileged MFA.
+The owner requested keeping MFA optional for now; no environment setting was
+changed. If mandatory enforcement is reconsidered, first enroll and test all
+active privileged accounts and the recovery route, then obtain explicit
+approval.
+Keep the Free service synthetic-data-only.
+
+## Historical release and reported verification (26 November 2026)
 
 Render reports deployment `dep-dc3utlt6e07s73dm37vg` Live on image/commit
 `sha-4a3f1c1b63ab664704268e61774b15d9ac76a501`. GitHub Actions run

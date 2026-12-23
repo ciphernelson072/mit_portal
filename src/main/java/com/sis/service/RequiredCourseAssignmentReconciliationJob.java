@@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -35,6 +36,7 @@ public class RequiredCourseAssignmentReconciliationJob {
 
     private void reconcile() {
         List<AcademicTerm> openTerms = academicTerms.findByRegistrationOpenTrueOrderByStartDateAsc();
+        List<Long> failedTermIds = new ArrayList<>();
         for (AcademicTerm term : openTerms) {
             Long termId = term.getId();
             try {
@@ -56,7 +58,12 @@ public class RequiredCourseAssignmentReconciliationJob {
                 }
             } catch (RuntimeException exception) {
                 logger.error("Required-course reconciliation failed for term {}", termId, exception);
+                failedTermIds.add(termId);
             }
+        }
+        if (!failedTermIds.isEmpty()) {
+            throw new IllegalStateException(
+                    "Required-course reconciliation failed for term(s) " + failedTermIds);
         }
     }
 }

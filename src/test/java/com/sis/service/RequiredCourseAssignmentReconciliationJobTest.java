@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -53,7 +54,7 @@ class RequiredCourseAssignmentReconciliationJobTest {
     }
 
     @Test
-    void continuesReconcilingOtherTermsAfterOneTermFails() {
+    void continuesOtherTermsAndReportsFailureWhenOneTermFails() {
         when(academicTerms.findByRegistrationOpenTrueOrderByStartDateAsc())
                 .thenReturn(List.of(term(8L), term(9L)));
         when(assignments.assignActiveStudentsForTerm(8L))
@@ -65,7 +66,9 @@ class RequiredCourseAssignmentReconciliationJobTest {
                     return true;
                 });
 
-        job.reconcileOpenTerms();
+        assertThatThrownBy(job::reconcileOpenTerms)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("8");
 
         verify(assignments).assignActiveStudentsForTerm(9L);
     }

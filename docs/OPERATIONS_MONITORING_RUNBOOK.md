@@ -100,6 +100,8 @@ in-app alert per unhealthy backup kind to active administrators or users with
 the `PORTAL_SETTINGS_MANAGE` permission. Database job locking prevents duplicate
 alerts across application instances. This monitor does not create archives,
 upload backups off-host, or replace an external monitoring/alert service.
+Checksum verification streams backup artifacts in 8 KiB reads so large archives
+do not require whole-file memory allocation.
 
 ## Portal automations
 
@@ -146,6 +148,10 @@ curriculum entry return immediate assignment summaries. The setup check also
 flags full sections and missing section capacities; student-specific
 prerequisites, timetable conflicts, and financial holds remain visible in the
 assignment summary.
+When reconciliation encounters a term exception, it records that term and
+continues processing remaining open terms. After all terms are checked, the job
+reports the aggregate failed-term list as a runtime failure to the existing
+job-lock audit and administrator-alert path.
 
 Student course-unit visibility is derived from the same registered course
 enrollment used by course feeds: all units under a registered parent course are
