@@ -60,6 +60,9 @@ public final class UgandanTertiaryGradingPolicy {
         if (cgpa.signum() < 0 || cgpa.compareTo(MAX_GRADE_POINT) > 0) {
             throw new IllegalArgumentException("CGPA must be between 0.00 and 5.00.");
         }
+        if (awardType == ProgramAwardType.CERTIFICATE) {
+            return "Certificate Award";
+        }
         if (cgpa.compareTo(new BigDecimal("4.40")) >= 0) {
             return awardType == ProgramAwardType.BACHELOR
                     ? "First Class (Honours)" : "Distinction / Class I";

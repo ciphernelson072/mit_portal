@@ -37,9 +37,20 @@ const confirmation = document.getElementById('applicationConfirmation');
 const copyApplicationNumberButton = document.getElementById('copyApplicationNumber');
 const admissionForm = document.getElementById('admissionForm');
 let submittedApplicationNumber = '';
+let selectedProgrammeAwardType = '';
 
 admissionForm.addEventListener('input', updateAdmissionSubmitButton);
 admissionForm.addEventListener('change', updateAdmissionSubmitButton);
+
+const qualificationLevel = document.getElementById('qualificationLevel');
+if (qualificationLevel) {
+  qualificationLevel.addEventListener('change', updateQualificationFields);
+}
+['qualificationIndexNumber', 'qualificationYear', 'passedSubjectCount', 'principalPassCount']
+  .forEach(id => {
+    const field = document.getElementById(id);
+    if (field) field.addEventListener('input', updateQualificationFields);
+  });
 
 if (copyApplicationNumberButton && confirmation) {
   copyApplicationNumberButton.addEventListener('click', async () => {
@@ -64,6 +75,15 @@ async function loadAdmissionOptions() {
     const programSelect = document.getElementById('programId');
     programSelect.replaceChildren(new Option('Choose a programme', ''));
     programs.forEach(program => programSelect.add(new Option(`${program.code} - ${program.name}`, program.id)));
+    programSelect.dataset.awards = JSON.stringify(programs.reduce((awards, program) => {
+      awards[String(program.id)] = program.awardType || '';
+      return awards;
+    }, {}));
+    programSelect.addEventListener('change', () => {
+      const awards = JSON.parse(programSelect.dataset.awards || '{}');
+      selectedProgrammeAwardType = awards[programSelect.value] || '';
+      updateQualificationFields();
+    });
     programSelect.disabled = programs.length === 0;
     const yearSelect = document.getElementById('academicYearId');
     yearSelect.replaceChildren(new Option(year.name || 'No active academic year configured', year.id || ''));
@@ -87,12 +107,71 @@ async function loadAdmissionOptions() {
   }
 }
 
+function relevantEvidencePresent(level) {
+  if (!level) return true;
+  const needle = level === 'UCE' ? 'UCE' : 'UACE';
+  return Array.from(document.querySelectorAll('#admissionDocumentChecklist input[type="file"]'))
+    .some(input => input.files?.[0]
+      && input.closest('label')?.textContent?.toUpperCase().includes(needle));
+}
+
+function qualificationComplete() {
+  const level = document.getElementById('qualificationLevel')?.value || '';
+  if (!level) return true;
+  const indexNumber = document.getElementById('qualificationIndexNumber')?.value.trim();
+  const year = Number(document.getElementById('qualificationYear')?.value || 0);
+  if (!indexNumber || year < 1900 || year > 2100) return false;
+  if (!relevantEvidencePresent(level)) return false;
+  if (level === 'UCE') {
+    const passed = Number(document.getElementById('passedSubjectCount')?.value || -1);
+    return passed >= 0;
+  }
+  const principals = Number(document.getElementById('principalPassCount')?.value || -1);
+  return principals >= 0;
+}
+
+function updateQualificationFields() {
+  const level = document.getElementById('qualificationLevel')?.value || '';
+  const passedLabel = document.getElementById('passedSubjectCountLabel');
+  const principalLabel = document.getElementById('principalPassCountLabel');
+  if (passedLabel) passedLabel.hidden = level !== 'UCE';
+  if (principalLabel) principalLabel.hidden = level !== 'UACE';
+
+  const hint = document.getElementById('qualificationRouteHint');
+  if (!hint) return;
+  if (!level) {
+    hint.textContent = '';
+  } else if (level === 'UCE') {
+    const passed = Number(document.getElementById('passedSubjectCount')?.value || 0);
+    hint.textContent = selectedProgrammeAwardType === 'CERTIFICATE'
+      ? (passed >= 5
+        ? 'Provisional route: Certificate. A provisionally eligible UCE applicant still requires admissions verification.'
+        : 'Provisional route: Manual review. UCE passed subjects are below the provisional Certificate threshold.')
+      : 'UCE is routed toward Certificate awards. The selected programme must be configured as Certificate for direct eligibility.';
+  } else {
+    const principals = Number(document.getElementById('principalPassCount')?.value || 0);
+    if (selectedProgrammeAwardType === 'BACHELOR') {
+      hint.textContent = principals >= 2
+        ? 'Provisional route: Degree. Admissions must verify subjects and programme-specific requirements.'
+        : 'Provisional route: Manual review. Degree entry commonly requires sufficient UACE principal passes.';
+    } else if (selectedProgrammeAwardType === 'DIPLOMA') {
+      hint.textContent = principals >= 1
+        ? 'Provisional route: Diploma. Admissions must verify subjects and programme-specific requirements.'
+        : 'Provisional route: Manual review. Diploma entry requires approved UACE evidence.';
+    } else {
+      hint.textContent = 'Manual review: the selected programme award type is not configured.';
+    }
+  }
+  updateAdmissionSubmitButton();
+}
+
 function updateAdmissionSubmitButton() {
   const submitButton = document.getElementById('submitAdmissionButton');
   if (submitButton) {
     submitButton.disabled = !admissionOptionsReady
       || !securityConfigReady
       || !admissionForm.checkValidity()
+      || !qualificationComplete()
       || Boolean(turnstileLoadError)
       || (turnstileEnabled && !turnstileTokens.admission);
   }
@@ -220,6 +299,22 @@ admissionForm.addEventListener('submit', async event => {
     formData.append('phone', document.getElementById('phone').value.trim());
     formData.append('programId', document.getElementById('programId').value);
     formData.append('academicYearId', document.getElementById('academicYearId').value);
+    const qualificationLevelValue = document.getElementById('qualificationLevel').value;
+    if (qualificationLevelValue) {
+      formData.append('qualificationLevel', qualificationLevelValue);
+      formData.append('qualificationIndexNumber',
+        document.getElementById('qualificationIndexNumber').value.trim());
+      formData.append('qualificationYear', document.getElementById('qualificationYear').value);
+      formData.append('qualificationResults',
+        document.getElementById('qualificationResults').value.trim());
+      if (qualificationLevelValue === 'UCE') {
+        formData.append('passedSubjectCount',
+          document.getElementById('passedSubjectCount').value);
+      } else {
+        formData.append('principalPassCount',
+          document.getElementById('principalPassCount').value);
+      }
+    }
     if (turnstileEnabled) formData.append('turnstileToken', turnstileTokens.admission);
     document.querySelectorAll('#admissionDocumentChecklist input[type="file"]').forEach(input => {
       if (input.files?.[0]) {
@@ -238,7 +333,10 @@ admissionForm.addEventListener('submit', async event => {
     const emailMessage = result.emailMessage || (result.emailSent
       ? 'A confirmation email has been sent; check your inbox and spam folder.'
       : 'Email confirmation could not be sent.');
-    setAdmissionStatus(`Application submitted. Your application number is ${submittedApplicationNumber}. Save it; you will need it with the email address used to apply to check your status. ${emailMessage} This is not a portal login: after acceptance and enrollment, you will receive your username and a one-time temporary password separately.`);
+    const routeMessage = result.qualificationRoute
+      ? ` Provisional qualification route: ${result.qualificationRoute}. Admissions must verify the submitted evidence and approve the final route.`
+      : '';
+    setAdmissionStatus(`Application submitted. Your application number is ${submittedApplicationNumber}. Save it; you will need it with the email address used to apply to check your status.${routeMessage} ${emailMessage} This is not a portal login: after acceptance and enrollment, you will receive your username and a one-time temporary password separately.`);
   } catch (error) {
     setAdmissionStatus(error.message, true);
   } finally {
@@ -265,8 +363,14 @@ document.getElementById('statusForm').addEventListener('submit', async event => 
       `Programme: ${application.program}`,
       `Academic year: ${application.academicYear}`,
       `Status: ${statusLabel}`,
+      application.qualificationRoute
+        ? `Qualification route: ${application.qualificationRoute}`
+        : '',
+      application.qualificationReviewStatus
+        ? `Qualification review: ${application.qualificationReviewStatus}`
+        : '',
       applicationStatusGuidance[statusCode] || 'For help interpreting this status, contact admissions support.',
-    ].join('\n');
+    ].filter(Boolean).join('\n');
   } catch (error) {
     result.textContent = error.message;
   } finally {
@@ -274,5 +378,6 @@ document.getElementById('statusForm').addEventListener('submit', async event => 
   }
 });
 
+updateQualificationFields();
 loadAdmissionSecurityConfig();
 loadAdmissionOptions();

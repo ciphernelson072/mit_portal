@@ -5,6 +5,7 @@ import com.sis.entity.AdmissionApplication;
 import com.sis.entity.User;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.Map;
@@ -13,11 +14,21 @@ import java.util.Map;
 public class PublicAdmissionSubmissionService {
     private final AdmissionService admissions;
     private final AdmissionDocumentService documents;
+    private final AdmissionQualificationService qualifications;
 
     public PublicAdmissionSubmissionService(
             AdmissionService admissions, AdmissionDocumentService documents) {
+        this(admissions, documents, null);
+    }
+
+    @Autowired
+    public PublicAdmissionSubmissionService(
+            AdmissionService admissions,
+            AdmissionDocumentService documents,
+            AdmissionQualificationService qualifications) {
         this.admissions = admissions;
         this.documents = documents;
+        this.qualifications = qualifications;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -31,7 +42,17 @@ public class PublicAdmissionSubmissionService {
             AdmissionApplicationRequest request, Map<String, MultipartFile> suppliedFiles,
             User authenticatedUser) {
         AdmissionApplication application = admissions.submit(request, authenticatedUser);
-        documents.storeForApplication(application, suppliedFiles);
+        var storedDocuments = documents.storeForApplication(application, suppliedFiles);
+        try {
+            if (qualifications != null
+                    && request.getQualificationLevel() != null
+                    && !request.getQualificationLevel().trim().isEmpty()) {
+                qualifications.record(application, request, storedDocuments);
+            }
+        } catch (RuntimeException exception) {
+            documents.removeAllForApplication(application);
+            throw exception;
+        }
         return application;
     }
 }

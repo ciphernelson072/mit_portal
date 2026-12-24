@@ -2014,7 +2014,7 @@ async function loadAdmissionApplications() {
   const tbody = document.querySelector('#admissionsTable tbody');
   const status = document.getElementById('admissionQueueStatus');
   if (!tbody) return;
-  tbody.innerHTML = '<tr><td colspan="10">Loading applications…</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="11">Loading applications…</td></tr>';
   await loadAdmissionDocumentRequirements();
   setAdminStatus('admissionQueueStatus', 'Loading applications…', 'info');
   const selectedStatus = document.getElementById('admissionStatusFilter')?.value || '';
@@ -2034,11 +2034,14 @@ async function loadAdmissionApplications() {
           : application.status === 'ACCEPTED'
             ? `<button class="btn-small" type="button" data-csp-action="enrollAcceptedApplication" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([(application.id)]))}">Enroll student</button>`
           : `<span class="muted">${escapeHtml(application.status)}</span>`;
-      return `<tr><td>${escapeHtml(application.applicationNumber)}</td><td>${escapeHtml(application.applicantName)}</td><td>${escapeHtml(application.email)}${application.phone ? `<br>${escapeHtml(application.phone)}` : ''}</td><td>${escapeHtml(application.programName)}</td><td>${escapeHtml(application.academicYearName || application.academicYearId)}</td><td>${escapeHtml(String(application.submittedAt || '').slice(0, 10) || '—')}</td><td><span class="badge ${application.status === 'ACCEPTED' ? 'success' : application.status === 'REJECTED' ? 'danger' : 'pending'}">${escapeHtml(application.status)}</span></td><td>${escapeHtml(application.reviewerNotes || '—')}</td><td><button class="btn-small" type="button" data-csp-action="viewAdmissionDocuments" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([(application.id)]))}">View files</button></td><td>${actions}</td></tr>`;
-    }).join('') : '<tr><td colspan="10">No applications found for this status.</td></tr>';
+      const route = application.recommendedRoute
+        ? `${escapeHtml(application.qualificationLevel || '')} → ${escapeHtml(application.recommendedRoute)}<br><small>${escapeHtml(application.qualificationReviewStatus || 'PENDING')}</small>`
+        : '<span class="muted">No UNEB result</span>';
+      return `<tr><td>${escapeHtml(application.applicationNumber)}</td><td>${escapeHtml(application.applicantName)}</td><td>${escapeHtml(application.email)}${application.phone ? `<br>${escapeHtml(application.phone)}` : ''}</td><td>${escapeHtml(application.programName)}</td><td>${escapeHtml(application.academicYearName || application.academicYearId)}</td><td>${route}</td><td>${escapeHtml(String(application.submittedAt || '').slice(0, 10) || '—')}</td><td><span class="badge ${application.status === 'ACCEPTED' ? 'success' : application.status === 'REJECTED' ? 'danger' : 'pending'}">${escapeHtml(application.status)}</span></td><td>${escapeHtml(application.reviewerNotes || '—')}</td><td><button class="btn-small" type="button" data-csp-action="viewAdmissionDocuments" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([(application.id)]))}">View files</button></td><td>${actions}</td></tr>`;
+    }).join('') : '<tr><td colspan="11">No applications found for this status.</td></tr>';
     setAdminStatus('admissionQueueStatus', `${applications.length} application${applications.length === 1 ? '' : 's'} loaded; ${reviewable.length} awaiting decision.`, 'success');
   } catch (err) {
-    tbody.innerHTML = `<tr><td colspan="10">${escapeHtml(err.message || 'Unable to load applications.')}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="11">${escapeHtml(err.message || 'Unable to load applications.')}</td></tr>`;
     if (status) setAdminStatus('admissionQueueStatus', err.message || 'Unable to load applications.', 'error');
     const admissionsBadge = document.getElementById('admissionsNavCount');
     if (admissionsBadge) admissionsBadge.textContent = '!';
@@ -2100,7 +2103,10 @@ async function setAdmissionDocumentRequirementActive(id, active) {
 
 async function viewAdmissionDocuments(applicationId) {
   try {
-    const documents = await apiGet(`/admissions/applications/${applicationId}/documents`);
+    const [documents, qualification] = await Promise.all([
+      apiGet(`/admissions/applications/${applicationId}/documents`),
+      apiGet(`/admissions/applications/${applicationId}/qualification`).catch(() => ({ present: false })),
+    ]);
     const rows = documents.length ? documents.map(document => `
       <tr><td>${escapeHtml(document.requirementName)}</td>
         <td>${document.required ? 'Required' : 'Optional'}</td>
@@ -2109,14 +2115,71 @@ async function viewAdmissionDocuments(applicationId) {
         data-csp-action="downloadAdmissionDocument" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([(applicationId),(document.id)]))}">
           Download</button></td></tr>`).join('')
       : '<tr><td colspan="4">No documents have been uploaded.</td></tr>';
+    const qualificationPanel = qualification?.present ? `
+      <section class="settings-card">
+        <h3>UNEB qualification and route review</h3>
+        <dl class="qualification-review-details">
+          <dt>Level</dt><dd>${escapeHtml(qualification.qualificationLevel)}</dd>
+          <dt>Index number</dt><dd>${escapeHtml(qualification.indexNumber)}</dd>
+          <dt>Examination year</dt><dd>${escapeHtml(String(qualification.examinationYear || ''))}</dd>
+          <dt>Passed subjects / principal passes</dt><dd>${escapeHtml(qualification.passedSubjectCount !== '' ? String(qualification.passedSubjectCount) : String(qualification.principalPassCount || ''))}</dd>
+          <dt>Subjects and grades</dt><dd>${escapeHtml(qualification.subjectResults || 'Not provided')}</dd>
+          <dt>Evidence status</dt><dd>${escapeHtml(qualification.evidenceStatus)}</dd>
+          <dt>Recommended route</dt><dd>${escapeHtml(qualification.recommendedRoute)}</dd>
+          <dt>Policy outcome</dt><dd>${escapeHtml(qualification.ruleOutcome || 'No rule outcome')}</dd>
+          <dt>Policy version</dt><dd>${escapeHtml(qualification.policyVersion)}</dd>
+          <dt>Review status</dt><dd>${escapeHtml(qualification.reviewStatus)}</dd>
+        </dl>
+        <div class="field-grid">
+          <label>Reviewer route
+            <select id="qualificationReviewRoute">
+              <option value="CERTIFICATE" ${qualification.recommendedRoute === 'CERTIFICATE' ? 'selected' : ''}>Certificate</option>
+              <option value="DIPLOMA" ${qualification.recommendedRoute === 'DIPLOMA' ? 'selected' : ''}>Diploma</option>
+              <option value="DEGREE" ${qualification.recommendedRoute === 'DEGREE' ? 'selected' : ''}>Degree</option>
+              <option value="MANUAL_REVIEW" ${qualification.recommendedRoute === 'MANUAL_REVIEW' ? 'selected' : ''}>Manual review</option>
+              <option value="NOT_ELIGIBLE" ${qualification.recommendedRoute === 'NOT_ELIGIBLE' ? 'selected' : ''}>Not eligible</option>
+            </select>
+          </label>
+          <label><input id="qualificationReviewEligible" type="checkbox" ${qualification.eligible ? 'checked' : ''}> Mark eligible for this route</label>
+          <label>Review note<textarea id="qualificationReviewNote" maxlength="2000" rows="3">${escapeHtml(qualification.reviewNote || '')}</textarea></label>
+        </div>
+        <div class="row-actions">
+          <button class="btn-small" type="button" data-csp-action="reviewAdmissionQualification" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([(applicationId),('VERIFIED')]))}">Verify evidence</button>
+          <button class="btn-small danger" type="button" data-csp-action="reviewAdmissionQualification" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([(applicationId),('REJECTED')]))}">Reject evidence</button>
+          <button class="btn-small" type="button" data-csp-action="reviewAdmissionQualification" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([(applicationId),('MANUAL_REVIEW')]))}">Keep for manual review</button>
+        </div>
+      </section>` : '<p>No UNEB qualification record was submitted with this application.</p>';
     openModal(`<button type="button" class="modal-close" data-csp-action="closeModal" data-csp-event="click" data-csp-args="${encodeURIComponent(JSON.stringify([]))}" aria-label="Close">&times;</button>
       <h2>Application documents</h2>
       <p>Document completeness is for reviewer consideration and does not automatically decide the application.</p>
+      ${qualificationPanel}
       <div class="roster-wrap"><table class="table admin-table">
         <thead><tr><th>Requirement</th><th>Type</th><th>Uploaded</th><th>File</th></tr></thead>
         <tbody>${rows}</tbody></table></div>`);
   } catch (error) {
     alert(error.message || 'Unable to load application documents.');
+  }
+}
+
+async function reviewAdmissionQualification(applicationId, reviewStatus) {
+  try {
+    const route = document.getElementById('qualificationReviewRoute')?.value || 'MANUAL_REVIEW';
+    const eligible = document.getElementById('qualificationReviewEligible')?.checked === true;
+    const note = document.getElementById('qualificationReviewNote')?.value.trim() || '';
+    await apiFetch(`/admissions/applications/${applicationId}/qualification`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        reviewStatus,
+        recommendedRoute: route,
+        eligible,
+        reviewNote: note,
+      }),
+    });
+    closeModal();
+    await loadAdmissionApplications();
+    setAdminStatus('admissionQueueStatus', `UNEB qualification ${reviewStatus.toLowerCase().replace('_', ' ')}.`, 'success');
+  } catch (error) {
+    setAdminStatus('admissionQueueStatus', error.message || 'Unable to review qualification evidence.', 'error');
   }
 }
 

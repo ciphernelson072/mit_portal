@@ -34,6 +34,23 @@
           <label>Phone (optional)<input id="phone" type="tel" autocomplete="tel"></label>
           <label>Programme<select id="programId" required disabled><option value="">Loading programmes...</option></select></label>
           <label>Academic year<select id="academicYearId" required disabled><option value="">Loading academic year...</option></select></label>
+          <fieldset class="qualification-fieldset">
+            <legend>UNEB qualification and route review</legend>
+            <p>Provide the qualification evidence that supports the academic route you are applying for. Your route is a recommendation and Admissions makes the final decision.</p>
+            <label>Qualification level
+              <select id="qualificationLevel">
+                <option value="">No UNEB result to add</option>
+                <option value="UCE">UCE / Senior Four</option>
+                <option value="UACE">UACE / Senior Six</option>
+              </select>
+            </label>
+            <label>UNEB index number<input id="qualificationIndexNumber" maxlength="30" autocomplete="off"></label>
+            <label>Examination year<input id="qualificationYear" type="number" min="1900" max="2100"></label>
+            <label id="passedSubjectCountLabel">Passed UCE subjects<input id="passedSubjectCount" type="number" min="0" max="50"></label>
+            <label id="principalPassCountLabel" hidden>UACE principal passes<input id="principalPassCount" type="number" min="0" max="10"></label>
+            <label>Subjects and grades<textarea id="qualificationResults" maxlength="4000" rows="4" placeholder="Example: English C, Mathematics C, Physics D, Biology D"></textarea></label>
+            <p id="qualificationRouteHint" class="status" role="status"></p>
+          </fieldset>
           <fieldset class="admission-document-fieldset">
             <legend>Required and supporting documents</legend>
             <p>Upload PDF or image files. Each file may be up to 10 MB.</p>

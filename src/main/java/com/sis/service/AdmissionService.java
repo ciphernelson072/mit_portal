@@ -22,6 +22,7 @@ import com.sis.entity.StudentStatusHistory;
 import com.sis.entity.User;
 import com.sis.repository.AcademicYearRepository;
 import com.sis.repository.AdmissionApplicationRepository;
+import com.sis.repository.AdmissionQualificationRepository;
 import com.sis.repository.AuditLogRepository;
 import com.sis.repository.ProgramRepository;
 import com.sis.repository.StudentProgramRepository;
@@ -31,6 +32,7 @@ import com.sis.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import java.security.SecureRandom;
 import java.util.Base64;
@@ -58,6 +60,7 @@ public class AdmissionService {
     private final HumanIdentifierService humanIdentifiers;
     private final UserRoleAssignmentService roleAssignments;
     private final PasswordEncoder passwordEncoder;
+    private final AdmissionQualificationRepository qualifications;
     private final SecureRandom secureRandom = new SecureRandom();
 
     public AdmissionService(AdmissionApplicationRepository applications, ProgramRepository programs,
@@ -68,6 +71,21 @@ public class AdmissionService {
                             HumanIdentifierService humanIdentifiers,
                             UserRoleAssignmentService roleAssignments,
                             PasswordEncoder passwordEncoder) {
+        this(applications, programs, academicYears, students, studentPrograms, statusHistory,
+                adminService, automaticCourseAssignments, auditLogs, users, humanIdentifiers,
+                roleAssignments, passwordEncoder, null);
+    }
+
+    @Autowired
+    public AdmissionService(AdmissionApplicationRepository applications, ProgramRepository programs,
+                            AcademicYearRepository academicYears, StudentRepository students,
+                            StudentProgramRepository studentPrograms, StudentStatusHistoryRepository statusHistory,
+                            AdminService adminService, AutomaticCourseAssignmentService automaticCourseAssignments,
+                            AuditLogRepository auditLogs, UserRepository users,
+                            HumanIdentifierService humanIdentifiers,
+                            UserRoleAssignmentService roleAssignments,
+                            PasswordEncoder passwordEncoder,
+                            AdmissionQualificationRepository qualifications) {
         this.applications = applications;
         this.programs = programs;
         this.academicYears = academicYears;
@@ -81,6 +99,7 @@ public class AdmissionService {
         this.humanIdentifiers = humanIdentifiers;
         this.roleAssignments = roleAssignments;
         this.passwordEncoder = passwordEncoder;
+        this.qualifications = qualifications;
     }
 
     public AdmissionApplication submit(AdmissionApplicationRequest request) {
@@ -150,6 +169,20 @@ public class AdmissionService {
                 : applications.findByStatusOrderBySubmittedAtAsc(status);
     }
 
+    private void requireVerifiedQualificationForAcceptance(AdmissionApplication application) {
+        if (qualifications == null) return;
+        qualifications.findByApplicationId(application.getId()).ifPresent(qualification -> {
+            if (!"VERIFIED".equalsIgnoreCase(qualification.getReviewStatus())) {
+                throw new IllegalStateException(
+                        "UNEB qualification evidence must be verified before the application is accepted.");
+            }
+            if (!Boolean.TRUE.equals(qualification.getEligible())) {
+                throw new IllegalStateException(
+                        "The verified UNEB qualification is not eligible for the approved application route.");
+            }
+        });
+    }
+
     @Transactional(readOnly = true)
     public boolean isEnrolled(AdmissionApplication application) {
         return studentPrograms.existsByProgrammeYearAndStudentEmail(
@@ -173,6 +206,9 @@ public class AdmissionService {
                 && request.getStatus() != AdmissionApplicationStatus.REJECTED) {
             throw new IllegalArgumentException("Decision must be ACCEPTED or REJECTED");
         }
+        if (request.getStatus() == AdmissionApplicationStatus.ACCEPTED) {
+            requireVerifiedQualificationForAcceptance(application);
+        }
         var actor = users.findByUsernameIgnoreCase(actorUsername == null ? "" : actorUsername.trim())
                 .orElseThrow(() -> new IllegalStateException("Decision actor could not be resolved for audit."));
         AdmissionApplicationStatus previousStatus = application.getStatus();
@@ -193,6 +229,7 @@ public class AdmissionService {
         if (application.getStatus() != AdmissionApplicationStatus.ACCEPTED) {
             throw new IllegalStateException("Only accepted applications can be enrolled");
         }
+        requireVerifiedQualificationForAcceptance(application);
         requireActiveProgrammeDirectory(application.getProgram());
         return students.findActiveByEmailIgnoreCaseWithUser(application.getEmail()).stream()
                 .map(student -> {
@@ -215,6 +252,7 @@ public class AdmissionService {
         if (application.getStatus() != AdmissionApplicationStatus.ACCEPTED) {
             throw new IllegalStateException("Only an accepted application can be enrolled");
         }
+        requireVerifiedQualificationForAcceptance(application);
         requireActiveProgrammeDirectory(application.getProgram());
         Student student = students.findById(request.getStudentId())
                 .orElseThrow(() -> new IllegalArgumentException("Student not found"));
@@ -232,6 +270,7 @@ public class AdmissionService {
         if (application.getStatus() != AdmissionApplicationStatus.ACCEPTED) {
             throw new IllegalStateException("Only an accepted application can be enrolled");
         }
+        requireVerifiedQualificationForAcceptance(application);
         requireActiveProgrammeDirectory(application.getProgram());
         if (request.getEmail() == null
                 || !request.getEmail().trim().equalsIgnoreCase(application.getEmail().trim())) {
