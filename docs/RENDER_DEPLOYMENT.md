@@ -1,5 +1,27 @@
 # Render deployment for testing
 
+## Deployment incident (26 December 2026)
+
+GitHub Actions run
+[269](https://github.com/ciphernelson072/mit_portal/actions/runs/51941493855)
+verified the source and published image, but Render deployment
+`dep-dcnqe056e07s738q600g` ended in `update_failed`. Render events recorded
+each replacement instance exiting with status 1. The application logs reported
+a TiDB serverless quota restriction:
+
+`Due to the usage quota being exhausted, access to the cluster has been restricted.`
+
+This deployment failure is an external database/quota outage, not evidence that
+Flyway V74 or the UNEB admissions implementation failed. Backend tests, Flyway
+MySQL migration validation, frontend tests, browser tests, image publication,
+and the previous Live deployment remain verified.
+
+The previously Live deployment remains the active image until Render can start
+the replacement instance. The live health endpoint continued to return `UP`
+during the incident. Do not report the replacement image as deployed. Restore
+TiDB usage/quota or configure an approved replacement database before retrying
+this deployment.
+
 ## Latest test deployment (23 December 2026)
 
 GitHub Actions run
