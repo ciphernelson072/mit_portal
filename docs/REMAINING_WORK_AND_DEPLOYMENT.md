@@ -10,6 +10,20 @@ the [Render deployment details](./RENDER_DEPLOYMENT.md), the
 The role-by-role cross-workflow findings are recorded in
 [ROLE_WORKFLOW_GAPS.md](./ROLE_WORKFLOW_GAPS.md).
 
+## Deployment incident update (26 December 2026)
+
+GitHub Actions run
+[269](https://github.com/ciphernelson072/mit_portal/actions/runs/51941493855)
+verified and published the UNEB admissions implementation, but Render deployment
+`dep-dcnqe056e07s738q600g` ended with `update_failed`. Render recorded replacement
+instances exiting with status 1. The application startup log identified exhausted
+TiDB serverless quota as the database access restriction.
+
+The replacement deployment is not Live. Keep the prior Live image and do not
+claim the UNEB implementation as deployed. Restore TiDB quota/access or configure
+and verify an approved replacement database before retrying. Until then, keep
+real institutional data and campus-pilot use on hold.
+
 ## Current release update (23 December 2026)
 
 The local Java project test suite passed in the active workspace on 23 December
