@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
 import org.springframework.security.core.context.SecurityContextHolder;
 import com.sis.entity.User;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import jakarta.validation.Valid;
 import java.util.LinkedHashMap;
@@ -42,7 +43,22 @@ public class PublicAdmissionsController {
     private final PublicAdmissionSubmissionService submissions;
     private final TurnstileVerificationService turnstile;
     private final UserRepository userRepository;
+    private final com.sis.service.AdmissionQualificationService qualifications;
 
+    public PublicAdmissionsController(AdmissionService admissionService,
+                                      AccountActivationService accountActivation,
+                                      ProgramRepository programRepository,
+                                      AcademicYearRepository academicYearRepository,
+                                      EmailService emailService,
+                                      AdmissionDocumentService admissionDocuments,
+                                      PublicAdmissionSubmissionService submissions,
+                                      TurnstileVerificationService turnstile,
+                                      UserRepository userRepository) {
+        this(admissionService, accountActivation, programRepository, academicYearRepository,
+                emailService, admissionDocuments, submissions, turnstile, userRepository, null);
+    }
+
+    @Autowired
     public PublicAdmissionsController(AdmissionService admissionService,
                                       AccountActivationService accountActivation,
                                       ProgramRepository programRepository,
@@ -50,7 +66,8 @@ public class PublicAdmissionsController {
                                       AdmissionDocumentService admissionDocuments,
                                       PublicAdmissionSubmissionService submissions,
                                       TurnstileVerificationService turnstile,
-                                      UserRepository userRepository) {
+                                      UserRepository userRepository,
+                                      com.sis.service.AdmissionQualificationService qualifications) {
         this.admissionService = admissionService;
         this.accountActivation = accountActivation;
         this.programRepository = programRepository;
@@ -60,6 +77,7 @@ public class PublicAdmissionsController {
         this.submissions = submissions;
         this.turnstile = turnstile;
         this.userRepository = userRepository;
+        this.qualifications = qualifications;
     }
 
     @GetMapping("/security-config")
@@ -77,6 +95,7 @@ public class PublicAdmissionsController {
                     result.put("code", program.getCode());
                     result.put("name", program.getName());
                     result.put("awardTitle", program.getAwardTitle());
+                    result.put("awardType", program.getAwardType() == null ? "" : program.getAwardType().name());
                     result.put("durationYears", program.getDurationYears());
                     return result;
                 })
@@ -104,6 +123,11 @@ public class PublicAdmissionsController {
     @PostMapping("/applications")
     public ResponseEntity<Map<String, Object>> submit(@Valid @RequestBody AdmissionApplicationRequest request) {
         turnstile.verify(request.getTurnstileToken(), "admission_submit");
+        if (request.getQualificationLevel() != null
+                && !request.getQualificationLevel().trim().isEmpty()) {
+            throw new IllegalStateException(
+                    "UNEB qualification applications must use the multipart application form so the relevant evidence document is uploaded.");
+        }
         if (admissionDocuments.hasActiveRequiredDocuments()) {
             throw new IllegalStateException(
                     "Upload the required admission documents using the application form.");
@@ -162,28 +186,41 @@ public class PublicAdmissionsController {
                 emailMessage = "Application saved, but the confirmation email could not be sent. Keep your application number shown on this page.";
             }
         }
-        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of(
-                "applicationNumber", application.getApplicationNumber(),
-                "userIdentifier", application.getApplicantUser() == null
-                        ? "" : application.getApplicantUser().getUserIdentifier(),
-                "accountActivationRequired", application.getApplicantUser() != null
-                        && !application.getApplicantUser().isEmailVerified(),
-                "status", application.getStatus(),
-                "message", "Application submitted successfully",
-                "emailSent", emailSent,
-                "emailMessage", emailMessage
-        ));
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("applicationNumber", application.getApplicationNumber());
+        response.put("userIdentifier", application.getApplicantUser() == null
+                ? "" : application.getApplicantUser().getUserIdentifier());
+        response.put("accountActivationRequired", application.getApplicantUser() != null
+                && !application.getApplicantUser().isEmailVerified());
+        response.put("status", application.getStatus());
+        response.put("message", "Application submitted successfully");
+        response.put("emailSent", emailSent);
+        response.put("emailMessage", emailMessage);
+        com.sis.entity.AdmissionQualification qualification =
+                qualifications == null ? null : qualifications.find(application.getId());
+        if (qualification != null) {
+            response.put("qualificationRoute", qualification.getRecommendedRoute());
+            response.put("qualificationReviewStatus", qualification.getReviewStatus());
+            response.put("qualificationEvidenceStatus", qualification.getEvidenceStatus());
+        }
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
     @PostMapping("/applications/status")
     public Map<String, Object> status(@Valid @RequestBody AdmissionStatusRequest request) {
         turnstile.verify(request.getTurnstileToken(), "application_status");
         AdmissionApplication application = admissionService.findStatus(request);
-        return Map.of(
-                "applicationNumber", application.getApplicationNumber(),
-                "program", application.getProgram().getName(),
-                "academicYear", application.getAcademicYear().getName(),
-                "status", application.getStatus()
-        );
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("applicationNumber", application.getApplicationNumber());
+        response.put("program", application.getProgram().getName());
+        response.put("academicYear", application.getAcademicYear().getName());
+        response.put("status", application.getStatus());
+        com.sis.entity.AdmissionQualification qualification =
+                qualifications == null ? null : qualifications.find(application.getId());
+        if (qualification != null) {
+            response.put("qualificationRoute", qualification.getRecommendedRoute());
+            response.put("qualificationReviewStatus", qualification.getReviewStatus());
+        }
+        return response;
     }
 }

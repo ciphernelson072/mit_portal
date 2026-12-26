@@ -121,6 +121,15 @@ public class AdmissionDocumentService {
                 .map(AdmissionDocumentService::toApplicationDocumentDto).toList();
     }
 
+    public void removeAllForApplication(AdmissionApplication application) {
+        List<AdmissionApplicationDocument> stored =
+                documents.findByApplicationIdOrderByUploadedAtAsc(application.getId());
+        for (AdmissionApplicationDocument document : stored) {
+            uploads.deleteProfileImage(document.getFilePath());
+        }
+        documents.deleteAll(stored);
+    }
+
     @Transactional(readOnly = true)
     public AdmissionDocumentDownload download(Long applicationId, Long documentId) throws IOException {
         AdmissionApplicationDocument document = documents.findByIdAndApplicationId(documentId, applicationId)

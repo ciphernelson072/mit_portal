@@ -8,6 +8,8 @@ import com.sis.dto.EnrollAdmissionRequest;
 import com.sis.entity.AdmissionApplicationStatus;
 import com.sis.service.AdmissionService;
 import com.sis.service.AdmissionDocumentService;
+import com.sis.service.AdmissionQualificationService;
+import com.sis.dto.AdmissionQualificationReviewRequest;
 import com.sis.service.EmailService;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -19,6 +21,7 @@ import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import jakarta.validation.Valid;
 import java.util.List;
@@ -37,13 +40,23 @@ public class AdmissionController {
     private final AdmissionService admissionService;
     private final EmailService emailService;
     private final AdmissionDocumentService admissionDocuments;
+    private final AdmissionQualificationService admissionQualifications;
 
     public AdmissionController(
             AdmissionService admissionService, EmailService emailService,
             AdmissionDocumentService admissionDocuments) {
+        this(admissionService, emailService, admissionDocuments, null);
+    }
+
+    @Autowired
+    public AdmissionController(
+            AdmissionService admissionService, EmailService emailService,
+            AdmissionDocumentService admissionDocuments,
+            AdmissionQualificationService admissionQualifications) {
         this.admissionService = admissionService;
         this.emailService = emailService;
         this.admissionDocuments = admissionDocuments;
+        this.admissionQualifications = admissionQualifications;
     }
 
     @GetMapping("/document-requirements")
@@ -66,6 +79,60 @@ public class AdmissionController {
     @GetMapping("/applications/{id}/documents")
     public List<com.sis.dto.AdmissionApplicationDocumentDto> applicationDocuments(@PathVariable Long id) {
         return admissionDocuments.listApplicationDocuments(id);
+    }
+
+    @GetMapping("/applications/{id}/qualification")
+    public ResponseEntity<Map<String, Object>> applicationQualification(@PathVariable Long id) {
+        com.sis.entity.AdmissionQualification qualification =
+                admissionQualifications.find(id);
+        if (qualification == null) {
+            return ResponseEntity.ok(Map.of("present", false));
+        }
+        return ResponseEntity.ok(Map.ofEntries(
+                Map.entry("present", true),
+                Map.entry("qualificationLevel", qualification.getQualificationLevel()),
+                Map.entry("indexNumber", qualification.getIndexNumber()),
+                Map.entry("examinationYear", qualification.getExaminationYear()),
+                Map.entry("passedSubjectCount",
+                        qualification.getPassedSubjectCount() == null ? "" : qualification.getPassedSubjectCount()),
+                Map.entry("principalPassCount",
+                        qualification.getPrincipalPassCount() == null ? "" : qualification.getPrincipalPassCount()),
+                Map.entry("subjectResults",
+                        qualification.getSubjectResults() == null ? "" : qualification.getSubjectResults()),
+                Map.entry("evidenceDocumentId",
+                        qualification.getEvidenceDocumentId() == null ? "" : qualification.getEvidenceDocumentId()),
+                Map.entry("evidenceStatus", qualification.getEvidenceStatus()),
+                Map.entry("recommendedRoute", qualification.getRecommendedRoute()),
+                Map.entry("eligible", qualification.getEligible()),
+                Map.entry("policyVersion", qualification.getPolicyVersion()),
+                Map.entry("ruleOutcome",
+                        qualification.getRuleOutcome() == null ? "" : qualification.getRuleOutcome()),
+                Map.entry("reviewStatus", qualification.getReviewStatus()),
+                Map.entry("reviewedBy",
+                        qualification.getReviewedBy() == null ? "" : qualification.getReviewedBy()),
+                Map.entry("reviewedAt",
+                        qualification.getReviewedAt() == null ? "" : qualification.getReviewedAt()),
+                Map.entry("reviewNote",
+                        qualification.getReviewNote() == null ? "" : qualification.getReviewNote())
+        ));
+    }
+
+    @PatchMapping("/applications/{id}/qualification")
+    public ResponseEntity<Map<String, Object>> reviewQualification(
+            @PathVariable Long id,
+            @Valid @RequestBody AdmissionQualificationReviewRequest request) {
+        String actorUsername = SecurityContextHolder.getContext().getAuthentication().getName();
+        com.sis.entity.AdmissionQualification qualification =
+                admissionQualifications.review(id, request, actorUsername);
+        return ResponseEntity.ok(Map.of(
+                "reviewStatus", qualification.getReviewStatus(),
+                "recommendedRoute", qualification.getRecommendedRoute(),
+                "eligible", qualification.getEligible(),
+                "evidenceStatus", qualification.getEvidenceStatus(),
+                "reviewedBy", qualification.getReviewedBy(),
+                "reviewedAt", qualification.getReviewedAt(),
+                "reviewNote", qualification.getReviewNote() == null ? "" : qualification.getReviewNote()
+        ));
     }
 
     @GetMapping("/applications/{id}/documents/{documentId}/download")
@@ -158,7 +225,10 @@ public class AdmissionController {
     }
 
     private Map<String, Object> toResponse(com.sis.entity.AdmissionApplication application, boolean enrolled) {
-        return Map.ofEntries(
+        com.sis.entity.AdmissionQualification qualification =
+                admissionQualifications == null ? null : admissionQualifications.find(application.getId());
+        java.util.Map<String, Object> response = new java.util.LinkedHashMap<>();
+        response.putAll(Map.ofEntries(
                 Map.entry("id", application.getId()),
                 Map.entry("applicationNumber", application.getApplicationNumber()),
                 Map.entry("applicantName", application.getApplicantName()),
@@ -173,6 +243,18 @@ public class AdmissionController {
                 Map.entry("reviewerNotes", application.getReviewerNotes() == null ? "" : application.getReviewerNotes()),
                 Map.entry("submittedAt", application.getSubmittedAt()),
                 Map.entry("decidedAt", application.getDecidedAt() == null ? "" : application.getDecidedAt())
-        );
+        ));
+        if (qualification != null) {
+            response.put("qualificationLevel", qualification.getQualificationLevel());
+            response.put("recommendedRoute", qualification.getRecommendedRoute());
+            response.put("qualificationReviewStatus", qualification.getReviewStatus());
+            response.put("qualificationEligible", qualification.getEligible());
+        } else {
+            response.put("qualificationLevel", "");
+            response.put("recommendedRoute", "");
+            response.put("qualificationReviewStatus", "");
+            response.put("qualificationEligible", false);
+        }
+        return response;
     }
 }

@@ -157,7 +157,7 @@ test('service worker precaches public pages but not authenticated dashboard page
   ]) {
     assert.ok(!coreAssets.includes(asset), `${asset} requires authentication and must not be precached for anonymous users`);
   }
-  assert.match(serviceWorkerSource, /const CACHE_NAME = 'mit-portal-cache-v47';/);
+  assert.match(serviceWorkerSource, /const CACHE_NAME = 'mit-portal-cache-v48';/);
   assert.ok(coreAssets.includes('./css/role-switcher.css'));
   assert.ok(coreAssets.includes('./js/role-switcher.js'));
   assert.ok(coreAssets.includes('./js/pwa-update.js'), 'update support should be available offline');

@@ -127,6 +127,34 @@ class MySqlSchemaIntegrationTest {
     }
 
     @Test
+    void ugandaAdmissionQualificationTablesAndPoliciesExistAfterMigration() {
+        assumeTrue(MYSQL.isRunning(), "Docker/Testcontainers MySQL is unavailable in this environment");
+        assertTrue(MYSQL.isRunning());
+        Integer qualificationTableCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES "
+                        + "WHERE TABLE_SCHEMA = DATABASE() "
+                        + "AND TABLE_NAME IN ('admission_qualifications', 'admission_entry_policies')",
+                Integer.class);
+        assertEquals(2, qualificationTableCount);
+
+        Integer provisionalPolicyCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM admission_entry_policies "
+                        + "WHERE policy_version = 'UG_ENTRY_V1_PROVISIONAL' "
+                        + "AND active = TRUE "
+                        + "AND approved_by IS NULL "
+                        + "AND approval_reference LIKE '%Pending institutional/senate approval%'",
+                Integer.class);
+        assertEquals(3, provisionalPolicyCount);
+
+        Integer evidenceRequirementCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM admission_document_requirements "
+                        + "WHERE name IN ('UCE certificate/result slip', 'UACE certificate/result slip') "
+                        + "AND active = TRUE",
+                Integer.class);
+        assertEquals(2, evidenceRequirementCount);
+    }
+
+    @Test
     void auditLogIsDatabaseAppendOnlyAfterMigration() {
         assumeTrue(MYSQL.isRunning(), "Docker/Testcontainers MySQL is unavailable in this environment");
         jdbcTemplate.update(

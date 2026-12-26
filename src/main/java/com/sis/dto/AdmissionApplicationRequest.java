@@ -11,6 +11,15 @@ public class AdmissionApplicationRequest {
     private String phone;
     @NotNull private Long programId;
     @NotNull private Long academicYearId;
+    @Size(max = 30)
+    private String qualificationLevel;
+    @Size(max = 30)
+    private String qualificationIndexNumber;
+    private Integer qualificationYear;
+    private Integer passedSubjectCount;
+    private Integer principalPassCount;
+    @Size(max = 4000)
+    private String qualificationResults;
     @Size(max = 2048)
     private String turnstileToken;
 
@@ -24,6 +33,18 @@ public class AdmissionApplicationRequest {
     public void setProgramId(Long programId) { this.programId = programId; }
     public Long getAcademicYearId() { return academicYearId; }
     public void setAcademicYearId(Long academicYearId) { this.academicYearId = academicYearId; }
+    public String getQualificationLevel() { return qualificationLevel; }
+    public void setQualificationLevel(String qualificationLevel) { this.qualificationLevel = qualificationLevel; }
+    public String getQualificationIndexNumber() { return qualificationIndexNumber; }
+    public void setQualificationIndexNumber(String qualificationIndexNumber) { this.qualificationIndexNumber = qualificationIndexNumber; }
+    public Integer getQualificationYear() { return qualificationYear; }
+    public void setQualificationYear(Integer qualificationYear) { this.qualificationYear = qualificationYear; }
+    public Integer getPassedSubjectCount() { return passedSubjectCount; }
+    public void setPassedSubjectCount(Integer passedSubjectCount) { this.passedSubjectCount = passedSubjectCount; }
+    public Integer getPrincipalPassCount() { return principalPassCount; }
+    public void setPrincipalPassCount(Integer principalPassCount) { this.principalPassCount = principalPassCount; }
+    public String getQualificationResults() { return qualificationResults; }
+    public void setQualificationResults(String qualificationResults) { this.qualificationResults = qualificationResults; }
     public String getTurnstileToken() { return turnstileToken; }
     public void setTurnstileToken(String turnstileToken) { this.turnstileToken = turnstileToken; }
 }
