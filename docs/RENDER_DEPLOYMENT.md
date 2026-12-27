@@ -1,5 +1,24 @@
 # Render deployment for testing
 
+## Deployment incident and free-tier recovery (26-27 December 2026)
+
+Render deployment `dep-dcnqe056e07s738q600g` for merge commit
+`56cdc3e` failed during startup because the TiDB Cloud Starter cluster had
+exhausted its free usage quota. Render's logs identify the denied database
+connection during Flyway startup. The dashboard showed a prior image as Live;
+the replacement image was not deployed, and readiness probes later timed out.
+Do not treat the UNEB admission changes as deployed until the intended image is
+Live and readiness returns `UP`.
+
+TiDB documents that MySQL-compatible Starter quota restrictions lift when
+usage resets at the start of a new month. The CI workflow therefore runs one
+free-tier recovery check at 02:30 UTC on the first day of each month. After
+normal verification, it compares the current Live image with `main`; if they
+differ, it makes one deployment attempt without changing spending limits. If
+that attempt fails, it does not retry again that month. Push and manual
+deployments are skipped while readiness is down. No paid resources or spending
+limit increases are configured by this automation.
+
 ## Latest test deployment (23 December 2026)
 
 GitHub Actions run

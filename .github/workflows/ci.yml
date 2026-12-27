@@ -4,8 +4,13 @@ on:
   push:
     branches:
       - main
+    paths-ignore:
+      - '.github/workflows/**'
+      - 'docs/**'
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: '30 2 1 * *'
 
 permissions:
   contents: read
@@ -121,11 +126,94 @@ jobs:
       - name: Review dependency changes for vulnerabilities
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec
 
-  publish-render-image:
+  render-preflight:
     if: >-
       github.ref == 'refs/heads/main' &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
     needs: verify
+    runs-on: ubuntu-latest
+    environment: render-test
+    timeout-minutes: 10
+    outputs:
+      should_deploy: ${{ steps.preflight.outputs.should_deploy }}
+    steps:
+      - name: Check service readiness and recovery eligibility
+        id: preflight
+        shell: bash
+        env:
+          RENDER_PRODUCTION_DEPLOY_ENABLED: ${{ vars.RENDER_PRODUCTION_DEPLOY_ENABLED }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_PRODUCTION_SERVICE_ID: ${{ vars.RENDER_PRODUCTION_SERVICE_ID }}
+          RENDER_PRODUCTION_SERVICE_URL: ${{ vars.RENDER_PRODUCTION_SERVICE_URL }}
+        run: |
+          set -euo pipefail
+          if [[ "${RENDER_PRODUCTION_DEPLOY_ENABLED:-}" != "true" ]]; then
+            echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Render deployment is disabled; skipping image publication and deployment."
+            exit 0
+          fi
+          if [[ "$RENDER_PRODUCTION_SERVICE_ID" != "srv-dbgdds6tlv9c73dveld0" ]]; then
+            echo "::error::RENDER_PRODUCTION_SERVICE_ID does not match the pinned Render test service."
+            exit 1
+          fi
+          if [[ "$RENDER_PRODUCTION_SERVICE_URL" != "https://makerere-institute-of-technology.onrender.com" ]]; then
+            echo "::error::RENDER_PRODUCTION_SERVICE_URL does not match the pinned Render test service origin."
+            exit 1
+          fi
+
+          if [[ "$GITHUB_EVENT_NAME" == "schedule" ]]; then
+            if [[ -z "${RENDER_API_KEY:-}" ]]; then
+              echo "::error::RENDER_API_KEY must be configured to check the current live image before scheduled recovery."
+              exit 1
+            fi
+            deployments="$(curl --fail --silent --show-error --retry 3 --retry-all-errors \
+              --retry-delay 2 --max-time 30 \
+              --header "Authorization: Bearer ${RENDER_API_KEY}" \
+              --header 'Accept: application/json' \
+              "https://api.render.com/v1/services/${RENDER_PRODUCTION_SERVICE_ID}/deploys?limit=10")"
+            live_image="$(jq -r '[.[]? | .deploy? | select(.status == "live")][0].image.ref // ""' \
+              <<< "$deployments")"
+            expected_image="docker.io/ciphernelson/mit-portal:sha-${GITHUB_SHA}"
+            if [[ "$live_image" == "$expected_image" ]]; then
+              echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+              echo "The current live image already matches main; no recovery deployment is needed."
+              exit 0
+            fi
+
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+            echo "Monthly free-tier recovery attempt enabled; the live image differs from main."
+            exit 0
+          fi
+
+          ready=false
+          health_url="${RENDER_PRODUCTION_SERVICE_URL%/}/actuator/health/readiness"
+          for attempt in $(seq 1 12); do
+            if response="$(curl --fail --silent --max-time 15 "$health_url" 2>/dev/null)" \
+              && jq -e '.status == "UP"' <<< "$response" >/dev/null; then
+              ready=true
+              break
+            fi
+            sleep 10
+          done
+          if [[ "$ready" != "true" ]]; then
+            echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Render readiness is not UP; normal deployment is deferred to avoid restarting the free-tier service while its database is unavailable."
+            exit 0
+          fi
+
+          echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+          echo "Render readiness is UP; normal deployment may proceed."
+
+  publish-render-image:
+    if: >-
+      always() &&
+      needs.verify.result == 'success' &&
+      needs.render-preflight.result == 'success' &&
+      github.ref == 'refs/heads/main' &&
+      needs.render-preflight.outputs.should_deploy == 'true'
+    needs:
+      - verify
+      - render-preflight
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -161,9 +249,13 @@ jobs:
   deploy-render-test:
     name: Deploy verified image to Render Free test service
     if: >-
-      github.ref == 'refs/heads/main' &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    needs: publish-render-image
+      always() &&
+      needs.publish-render-image.result == 'success' &&
+      needs.render-preflight.result == 'success' &&
+      needs.render-preflight.outputs.should_deploy == 'true'
+    needs:
+      - publish-render-image
+      - render-preflight
     runs-on: ubuntu-latest
     environment: render-test
     concurrency:
