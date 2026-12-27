@@ -1,6 +1,6 @@
 # Remaining Work and Render Deployment Runbook
 
-Last reviewed: 23 December 2026
+Last reviewed: 27 December 2026
 
 This document records current release status and remaining production-readiness
 work. Use it with
@@ -9,6 +9,23 @@ the [Render deployment details](./RENDER_DEPLOYMENT.md), the
 [integration inventory](./INTEGRATION_GAPS.md).
 The role-by-role cross-workflow findings are recorded in
 [ROLE_WORKFLOW_GAPS.md](./ROLE_WORKFLOW_GAPS.md).
+
+## Deployment incident and free-tier recovery (26-27 December 2026)
+
+Render deployment `dep-dcnqe056e07s738q600g` for merge commit
+`56cdc3e` failed during startup because the TiDB Cloud Starter cluster had
+exhausted its free usage quota. The dashboard showed a previous image as Live,
+but the replacement was not deployed and readiness probes timed out. The UNEB
+admission changes are not confirmed as deployed.
+
+The CI workflow is configured for one recovery attempt at 02:30 UTC on the
+first day of each month, after TiDB's documented monthly quota reset. It runs
+the verification suite and only deploys if the Live image differs from `main`.
+The monthly attempt does not require readiness to be UP first, since an
+unavailable database is the incident being recovered from. It does not raise
+spending limits or make repeated attempts. Normal push and manual deployments
+are skipped when readiness is down. Keep the pilot synthetic-data-only until
+the intended image is Live and readiness passes.
 
 ## Current release update (23 December 2026)
 
