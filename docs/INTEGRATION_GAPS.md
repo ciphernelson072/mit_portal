@@ -1,6 +1,6 @@
 # Integration Status and Remaining Work
 
-Last reviewed: 22 December 2026
+Last reviewed: 30 December 2026
 
 This inventory compares the portal UI, Spring API/services, and external
 systems. “Implemented” means the code path exists; it does not mean a live
@@ -8,16 +8,24 @@ provider or production environment has been configured or accepted. Integrations
 that depend on institutional scope are explicitly marked as decisions rather
 than assumed requirements.
 
-The active Render service is in the dashboard's `Production` environment but
-is Free and designated test-only. GitHub Actions run
-[261](https://github.com/ciphernelson072/mit_portal/actions/runs/51052820985)
-deployed merge commit `c9728b1`; readiness returned `UP`. The live Users page
-showed three active Security Administrator accounts and no pending role
-requests. The owner reports completing account/MFA tests, but detailed test
-evidence was not independently captured. The dashboard still reports email
-delivery as not tested and database/upload backup status as not configured.
-Uploads use ephemeral `/tmp/uploads`; no separate approved staging or
-Production topology is established. See [Render deployment](./RENDER_DEPLOYMENT.md).
+The configured Render service is in the dashboard's `Production` environment
+but is Free and designated test-only. Render deployment
+`dep-dcnqe056e07s738q600g` for merge commit `56cdc3e` failed during startup
+because the TiDB Cloud Starter free quota was exhausted. The dashboard showed
+an older image as Live; subsequent public readiness probes timed out. The
+UNEB admissions implementation is in `main` but is not confirmed deployed.
+PR [#55](https://github.com/ciphernelson072/mit_portal/pull/55) added a
+once-monthly free-tier recovery attempt without changing spending limits; see
+[Render deployment](./RENDER_DEPLOYMENT.md). Keep this service synthetic-data
+only. Uploads use ephemeral `/tmp/uploads`, and no separate approved staging or
+Production topology is established.
+
+The 23 December dashboard review showed three active Security Administrator
+accounts and no pending role requests. The owner reported completing account
+and MFA tests, but detailed test evidence was not independently captured. At
+that time, the dashboard reported email delivery as not tested and database
+and upload backup status as not configured. Recheck these observations after
+the service recovers; they do not establish current operational readiness.
 
 ## Confirmed integration work
 
