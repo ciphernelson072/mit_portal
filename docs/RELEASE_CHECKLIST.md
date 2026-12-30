@@ -662,8 +662,12 @@ The deployment and CI items listed as pending at the time were completed by the
 - [x] One-time initial administrator bootstrap was exercised against that fresh database and the created administrator completed an API login; test credentials and database were disposable.
 - [x] `mvn test` - 238 tests, 0 failures, 0 errors (MySQL/Testcontainers test excluded; 17 Oct 2026).
 - [x] MySQL/Testcontainers test attempted on 17 Oct 2026 but blocked before test execution: local Testcontainers configuration forces the Npipe strategy for missing `//./pipe/docker_engine`. No migration assertion ran; rerun in GitHub Actions or after correcting the local Docker/Testcontainers environment.
-- [ ] Correct the Docker client API compatibility for the MySQL/Testcontainers
-  profile; manual disposable MySQL 8.0 validation through V43 succeeded.
+- [x] The MySQL/Testcontainers profile passed in GitHub Actions run
+  [52081600060](https://github.com/ciphernelson072/mit_portal/actions/runs/52081600060)
+  against the current V74-based source, including Flyway migration and Hibernate
+  schema validation. This validates the CI runner; the historical local Windows
+  Docker/Npipe issue remains an environment limitation if local container
+  execution is needed.
 - [x] `npm install`
 - [x] `npx playwright install` - browser available for local acceptance testing
 - [x] `npm run test:e2e -- --workers=1` - 52 passed against a loopback-only server using a disposable in-memory H2 database and test-only configuration; no shared Laragon data was used.
@@ -671,7 +675,10 @@ The deployment and CI items listed as pending at the time were completed by the
 - [x] `.\ops\run-e2e.ps1` - all 79 isolated browser tests passed (21 Oct 2026) against a disposable H2/sample-data server on a separate loopback port. This includes real UI-to-API message sending, verifies `/actuator/prometheus` requires authentication, covers admin course categories/Settings/academic reference selectors, and checks login/password-change form containment plus student/teacher/admin dashboard collisions across mobile, tablet, and desktop viewports, and confirms the current role dashboards and admissions/public-site coverage; it does not verify TiDB/MySQL workflows or external monitoring.
 - [x] Manual Brave review of all admin dashboard sections and linked Messages, File Management, and Operations workspaces; all student dashboard module destinations; teacher dashboard and linked workspaces; and notification/profile/theme/message controls (13 Oct 2026). Cross-role attempts to open admin-only and teacher-only pages redirected to Access restricted. Empty-demo states were rendered for missing student programme/transport-pass data, and MFA controls stayed hidden while disabled; these are not production MySQL or SMTP acceptance evidence.
 - [x] `npm run test:unit` - 10 frontend unit tests passed (17 Oct 2026); all static frontend JavaScript files also passed `node --check`.
-- [ ] GitHub Actions run passes the Playwright E2E job against its isolated H2/sample-data server.
+- [x] GitHub Actions run
+  [52081600060](https://github.com/ciphernelson072/mit_portal/actions/runs/52081600060)
+  passed the Playwright E2E job against its isolated H2/sample-data server.
+  This does not replace live deployment acceptance.
 - [x] Focused public admissions browser test verifies application submission and explains administrator approval/enrollment before portal login creation (1 passed).
 - [x] Admission submission and enrollment service tests passed (13 tests).
 - [x] `mvn -DskipTests package` - deployable JAR built successfully.

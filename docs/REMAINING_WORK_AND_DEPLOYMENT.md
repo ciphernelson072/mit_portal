@@ -801,12 +801,12 @@ completed and approved.
 - [ ] Test rollback/roll-forward. A previous application image is not a safe
   rollback if it cannot operate with the already-migrated schema. Prefer a
   tested forward fix unless a compatible restore plan is approved.
-- [ ] Re-run the MySQL/Testcontainers migration test through V36 when the
-  Windows Testcontainers endpoint issue is resolved. A prior run of the
-  broader suite does not verify this migration through Testcontainers.
-- [ ] Confirm the GitHub Actions Playwright job passes. Its H2/sample-data
-  workflows complement, but do not replace, the production-profile MySQL
-  smoke test or real-deployment acceptance.
+- [x] GitHub Actions run
+  [52081600060](https://github.com/ciphernelson072/mit_portal/actions/runs/52081600060)
+  passed the MySQL/Testcontainers migration profile through the current V74
+  schema and passed the isolated H2/sample-data Playwright job. The historical
+  local Windows Testcontainers endpoint issue remains an environment limitation;
+  CI success does not replace real-deployment acceptance.
 - [ ] Add MySQL-backed end-to-end coverage for critical real routes: login,
   admission-to-account provisioning, payment attempt/review, report
   approval/download, file upload/download, role/ownership enforcement, and
