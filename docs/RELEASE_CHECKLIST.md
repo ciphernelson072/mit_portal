@@ -5,6 +5,39 @@ the phased runbook for closing these items and deploying to Render. This
 checklist records evidence; do not mark an item complete until verified in the
 actual target environment.
 
+## UNEB admissions recovery acceptance (pending)
+
+The UNEB admissions entry changes are merged to `main` at
+`56cdc3e`; they are not confirmed deployed because the subsequent Render
+deployment failed when the TiDB free quota was exhausted. The free-tier
+recovery workflow is described in
+[RENDER_DEPLOYMENT.md](./RENDER_DEPLOYMENT.md). Do not mark any acceptance item
+below complete until the recovery deployment is Live.
+
+- [ ] Confirm the recovery workflow's verification job passed and the Render
+  deployment for the current `main` commit reports Live on its immutable
+  `sha-<commit>` image.
+- [ ] Confirm `/actuator/health/readiness` returns HTTP 200 with
+  `{"status":"UP"}` and the public `/admissions.html` route loads.
+- [ ] With an authorized synthetic admissions reviewer account, submit a
+  synthetic UCE application with a clearly fictitious index and examination
+  details plus a dummy result-slip file. Confirm its application status,
+  qualification route/review state, and uploaded evidence appear in the
+  admissions queue and the evidence link is accessible to the reviewer.
+- [ ] Repeat with a synthetic UACE application and dummy result-slip file.
+  Keep both applications synthetic; do not use real applicant identifiers or
+  examination documents.
+- [ ] Because the seeded thresholds are provisional and lack institutional
+  approval, confirm the application remains `MANUAL_REVIEW` and ineligible
+  unless the institution has separately recorded an approved policy. Do not
+  use the provisional UCE/UACE pass counts as an admissions decision.
+- [ ] Verify acceptance/enrollment remains blocked for these unapproved
+  manual-review applications. Do not override them to eligible solely to
+  complete a smoke test.
+- [ ] Record only sanitized results, commit/image identifiers, and status
+  evidence. Keep the Render Free instance synthetic-data-only; its uploads are
+  ephemeral.
+
 ## Current Render test deployment and acceptance (23 December 2026)
 
 - [x] On 23 December 2026, the Java project test suite passed in the active
