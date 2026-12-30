@@ -1,6 +1,6 @@
 # Remaining Work and Render Deployment Runbook
 
-Last reviewed: 27 December 2026
+Last reviewed: 30 December 2026
 
 This document records current release status and remaining production-readiness
 work. Use it with
@@ -27,7 +27,7 @@ spending limits or make repeated attempts. Normal push and manual deployments
 are skipped when readiness is down. Keep the pilot synthetic-data-only until
 the intended image is Live and readiness passes.
 
-## Current release update (23 December 2026)
+## Historical release update (23 December 2026)
 
 The local Java project test suite passed in the active workspace on 23 December
 2026 after two operations-review fixes were applied: backup checksum

@@ -38,7 +38,7 @@ below complete until the recovery deployment is Live.
   evidence. Keep the Render Free instance synthetic-data-only; its uploads are
   ephemeral.
 
-## Current Render test deployment and acceptance (23 December 2026)
+## Historical Render test deployment and acceptance (23 December 2026)
 
 - [x] On 23 December 2026, the Java project test suite passed in the active
   `mit_portal-main` workspace after the backup checksum and reconciliation
