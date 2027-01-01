@@ -27,6 +27,11 @@
       <span class="icon">📊</span>
       <span>Dashboard</span>
     </a>
+    <a href="#" class="nav-item" data-module="review-center" data-csp-action="switchModule" data-csp-event="click" data-csp-args="%5B%22review-center%22%2C%7B%22%24mitCspArg%22%3A%22element%22%7D%5D">
+      <span class="icon">📋</span>
+      <span>Review Center</span>
+      <span class="badge" id="reviewCenterNavCount">0</span>
+    </a>
     <a href="#" class="nav-item" data-module="students" data-csp-action="switchModule" data-csp-event="click" data-csp-args="%5B%22students%22%2C%7B%22%24mitCspArg%22%3A%22element%22%7D%5D">
       <span class="icon">👥</span>
       <span>Students</span>
@@ -143,6 +148,37 @@
       </div>
     </div>
   </header>
+
+  <section id="review-centerModule" class="module">
+    <div class="module-header">
+      <div>
+        <h2>Review Center</h2>
+        <p class="muted">A read-only summary of pending role and account-change requests.</p>
+      </div>
+      <div class="module-actions">
+        <button class="btn-secondary" type="button" data-csp-action="loadAdminReviewCenter" data-csp-event="click" data-csp-args="%5B%5D">Refresh</button>
+        <button class="btn-primary" type="button" data-csp-action="switchModule" data-csp-event="click" data-csp-args="%5B%22users%22%5D">Open Users</button>
+      </div>
+    </div>
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-icon staff">🛡️</div>
+        <div class="stat-info">
+          <p class="stat-label">Pending role changes</p>
+          <p class="stat-value" id="reviewCenterPendingCount">—</p>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon courses">⏳</div>
+        <div class="stat-info">
+          <p class="stat-label">Oldest request</p>
+          <p class="stat-value" id="reviewCenterOldestAge">—</p>
+        </div>
+      </div>
+    </div>
+    <p id="reviewCenterStatus" class="teacher-status" role="status" aria-live="polite">Open Review Center to load pending requests.</p>
+    <div id="reviewCenterItems" class="table-container"></div>
+  </section>
 
   <!-- ===== DASHBOARD MODULE ===== -->
   <section id="dashboardModule" class="module active">

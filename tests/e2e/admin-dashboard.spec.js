@@ -56,12 +56,12 @@ test('system administrator dashboard is limited to system modules and data', asy
   await page.goto('/admin-dashboard.html');
 
   const visibleModules = page.locator('.sidebar-nav .nav-item[data-module]:visible');
-  await expect(visibleModules).toHaveCount(3);
+  await expect(visibleModules).toHaveCount(4);
   const visibleModuleNames = [];
   for (const link of await visibleModules.all()) {
     visibleModuleNames.push(await link.getAttribute('data-module'));
   }
-  expect(visibleModuleNames.sort()).toEqual(['dashboard', 'settings', 'users']);
+  expect(visibleModuleNames.sort()).toEqual(['dashboard', 'review-center', 'settings', 'users']);
 
   for (const name of ['students', 'staff', 'courses', 'grades', 'finance', 'requests', 'admissions', 'academic']) {
     await expect(page.locator(`.sidebar-nav .nav-item[data-module="${name}"]`)).toBeHidden();
@@ -73,6 +73,10 @@ test('system administrator dashboard is limited to system modules and data', asy
 
   await expect(page.locator('#databaseHealthStatus')).not.toHaveText('Checking...');
   await expect(page.locator('#systemStatusLastChecked')).toContainText('Last checked');
+
+  await page.locator('.sidebar-nav .nav-item[data-module="review-center"]').click();
+  await expect(page.locator('#review-centerModule')).toBeVisible();
+  await expect(page.locator('#reviewCenterStatus')).toContainText('No pending role-change requests.');
 
   await page.locator('.sidebar-nav .nav-item[data-module="users"]').click();
   await expect(page.locator('#usersModule')).toBeVisible();
