@@ -1879,7 +1879,7 @@ test('admin user management reads the API isActive field accurately', async ({ p
     await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
   });
 
-  await page.locator('.sidebar-nav .nav-item').nth(5).click();
+  await page.locator('.sidebar-nav .nav-item[data-module="users"]').click();
   const rows = page.locator('#usersModule tbody tr');
   const currentUser = rows.filter({ has: page.getByText('admin', { exact: true }) });
   const activeUser = rows.filter({ has: page.getByText('active-user', { exact: true }) });

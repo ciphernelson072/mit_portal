@@ -51,7 +51,7 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 
 function configureSystemAdministratorDashboard() {
-  const allowedModules = new Set(['dashboard', 'users', 'settings']);
+  const allowedModules = new Set(['dashboard', 'review-center', 'users', 'settings']);
   document.querySelectorAll('.sidebar-nav .nav-item').forEach(item => {
     const moduleName = item.dataset.module;
     if (!moduleName || !allowedModules.has(moduleName)) item.hidden = true;
@@ -95,6 +95,7 @@ async function loadSystemAdministratorDashboard() {
     refreshSystemStatus(),
     loadSystemEmailDeliveries(),
     loadSystemAuditEvents(),
+    loadAdminReviewCenter(),
   ]);
 }
 
@@ -373,10 +374,96 @@ function switchModule(moduleName, clickedElement = null) {
     if (isSystemAdministrator) loadSystemAdministratorDashboard();
     else loadDashboard();
   }
+  else if (moduleName === 'review-center') loadAdminReviewCenter();
   else if (moduleName === 'finance') loadAdminFinance();
   else if (moduleName === 'grades') { loadAdminGrades(); loadAdminGradeAppeals(); }
   else if (moduleName === 'academic') setupAcademicForms();
   else if (moduleName === 'users') { loadUsers(); loadRoleAssignmentRequests(); }
+}
+
+async function loadAdminReviewCenter() {
+  const itemsContainer = document.getElementById('reviewCenterItems');
+  if (!itemsContainer) return;
+  const status = document.getElementById('reviewCenterStatus');
+  const pendingCount = document.getElementById('reviewCenterPendingCount');
+  const oldestAge = document.getElementById('reviewCenterOldestAge');
+  const navCount = document.getElementById('reviewCenterNavCount');
+
+  if (!isSystemAdministrator) {
+    const message = 'Review Center is available only to System Administrators.';
+    if (status) status.textContent = message;
+    itemsContainer.textContent = message;
+    return;
+  }
+
+  if (status) status.textContent = 'Loading pending role-change requests…';
+  itemsContainer.textContent = 'Loading pending requests…';
+  if (pendingCount) pendingCount.textContent = '—';
+  if (oldestAge) oldestAge.textContent = '—';
+
+  try {
+    const requests = await apiGet('/admin/role-assignments/requests');
+    if (!Array.isArray(requests)) {
+      throw new Error('The server returned an invalid role-change request list.');
+    }
+
+    const sortedRequests = requests.slice().sort((left, right) => {
+      const leftTime = Date.parse(left.proposedAt);
+      const rightTime = Date.parse(right.proposedAt);
+      const leftSortable = Number.isFinite(leftTime) ? leftTime : Number.POSITIVE_INFINITY;
+      const rightSortable = Number.isFinite(rightTime) ? rightTime : Number.POSITIVE_INFINITY;
+      if (leftSortable === rightSortable) return Number(left.id || 0) - Number(right.id || 0);
+      return leftSortable < rightSortable ? -1 : 1;
+    });
+
+    if (pendingCount) pendingCount.textContent = String(sortedRequests.length);
+    if (navCount) navCount.textContent = String(sortedRequests.length);
+    if (oldestAge) {
+      oldestAge.textContent = sortedRequests.length
+        ? formatReviewRequestAge(sortedRequests[0].proposedAt)
+        : '—';
+    }
+    if (status) {
+      status.textContent = sortedRequests.length
+        ? `${sortedRequests.length} pending request${sortedRequests.length === 1 ? '' : 's'}; oldest first.`
+        : 'No pending role-change requests.';
+    }
+
+    itemsContainer.innerHTML = sortedRequests.length
+      ? `<table class="table admin-table">
+          <thead><tr><th>Target account</th><th>Requested change</th><th>Scope</th><th>Proposed by</th><th>Status</th><th>Age</th></tr></thead>
+          <tbody>${sortedRequests.map(request => {
+            const action = request.action === 'PROVISION'
+              ? 'Provision account'
+              : `${request.action || 'Change'} role`;
+            const role = ROLE_ASSIGNMENT_LABELS[request.role] || request.role || 'Unspecified role';
+            const scope = request.scopeId
+              ? `${request.scopeType || 'Scope'} #${request.scopeId}`
+              : request.scopeType || 'Global';
+            return `<tr>
+              <td>${escapeHtml(request.username || `Account #${request.userId || '—'}`)}</td>
+              <td>${escapeHtml(action)} — ${escapeHtml(role)}</td>
+              <td>${escapeHtml(scope)}</td>
+              <td>${escapeHtml(request.proposedBy || '—')}</td>
+              <td><span class="badge pending">${escapeHtml(request.status || 'PENDING')}</span></td>
+              <td>${escapeHtml(formatReviewRequestAge(request.proposedAt))}</td>
+            </tr>`;
+          }).join('')}</tbody>
+        </table>`
+      : '<p>No pending role-change requests.</p>';
+  } catch (error) {
+    const message = error.message || 'Unable to load pending role-change requests.';
+    if (status) status.textContent = message;
+    itemsContainer.textContent = message;
+    if (navCount) navCount.textContent = '!';
+  }
+}
+
+function formatReviewRequestAge(proposedAt) {
+  const timestamp = Date.parse(proposedAt);
+  if (!Number.isFinite(timestamp)) return 'Age unavailable';
+  const ageInDays = Math.max(0, Math.floor((Date.now() - timestamp) / 86400000));
+  return ageInDays === 0 ? 'Today' : `${ageInDays} day${ageInDays === 1 ? '' : 's'} ago`;
 }
 
 let academicFormsReady = false;
