@@ -7,6 +7,13 @@ actual target environment.
 
 ## Current Render test deployment and acceptance (23 December 2026)
 
+- [x] The Makerere Institute of Technology live site is:
+  [https://makerere-institute-of-technology.onrender.com/](https://makerere-institute-of-technology.onrender.com/).
+- [ ] A real-student one-semester pilot remains blocked until the named target
+  environment is supplied with synthetic accounts and independently records the
+  complete registration, timetable, attendance, assignment, grade,
+  appeal/correction, approval, publication, transcript, and report journey.
+
 - [x] On 23 December 2026, the Java project test suite passed in the active
   `mit_portal-main` workspace after the backup checksum and reconciliation
   failure-surfacing fixes were applied. No shell/Maven result count was
